@@ -29,6 +29,7 @@ vi.mock("../../../lib/query/rpc", () => {
     },
     botAvatars: { generation: vi.fn(async () => ({ available: false })) },
     voice: { voices: vi.fn().mockResolvedValue([]) },
+    agentSkills: { list: vi.fn().mockResolvedValue([]) },
     models: {
       credentials: vi.fn().mockResolvedValue([]),
       list: vi.fn().mockResolvedValue([]),
@@ -245,6 +246,7 @@ async function render(description = "Billing", overrides: Partial<Bot> = {}, foc
           onSave={onSave}
           onExport={onExport}
           onClear={() => undefined}
+          onArchive={async () => undefined}
         />
       </QueryClientProvider>,
     );

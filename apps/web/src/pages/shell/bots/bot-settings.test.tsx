@@ -19,6 +19,7 @@ vi.mock("../../../lib/query/rpc", () => {
     computer: { homeVersions: vi.fn(async () => []) },
     botAvatars: { generation: vi.fn(async () => ({ available: false })) },
     voice: { voices: vi.fn(async () => []) },
+    agentSkills: { list: vi.fn(async () => []) },
     models: {
       credentials: vi.fn(async () => []),
       list: vi.fn(async () => []),
@@ -198,6 +199,7 @@ async function renderSettings(onSave: (patch: SavePatch) => Promise<void>, curre
           onSave={onSave}
           onExport={async () => undefined}
           onClear={() => undefined}
+          onArchive={async () => undefined}
         />
       </QueryClientProvider>,
     );
@@ -550,6 +552,7 @@ it("puts the picture request in the chat's composer and closes the panel", async
           onSave={vi.fn(async () => undefined)}
           onExport={async () => undefined}
           onClear={() => undefined}
+          onArchive={async () => undefined}
           onClose={onClose}
         />
       </QueryClientProvider>,

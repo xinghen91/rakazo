@@ -239,6 +239,11 @@ export const ShellSidePanel = memo(function ShellSidePanel({
                     URL.revokeObjectURL(url);
                   }}
                   onClear={() => onClearBot(active)}
+                  onArchive={async () => {
+                    await rpc.bots.archive({ botId: active.id });
+                    setPanel(null);
+                    await refreshBots().catch(() => undefined);
+                  }}
                 />
               ) : null}
               {panel === "routine" && routineEditorProps ? (

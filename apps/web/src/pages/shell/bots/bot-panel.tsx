@@ -24,6 +24,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { BotEmailAddressField } from "../../../components/BotEmailAddressField";
 import { ComputerHomeVersions } from "../../../components/computers/ComputerHomeVersions";
 import { ErrorBoundary, lazyOverlay, SectionLoadFailed } from "../../../components/ErrorBoundary";
@@ -94,6 +95,7 @@ export function BotSettings({
   onSave,
   onExport,
   onClear,
+  onArchive,
   focusModel = 0,
 }: {
   bot: Bot;
@@ -129,6 +131,8 @@ export function BotSettings({
   }) => Promise<void>;
   onExport: () => Promise<void>;
   onClear: () => void;
+  /** HiFox keeps an archived Agent's history and lets it be restored. */
+  onArchive: () => Promise<void>;
 }) {
   const { t } = useLingui();
   const ids = useId();
@@ -249,6 +253,7 @@ export function BotSettings({
   const queries = useSpaceQueries();
   const refresh = { refetchOnMount: "always" } as const;
   const voices = useQuery({ ...queries.voice.voices.queryOptions({ input: {} }), ...refresh }).data;
+  const skills = useQuery({ ...queries.agentSkills.list.queryOptions(), ...refresh }).data;
   const credentialsQuery = useQuery({ ...queries.models.credentials.queryOptions(), ...refresh });
   const catalogQuery = useQuery({ ...queries.models.list.queryOptions(), ...refresh });
   const meQuery = useQuery({ ...queries.me.queryOptions(), ...refresh });
@@ -652,6 +657,17 @@ export function BotSettings({
               <DropdownMenuItem variant="destructive" onClick={onClear}>
                 <Trans>Clear conversation</Trans>
               </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => {
+                  setError(null);
+                  onArchive()
+                    .catch((err: unknown) => setError(errorText(err)))
+                    .finally(() => onClose?.());
+                }}
+              >
+                <Trans>Archive agent</Trans>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           {headerButtons}
@@ -918,6 +934,25 @@ export function BotSettings({
                 void enqueueSave(limits);
               }}
             />
+            <PanelSection
+              label={t`Skills`}
+              action={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t`Manage skills`}
+                  render={<Link to="/app/board/settings/skills" />}
+                >
+                  <Plus className="size-4" />
+                </Button>
+              }
+            >
+              <SettingsCard>
+                <p className="py-3 text-body-sm text-muted-foreground">
+                  {t`${skills?.length ?? 0} skills available`}
+                </p>
+              </SettingsCard>
+            </PanelSection>
           </div>
         </div>
         {error ? <p className="mt-2 text-body-sm text-destructive">{error}</p> : null}
