@@ -84,6 +84,7 @@ export function routineRowData(
     active: input.active,
     webhookEnabled: input.webhookEnabled,
     githubEnabled: input.githubEnabled,
+    taskEvents: input.taskEvents ?? false,
     messageProvider: input.messageProvider,
     emailSenders: input.emailSenders,
     eventFilters: input.eventFilters as Prisma.InputJsonValue,
@@ -121,6 +122,7 @@ export function mapRoutine(row: {
   rememberItems?: boolean;
   webhookEnabled: boolean;
   githubEnabled: boolean;
+  taskEvents?: boolean;
   messageProvider: string | null;
   emailSenders: string | null;
   eventFilters: unknown;
@@ -147,6 +149,7 @@ export function mapRoutine(row: {
     rememberItems: row.rememberItems ?? false,
     webhookEnabled: row.webhookEnabled,
     githubEnabled: row.githubEnabled,
+    taskEvents: row.taskEvents ?? false,
     messageProvider: row.messageProvider,
     emailSenders: RoutineEmailSendersSchema.safeParse(row.emailSenders).data ?? null,
     eventFilters: readJsonColumn(

@@ -325,6 +325,7 @@ export function routinesRoutes(ctx: RouterContext) {
         const timezone = input.timezone ?? existing.timezone;
         const webhookEnabled = input.webhookEnabled ?? existing.webhookEnabled;
         const githubEnabled = input.githubEnabled ?? existing.githubEnabled;
+        const taskEvents = input.taskEvents ?? existing.taskEvents;
         const messageProvider =
           input.messageProvider === undefined ? existing.messageProvider : input.messageProvider;
         const emailSenders =
@@ -349,6 +350,7 @@ export function routinesRoutes(ctx: RouterContext) {
         const triggers = {
           webhookEnabled,
           githubEnabled,
+          taskEvents,
           messageProvider,
           emailSenders,
           watch,
@@ -416,6 +418,7 @@ export function routinesRoutes(ctx: RouterContext) {
           crons.length === 0 &&
           !webhookEnabled &&
           !githubEnabled &&
+          !taskEvents &&
           !messageProvider &&
           !emailSenders &&
           !watch &&
@@ -507,6 +510,7 @@ export function routinesRoutes(ctx: RouterContext) {
             events: hasRoutineEvents({
               webhookEnabled,
               githubEnabled,
+              taskEvents,
               messageProvider,
               emailSenders,
             }),
@@ -531,7 +535,11 @@ export function routinesRoutes(ctx: RouterContext) {
                   watch,
                   botUserId: bot.userId,
                   eventTriggered: Boolean(
-                    webhookEnabled || githubEnabled || messageProvider || emailSenders,
+                    webhookEnabled ||
+                      githubEnabled ||
+                      taskEvents ||
+                      messageProvider ||
+                      emailSenders,
                   ),
                 })
               : null;
@@ -577,6 +585,7 @@ export function routinesRoutes(ctx: RouterContext) {
               ...(computerPromptHash === undefined ? {} : { computerPromptHash }),
               webhookEnabled: input.webhookEnabled,
               githubEnabled: input.githubEnabled,
+              taskEvents: input.taskEvents,
               messageProvider: input.messageProvider,
               emailSenders: input.emailSenders,
               eventFilters: eventFilters as Prisma.InputJsonValue | undefined,

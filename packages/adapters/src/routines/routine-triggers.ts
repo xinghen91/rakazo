@@ -41,6 +41,7 @@ export const EMAIL_NOT_RECEIVED = "This server doesn't receive email.";
 export type RoutineEvents = {
   webhookEnabled: boolean;
   githubEnabled: boolean;
+  taskEvents?: boolean;
   messageProvider: string | null;
   emailSenders: RoutineEmailSenders | null;
   /** Which events of each trigger start the routine. */
@@ -84,7 +85,11 @@ export function hasRoutineEvents(
   events: Omit<StoredRoutineEvents, "id" | "eventFilters">,
 ): boolean {
   return Boolean(
-    events.webhookEnabled || events.githubEnabled || events.messageProvider || events.emailSenders,
+    events.webhookEnabled ||
+      events.githubEnabled ||
+      events.taskEvents ||
+      events.messageProvider ||
+      events.emailSenders,
   );
 }
 
@@ -96,6 +101,7 @@ export function storedRoutineEvents(row: StoredRoutineEvents): RoutineEvents {
   return {
     webhookEnabled: row.webhookEnabled,
     githubEnabled: row.githubEnabled,
+    taskEvents: row.taskEvents ?? false,
     messageProvider: row.messageProvider,
     emailSenders: readJsonColumn(
       RoutineEmailSendersSchema.nullable(),
