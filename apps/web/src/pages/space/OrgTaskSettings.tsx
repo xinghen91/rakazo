@@ -23,6 +23,7 @@ import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
 import { OrgTaskStatusTab } from "./OrgTaskStatusTab";
 import { SpaceSettingsPage } from "./SpaceSettingsPage";
 import { SpacesSettingsTab } from "./SpacesSettingsTab";
+import { TaskTypesSettingsPage } from "./TaskTypesSettingsPage";
 import "./org-task-settings.css";
 
 /**
@@ -52,6 +53,7 @@ const GROUPS = [
     id: "defaults",
     label: "Global defaults",
     items: [
+      { id: "types", label: "Task types", icon: Tag },
       { id: "statuses", label: "Task statuses", icon: Tag },
       { id: "fields", label: "Custom fields", icon: SlidersHorizontal },
       { id: "links", label: "Link types", icon: Link2 },
@@ -123,6 +125,7 @@ export function OrgTaskSettingsPage() {
           <Routes>
             <Route path={`${SETTINGS_ROOT}/spaces/:spaceId/*`} element={<SpaceSettingsPage />} />
             <Route path={`${SETTINGS_ROOT}/spaces`} element={<SpacesSettingsTab />} />
+            <Route path={`${SETTINGS_ROOT}/types`} element={<TaskTypesSettingsPage />} />
             <Route path={`${SETTINGS_ROOT}/statuses`} element={<OrgTaskStatusTab />} />
             <Route path={`${SETTINGS_ROOT}/fields`} element={<OrgTaskFieldTab />} />
             <Route path={`${SETTINGS_ROOT}/links`} element={<OrgTaskLinkTab />} />

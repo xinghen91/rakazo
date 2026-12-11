@@ -15,7 +15,12 @@ const { api, queriesStub } = vi.hoisted(() => {
       linkTypes: vi.fn(async () => ({ canManage: true, linkTypes: [] })),
       workflows: vi.fn(async () => ({ canManage: true, workflows: [] })),
     },
-    spaces: { list: vi.fn(async () => ({ spaces: [] })) },
+    spaces: {
+      list: vi.fn(async () => ({
+        spaces: [] as { id: string; name: string; isDefault: boolean }[],
+        current: { id: "", name: "" },
+      })),
+    },
     spaceTaskSettings: {
       get: vi.fn(),
       save: vi.fn(),
@@ -184,6 +189,33 @@ it("opens a Space's task settings from its route", async () => {
   await settle();
   expect(view.host.textContent).toContain("Identifier");
   expect(view.host.textContent).toContain("Estimate unit");
+  view.unmount();
+});
+
+it("shows task types with their status and field counts", async () => {
+  api.boards.workflows.mockResolvedValue({
+    canManage: true,
+    workflows: [
+      {
+        id: "w1",
+        name: "Bug",
+        description: "A defect",
+        active: true,
+        isDefault: true,
+        defaultStage: "status_todo",
+        stages: [
+          { key: "status_todo", name: "Todo", category: "todo" },
+          { key: "status_done", name: "Done", category: "done" },
+        ],
+        fields: [{ key: "priority", name: "Priority", kind: "select", required: false }],
+      },
+    ],
+  });
+  const view = render("/app/board/settings/types");
+  await settle();
+  expect(view.host.textContent).toContain("Bug");
+  expect(view.host.textContent).toContain("2 statuses");
+  expect(view.host.textContent).toContain("Recommended");
   view.unmount();
 });
 
