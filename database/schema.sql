@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict G7fwrJT6FT3J7GqsQDtu0mRgWqdeSgd78rFuq3RpIwNoKDeTbRXlqDDat4mq4Rt
+\restrict Jc8y2SQ8lJshNokjQPsxAMGDCOI6fHgHPak8BkmNs30QKVeSe68kwZPn8IFbjNW
 
 -- Dumped from database version 16.14 (Homebrew)
 -- Dumped by pg_dump version 16.14 (Homebrew)
@@ -1630,6 +1630,25 @@ CREATE TABLE public.bot_sections (
 
 
 --
+-- Name: bot_template_shares; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bot_template_shares (
+    id text NOT NULL,
+    "templateId" text NOT NULL,
+    "botId" text NOT NULL,
+    "userId" text NOT NULL,
+    template jsonb NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    reason text,
+    version integer,
+    "reviewedAt" timestamp(3) without time zone,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone NOT NULL
+);
+
+
+--
 -- Name: bots; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1673,6 +1692,10 @@ CREATE TABLE public.bots (
     "modelCredentialId" text,
     "conversationMode" text DEFAULT 'shared'::text NOT NULL,
     "browserEgress" jsonb,
+    "maxTaskConcurrency" integer DEFAULT 50 NOT NULL,
+    "maxChatConcurrency" integer DEFAULT 10 NOT NULL,
+    "maxRunMinutes" integer DEFAULT 60 NOT NULL,
+    "queueTimeoutHours" integer DEFAULT 24 NOT NULL,
     CONSTRAINT bots_conversation_mode_chk CHECK (("conversationMode" = ANY (ARRAY['shared'::text, 'private'::text]))),
     CONSTRAINT "bots_memoryScope_check" CHECK ((("memoryScope" IS NULL) OR ("memoryScope" = ANY (ARRAY['isolated'::text, 'shared'::text]))))
 );
@@ -1766,7 +1789,10 @@ CREATE TABLE public.chat_groups (
     "updatedAt" timestamp(3) without time zone NOT NULL,
     pinned boolean DEFAULT false NOT NULL,
     "sectionId" text,
-    "archivedAt" timestamp(3) without time zone
+    "archivedAt" timestamp(3) without time zone,
+    description text DEFAULT ''::text NOT NULL,
+    instructions text DEFAULT ''::text NOT NULL,
+    "sharedTaskDirectory" boolean DEFAULT true NOT NULL
 );
 
 
@@ -2326,6 +2352,40 @@ CREATE TABLE public.free_byok_tiers (
 
 
 --
+-- Name: git_repositories; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.git_repositories (
+    id text NOT NULL,
+    "ownerType" text NOT NULL,
+    "ownerId" text NOT NULL,
+    name text NOT NULL,
+    url text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    "defaultBranch" text DEFAULT 'main'::text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: git_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.git_settings (
+    id text NOT NULL,
+    "ownerType" text NOT NULL,
+    "ownerId" text NOT NULL,
+    "committerName" text DEFAULT ''::text NOT NULL,
+    "committerEmail" text DEFAULT ''::text NOT NULL,
+    "useMachineGitConfig" boolean DEFAULT true NOT NULL,
+    "coAuthoredByTrailer" boolean DEFAULT true NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: home_deletion_notices; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2401,6 +2461,20 @@ CREATE TABLE public.jwks (
     "expiresAt" timestamp(3) without time zone,
     alg text,
     crv text
+);
+
+
+--
+-- Name: label_groups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.label_groups (
+    id text NOT NULL,
+    "organizationId" text NOT NULL,
+    name text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
@@ -2603,7 +2677,8 @@ CREATE TABLE public.meeting_sessions (
     "expiresAt" timestamp(3) without time zone NOT NULL,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     "scheduledFor" timestamp(3) without time zone,
-    "shareTranscript" boolean DEFAULT false NOT NULL
+    "shareTranscript" boolean DEFAULT false NOT NULL,
+    attendees text
 );
 
 
@@ -3167,7 +3242,10 @@ CREATE TABLE public.organization (
     logo text,
     "createdAt" timestamp(3) without time zone NOT NULL,
     metadata text,
-    "allowedDomains" text[] DEFAULT ARRAY[]::text[] NOT NULL
+    "allowedDomains" text[] DEFAULT ARRAY[]::text[] NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    "defaultLanguage" text DEFAULT 'zh-CN'::text NOT NULL,
+    "priorityLevels" integer DEFAULT 4 NOT NULL
 );
 
 
@@ -4083,6 +4161,32 @@ CREATE TABLE public.space_setting_overrides (
 
 
 --
+-- Name: space_task_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.space_task_settings (
+    "spaceId" text NOT NULL,
+    identifier text,
+    purpose text DEFAULT ''::text NOT NULL,
+    "isPublic" boolean DEFAULT true NOT NULL,
+    "triageEnabled" boolean DEFAULT false NOT NULL,
+    "allowMultipleAssignees" boolean DEFAULT false NOT NULL,
+    "estimateUnit" text DEFAULT 'hour'::text NOT NULL,
+    "sprintEnabled" boolean DEFAULT false NOT NULL,
+    "sprintMode" text DEFAULT 'manual'::text NOT NULL,
+    "sprintLengthDays" integer DEFAULT 14 NOT NULL,
+    "sprintCooldownDays" integer DEFAULT 14 NOT NULL,
+    "sprintAutoCreate" integer DEFAULT 2 NOT NULL,
+    "sprintStartWeekday" integer DEFAULT 1 NOT NULL,
+    "updatedAt" timestamp(3) without time zone NOT NULL,
+    "triageOwnerUserId" text,
+    "sprintAutoIncludeActive" boolean DEFAULT true NOT NULL,
+    "sprintAutoIncludeCompleted" boolean DEFAULT false NOT NULL,
+    "sprintAutoMatchDueDate" boolean DEFAULT false NOT NULL
+);
+
+
+--
 -- Name: space_voice_preferences; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4202,6 +4306,24 @@ CREATE TABLE public.task_callbacks (
     "deliveredStatus" text,
     "deliveredAt" timestamp(3) without time zone,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: task_labels; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.task_labels (
+    id text NOT NULL,
+    "organizationId" text NOT NULL,
+    "spaceId" text,
+    "groupId" text,
+    name text NOT NULL,
+    color text DEFAULT '#3b82f6'::text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
@@ -4735,6 +4857,22 @@ CREATE TABLE public.user_voice_preferences (
 
 
 --
+-- Name: user_workspace_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_workspace_settings (
+    "userId" text NOT NULL,
+    theme text DEFAULT 'system'::text NOT NULL,
+    language text DEFAULT 'zh-CN'::text NOT NULL,
+    density text DEFAULT 'default'::text NOT NULL,
+    "autoOpenSessionOnAssign" boolean DEFAULT true NOT NULL,
+    "autoOpenSessionOnCommand" boolean DEFAULT true NOT NULL,
+    "notificationChannels" jsonb DEFAULT '{}'::jsonb NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: vault_credential_bots; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5149,6 +5287,14 @@ ALTER TABLE ONLY public.bot_sections
 
 
 --
+-- Name: bot_template_shares bot_template_shares_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bot_template_shares
+    ADD CONSTRAINT bot_template_shares_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: bots bots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5461,6 +5607,22 @@ ALTER TABLE ONLY public.free_byok_tiers
 
 
 --
+-- Name: git_repositories git_repositories_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.git_repositories
+    ADD CONSTRAINT git_repositories_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: git_settings git_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.git_settings
+    ADD CONSTRAINT git_settings_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: home_deletion_notices home_deletion_notices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5498,6 +5660,14 @@ ALTER TABLE ONLY public.invitation
 
 ALTER TABLE ONLY public.jwks
     ADD CONSTRAINT jwks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: label_groups label_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.label_groups
+    ADD CONSTRAINT label_groups_pkey PRIMARY KEY (id);
 
 
 --
@@ -6277,6 +6447,14 @@ ALTER TABLE ONLY public.space_setting_overrides
 
 
 --
+-- Name: space_task_settings space_task_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space_task_settings
+    ADD CONSTRAINT space_task_settings_pkey PRIMARY KEY ("spaceId");
+
+
+--
 -- Name: space_voice_preferences space_voice_preferences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6330,6 +6508,14 @@ ALTER TABLE ONLY public.steering_messages
 
 ALTER TABLE ONLY public.task_callbacks
     ADD CONSTRAINT task_callbacks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: task_labels task_labels_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.task_labels
+    ADD CONSTRAINT task_labels_pkey PRIMARY KEY (id);
 
 
 --
@@ -6546,6 +6732,14 @@ ALTER TABLE ONLY public.user_voice_credentials
 
 ALTER TABLE ONLY public.user_voice_preferences
     ADD CONSTRAINT user_voice_preferences_pkey PRIMARY KEY ("userId", "credentialId");
+
+
+--
+-- Name: user_workspace_settings user_workspace_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_workspace_settings
+    ADD CONSTRAINT user_workspace_settings_pkey PRIMARY KEY ("userId");
 
 
 --
@@ -7029,6 +7223,27 @@ CREATE UNIQUE INDEX "bot_sections_spaceId_userId_name_key" ON public.bot_section
 --
 
 CREATE INDEX "bot_sections_spaceId_userId_position_createdAt_idx" ON public.bot_sections USING btree ("spaceId", "userId", "position", "createdAt");
+
+
+--
+-- Name: bot_template_shares_botId_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "bot_template_shares_botId_status_idx" ON public.bot_template_shares USING btree ("botId", status);
+
+
+--
+-- Name: bot_template_shares_status_reviewedAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "bot_template_shares_status_reviewedAt_idx" ON public.bot_template_shares USING btree (status, "reviewedAt" DESC);
+
+
+--
+-- Name: bot_template_shares_templateId_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "bot_template_shares_templateId_status_idx" ON public.bot_template_shares USING btree ("templateId", status);
 
 
 --
@@ -7613,6 +7828,20 @@ CREATE INDEX "feedback_reports_userId_createdAt_idx" ON public.feedback_reports 
 
 
 --
+-- Name: git_repositories_ownerType_ownerId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "git_repositories_ownerType_ownerId_idx" ON public.git_repositories USING btree ("ownerType", "ownerId");
+
+
+--
+-- Name: git_settings_ownerType_ownerId_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "git_settings_ownerType_ownerId_key" ON public.git_settings USING btree ("ownerType", "ownerId");
+
+
+--
 -- Name: inbox_items_dedupe_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -7645,6 +7874,13 @@ CREATE INDEX invitation_email_idx ON public.invitation USING btree (email);
 --
 
 CREATE INDEX "invitation_organizationId_idx" ON public.invitation USING btree ("organizationId");
+
+
+--
+-- Name: label_groups_organizationId_name_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "label_groups_organizationId_name_key" ON public.label_groups USING btree ("organizationId", name);
 
 
 --
@@ -9272,6 +9508,13 @@ CREATE UNIQUE INDEX space_model_role_choices_model_connection_key ON public.spac
 
 
 --
+-- Name: space_task_settings_spaceId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "space_task_settings_spaceId_idx" ON public.space_task_settings USING btree ("spaceId");
+
+
+--
 -- Name: space_voice_preferences_credentialId_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -9388,6 +9631,20 @@ CREATE INDEX "task_callbacks_spaceId_userId_idx" ON public.task_callbacks USING 
 --
 
 CREATE UNIQUE INDEX "task_callbacks_taskId_key" ON public.task_callbacks USING btree ("taskId");
+
+
+--
+-- Name: task_labels_organizationId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "task_labels_organizationId_idx" ON public.task_labels USING btree ("organizationId");
+
+
+--
+-- Name: task_labels_spaceId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "task_labels_spaceId_idx" ON public.task_labels USING btree ("spaceId");
 
 
 --
@@ -10511,6 +10768,22 @@ ALTER TABLE ONLY public.bot_sections
 
 
 --
+-- Name: bot_template_shares bot_template_shares_botId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bot_template_shares
+    ADD CONSTRAINT "bot_template_shares_botId_fkey" FOREIGN KEY ("botId") REFERENCES public.bots(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: bot_template_shares bot_template_shares_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bot_template_shares
+    ADD CONSTRAINT "bot_template_shares_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."user"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
 -- Name: bots bots_computerId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11100,6 +11373,14 @@ ALTER TABLE ONLY public.invitation
 
 ALTER TABLE ONLY public.invitation
     ADD CONSTRAINT "invitation_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES public.organization(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: label_groups label_groups_organizationId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.label_groups
+    ADD CONSTRAINT "label_groups_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES public.organization(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -12215,6 +12496,14 @@ ALTER TABLE ONLY public.space_setting_overrides
 
 
 --
+-- Name: space_task_settings space_task_settings_spaceId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space_task_settings
+    ADD CONSTRAINT "space_task_settings_spaceId_fkey" FOREIGN KEY ("spaceId") REFERENCES public.spaces(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
 -- Name: space_voice_preferences space_voice_preferences_credentialId_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12284,6 +12573,22 @@ ALTER TABLE ONLY public.steering_messages
 
 ALTER TABLE ONLY public.task_callbacks
     ADD CONSTRAINT "task_callbacks_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES public.tasks(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: task_labels task_labels_groupId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.task_labels
+    ADD CONSTRAINT "task_labels_groupId_fkey" FOREIGN KEY ("groupId") REFERENCES public.label_groups(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: task_labels task_labels_organizationId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.task_labels
+    ADD CONSTRAINT "task_labels_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES public.organization(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -13671,6 +13976,50 @@ CREATE POLICY feedback_reports_tenant ON public.feedback_reports USING (("userId
 
 
 --
+-- Name: git_repositories; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.git_repositories ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: git_repositories git_repositories_system; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY git_repositories_system ON public.git_repositories USING (( SELECT public.app_rls_bypass() AS app_rls_bypass));
+
+
+--
+-- Name: git_repositories git_repositories_tenant; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY git_repositories_tenant ON public.git_repositories USING (((("ownerType" = 'organization'::text) AND public.app_organization_item("ownerId")) OR (("ownerType" = 'space'::text) AND ("ownerId" = NULLIF(current_setting('app.space_id'::text, true), ''::text))) OR (("ownerType" = 'bot'::text) AND (EXISTS ( SELECT 1
+   FROM public.bots b
+  WHERE ((b.id = git_repositories."ownerId") AND (b."spaceId" = NULLIF(current_setting('app.space_id'::text, true), ''::text))))))));
+
+
+--
+-- Name: git_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.git_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: git_settings git_settings_system; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY git_settings_system ON public.git_settings USING (( SELECT public.app_rls_bypass() AS app_rls_bypass));
+
+
+--
+-- Name: git_settings git_settings_tenant; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY git_settings_tenant ON public.git_settings USING (((("ownerType" = 'organization'::text) AND public.app_organization_item("ownerId")) OR (("ownerType" = 'space'::text) AND ("ownerId" = NULLIF(current_setting('app.space_id'::text, true), ''::text))) OR (("ownerType" = 'bot'::text) AND (EXISTS ( SELECT 1
+   FROM public.bots b
+  WHERE ((b.id = git_settings."ownerId") AND (b."spaceId" = NULLIF(current_setting('app.space_id'::text, true), ''::text))))))));
+
+
+--
 -- Name: home_deletion_notices; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -13701,6 +14050,26 @@ CREATE POLICY inbox_items_system ON public.inbox_items USING (( SELECT public.ap
 --
 
 CREATE POLICY inbox_items_tenant ON public.inbox_items USING ((("spaceId" = NULLIF(current_setting('app.space_id'::text, true), ''::text)) AND ("recipientUserId" = NULLIF(current_setting('app.user_id'::text, true), ''::text))));
+
+
+--
+-- Name: label_groups; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.label_groups ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: label_groups label_groups_organization; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY label_groups_organization ON public.label_groups USING (public.app_organization_item("organizationId"));
+
+
+--
+-- Name: label_groups label_groups_system; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY label_groups_system ON public.label_groups USING (( SELECT public.app_rls_bypass() AS app_rls_bypass));
 
 
 --
@@ -14812,6 +15181,26 @@ CREATE POLICY task_callbacks_tenant ON public.task_callbacks USING ((("spaceId" 
 
 
 --
+-- Name: task_labels; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.task_labels ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: task_labels task_labels_organization; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY task_labels_organization ON public.task_labels USING (public.app_organization_item("organizationId"));
+
+
+--
+-- Name: task_labels task_labels_system; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY task_labels_system ON public.task_labels USING (( SELECT public.app_rls_bypass() AS app_rls_bypass));
+
+
+--
 -- Name: task_link_types; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15304,6 +15693,26 @@ CREATE POLICY user_voice_preferences_tenant ON public.user_voice_preferences USI
 
 
 --
+-- Name: user_workspace_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.user_workspace_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: user_workspace_settings user_workspace_settings_self; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY user_workspace_settings_self ON public.user_workspace_settings USING (("userId" = NULLIF(current_setting('app.user_id'::text, true), ''::text)));
+
+
+--
+-- Name: user_workspace_settings user_workspace_settings_system; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY user_workspace_settings_system ON public.user_workspace_settings USING (( SELECT public.app_rls_bypass() AS app_rls_bypass));
+
+
+--
 -- Name: vault_credential_bots; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15400,5 +15809,5 @@ CREATE POLICY work_activity_tokens_system ON public.work_activity_tokens USING (
 -- PostgreSQL database dump complete
 --
 
-\unrestrict G7fwrJT6FT3J7GqsQDtu0mRgWqdeSgd78rFuq3RpIwNoKDeTbRXlqDDat4mq4Rt
+\unrestrict Jc8y2SQ8lJshNokjQPsxAMGDCOI6fHgHPak8BkmNs30QKVeSe68kwZPn8IFbjNW
 
