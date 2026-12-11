@@ -20,6 +20,45 @@ const { api, queriesStub } = vi.hoisted(() => {
         spaces: [] as { id: string; name: string; isDefault: boolean }[],
         current: { id: "", name: "" },
       })),
+      members: {
+        list: vi.fn(async () => ({ members: [] })),
+      },
+    },
+    bots: {
+      list: vi.fn(async () => []),
+      update: vi.fn(async () => ({})),
+    },
+    groups: {
+      list: vi.fn(async () => []),
+      update: vi.fn(async () => ({})),
+    },
+    organizations: {
+      list: vi.fn(async () => ({ activeOrganizationId: "org1", organizations: [] })),
+      members: {
+        list: vi.fn(async () => ({
+          members: [],
+          invitations: [],
+          canManage: true,
+          allowedDomains: [],
+        })),
+      },
+    },
+    agentSkills: {
+      list: vi.fn(async () => []),
+      create: vi.fn(async () => ({})),
+      remove: vi.fn(async () => ({ ok: true })),
+    },
+    mcp: {
+      servers: {
+        list: vi.fn(async () => []),
+        create: vi.fn(async () => ({})),
+        test: vi.fn(async () => ({})),
+        remove: vi.fn(async () => ({ ok: true })),
+      },
+    },
+    me: vi.fn(async () => ({ userId: "u1", name: "Demo", email: "demo@example.com" })),
+    computerProvider: {
+      get: vi.fn(async () => ({ provider: "local", defaultProvider: "local", providers: [] })),
     },
     spaceTaskSettings: {
       get: vi.fn(),
@@ -30,6 +69,71 @@ const { api, queriesStub } = vi.hoisted(() => {
     spaces: {
       list: {
         queryOptions: () => ({ queryKey: ["spaces"], queryFn: () => api.spaces.list() }),
+        key: () => ["spaces"],
+      },
+      members: {
+        list: {
+          queryOptions: () => ({
+            queryKey: ["spaceMembers"],
+            queryFn: () => api.spaces.members.list(),
+          }),
+        },
+      },
+    },
+    bots: {
+      list: {
+        queryOptions: () => ({ queryKey: ["bots"], queryFn: () => api.bots.list() }),
+        key: () => ["bots"],
+      },
+    },
+    groups: {
+      list: {
+        queryOptions: () => ({ queryKey: ["groups"], queryFn: () => api.groups.list() }),
+        key: () => ["groups"],
+      },
+    },
+    organizations: {
+      list: {
+        queryOptions: () => ({ queryKey: ["orgs"], queryFn: () => api.organizations.list() }),
+      },
+      members: {
+        list: {
+          queryOptions: () => ({
+            queryKey: ["orgMembers"],
+            queryFn: () => api.organizations.members.list(),
+          }),
+        },
+      },
+    },
+    agentSkills: {
+      list: {
+        queryOptions: () => ({
+          queryKey: ["agentSkills"],
+          queryFn: () => api.agentSkills.list(),
+        }),
+        key: () => ["agentSkills"],
+      },
+    },
+    mcp: {
+      servers: {
+        list: {
+          queryOptions: () => ({
+            queryKey: ["mcpServers"],
+            queryFn: () => api.mcp.servers.list(),
+          }),
+          key: () => ["mcpServers"],
+        },
+      },
+    },
+    me: {
+      queryOptions: () => ({ queryKey: ["me"], queryFn: () => api.me() }),
+    },
+    computerProvider: {
+      get: {
+        queryOptions: () => ({
+          queryKey: ["computerProvider"],
+          queryFn: () => api.computerProvider.get(),
+        }),
       },
     },
     boards: {
@@ -93,6 +197,7 @@ import { OrgTaskSettingsPage } from "./OrgTaskSettings";
 
 async function settle() {
   await act(flush);
+  await act(flush);
 }
 
 function render(path: string) {
@@ -115,6 +220,21 @@ function render(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
+  api.spaces.list.mockResolvedValue({
+    spaces: [],
+    current: { id: "", name: "" },
+  });
+  api.bots.list.mockResolvedValue([]);
+  api.groups.list.mockResolvedValue([]);
+  api.agentSkills.list.mockResolvedValue([]);
+  api.mcp.servers.list.mockResolvedValue([]);
+  api.organizations.list.mockResolvedValue({ activeOrganizationId: "org1", organizations: [] });
+  api.organizations.members.list.mockResolvedValue({
+    members: [],
+    invitations: [],
+    canManage: true,
+    allowedDomains: [],
+  });
   api.boards.taskStatuses.mockResolvedValue({ canManage: true, statuses: [] });
   api.boards.workflows.mockResolvedValue({
     canManage: true,
@@ -271,5 +391,98 @@ it("groups task statuses under their HiFox category", async () => {
   expect(sections.find((section) => section.title === "In progress")?.rows[0]).toContain(
     "In progress",
   );
+  view.unmount();
+});
+
+it("renders the four-category People directory and switches tabs", async () => {
+  api.bots.list.mockResolvedValue([
+    {
+      id: "b1",
+      spaceId: "s1",
+      name: "Chief",
+      title: "Coordinator",
+      description: "Main helper",
+      status: "idle",
+      pinned: true,
+      modelProvider: "openai-compatible",
+      modelId: "vs-yf/deepseek-v4.1-flash:1017",
+      ownerId: "u1",
+      computerMode: "team",
+    },
+  ]);
+  api.organizations.members.list.mockResolvedValue({
+    members: [{ userId: "u1", name: "Demo User", email: "demo@example.com", role: "owner" }],
+    invitations: [],
+    canManage: true,
+    allowedDomains: [],
+  });
+  const view = render("/app/board/settings/people");
+  await settle();
+  expect(view.host.textContent).toContain("Demo User");
+  expect(view.host.textContent).toContain("Agents");
+  expect(view.host.textContent).toContain("Crews");
+  expect(view.host.textContent).toContain("Computers");
+  view.unmount();
+});
+
+it("renders the Space Agents directory with pinned items and tabs", async () => {
+  api.bots.list.mockResolvedValue([
+    {
+      id: "b1",
+      spaceId: "s1",
+      name: "Chief",
+      title: "Coordinator",
+      description: "Main helper",
+      status: "idle",
+      pinned: true,
+      modelProvider: "openai-compatible",
+      modelId: "vs-yf/deepseek-v4.1-flash:1017",
+      ownerId: "u1",
+      computerMode: "team",
+    },
+  ]);
+  const view = render("/app/board/settings/agents");
+  await settle();
+  expect(view.host.textContent).toContain("Chief");
+  expect(view.host.textContent).toContain("Pinned");
+  expect(view.host.textContent).toContain("vs-yf/deepseek-v4.1-flash:1017");
+  view.unmount();
+});
+
+it("renders Skills and Connectors with dual tabs", async () => {
+  api.agentSkills.list.mockResolvedValue([
+    {
+      id: "sk1",
+      name: "release-check",
+      description: "Verify release checklist",
+      source: "user",
+      readOnly: false,
+    },
+  ]);
+  api.mcp.servers.list.mockResolvedValue([
+    {
+      id: "m1",
+      name: "Internal MCP",
+      description: "Local tools",
+      transport: "streamable-http",
+      endpoint: "http://127.0.0.1:8080/mcp",
+      enabled: true,
+      allBots: true,
+      oauthStatus: "none",
+      oauthClientId: null,
+      health: { status: "ok" },
+    },
+  ]);
+  const view = render("/app/board/settings/skills");
+  await settle();
+  expect(view.host.textContent).toContain("release-check");
+  const connectorsBtn = [...view.host.querySelectorAll("button")].find((btn) =>
+    btn.textContent?.includes("Connectors"),
+  );
+  act(() => {
+    connectorsBtn?.click();
+  });
+  await settle();
+  expect(view.host.textContent).toContain("Internal MCP");
   view.unmount();
 });

@@ -21,6 +21,9 @@ import { useAppRail } from "../shell/app-rail";
 import { OrgTaskFieldTab } from "./OrgTaskFieldTab";
 import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
 import { OrgTaskStatusTab } from "./OrgTaskStatusTab";
+import { PeopleDirectory } from "./PeopleDirectory";
+import { SkillsAndConnectorsDirectory } from "./SkillsAndConnectorsPage";
+import { SpaceAgentsDirectory } from "./SpaceAgentsPage";
 import { SpaceSettingsPage } from "./SpaceSettingsPage";
 import { SpacesSettingsTab } from "./SpacesSettingsTab";
 import { TaskTypesSettingsPage } from "./TaskTypesSettingsPage";
@@ -47,6 +50,7 @@ const GROUPS = [
       { id: "agents", label: "Agents", icon: CircleDot },
       { id: "crews", label: "Crews", icon: Users },
       { id: "computers", label: "Computers", icon: Cpu },
+      { id: "skills", label: "Skills & Connectors", icon: Wrench },
     ],
   },
   {
@@ -125,6 +129,23 @@ export function OrgTaskSettingsPage() {
           <Routes>
             <Route path={`${SETTINGS_ROOT}/spaces/:spaceId/*`} element={<SpaceSettingsPage />} />
             <Route path={`${SETTINGS_ROOT}/spaces`} element={<SpacesSettingsTab />} />
+            <Route
+              path={`${SETTINGS_ROOT}/people`}
+              element={<PeopleDirectory embedded initialCategory="people" />}
+            />
+            <Route path={`${SETTINGS_ROOT}/agents`} element={<SpaceAgentsDirectory embedded />} />
+            <Route
+              path={`${SETTINGS_ROOT}/crews`}
+              element={<PeopleDirectory embedded initialCategory="crews" />}
+            />
+            <Route
+              path={`${SETTINGS_ROOT}/computers`}
+              element={<PeopleDirectory embedded initialCategory="computers" />}
+            />
+            <Route
+              path={`${SETTINGS_ROOT}/skills`}
+              element={<SkillsAndConnectorsDirectory embedded />}
+            />
             <Route path={`${SETTINGS_ROOT}/types`} element={<TaskTypesSettingsPage />} />
             <Route path={`${SETTINGS_ROOT}/statuses`} element={<OrgTaskStatusTab />} />
             <Route path={`${SETTINGS_ROOT}/fields`} element={<OrgTaskFieldTab />} />

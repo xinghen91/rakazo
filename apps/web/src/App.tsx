@@ -123,6 +123,15 @@ const OrgTaskSettingsPage = lazyComponent(() =>
 const AutomationsPage = lazyComponent(() =>
   import("./pages/space/Automations").then((module) => module.AutomationsPage),
 );
+const PeopleDirectoryPage = lazyComponent(() =>
+  import("./pages/space/PeopleDirectory").then((module) => module.PeopleDirectoryPage),
+);
+const SpaceAgentsPage = lazyComponent(() =>
+  import("./pages/space/SpaceAgentsPage").then((module) => module.SpaceAgentsPage),
+);
+const SkillsAndConnectorsPage = lazyComponent(() =>
+  import("./pages/space/SkillsAndConnectorsPage").then((module) => module.SkillsAndConnectorsPage),
+);
 const DocumentLibraryPage = lazyComponent(() =>
   import("./pages/space/DocumentLibrary").then((module) => module.DocumentLibraryPage),
 );
@@ -587,6 +596,9 @@ function SessionApp() {
                       <Route path="/app/board/mine" element={<MyTicketsPage />} />
                       <Route path="/app/inbox" element={<InboxPage />} />
                       <Route path="/app/board/automations" element={<AutomationsPage />} />
+                      <Route path="/app/board/people" element={<PeopleDirectoryPage />} />
+                      <Route path="/app/board/agents" element={<SpaceAgentsPage />} />
+                      <Route path="/app/board/skills" element={<SkillsAndConnectorsPage />} />
                     </Route>
                   ) : null}
                   {collectionsEnabled ? (
