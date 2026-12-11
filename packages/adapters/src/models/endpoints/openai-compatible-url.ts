@@ -72,6 +72,16 @@ export function openAiCompatAllowPublicHosts(
   );
 }
 
+export function openAiCompatAllowHttpKeyed(
+  source: { RAKAZO_OPENAI_COMPAT_ALLOW_HTTP_KEYED?: string } = process.env,
+): boolean {
+  return parseEnvFlag(
+    "RAKAZO_OPENAI_COMPAT_ALLOW_HTTP_KEYED",
+    source.RAKAZO_OPENAI_COMPAT_ALLOW_HTTP_KEYED,
+    false,
+  );
+}
+
 export function isPrivateOpenAiCompatibleHostname(hostname: string): boolean {
   const normalized = normalizeHost(hostname);
   // mDNS names (`.local`, RFC 6762) name a machine on the local network; as for allowlisted
@@ -138,6 +148,7 @@ export function assertHttpsForKeyedOpenAiCompatibleUrl(
 ): void {
   if (!apiKey?.trim() && !hasHeaders) return;
   if (url.protocol === "https:") return;
+  if (openAiCompatAllowHttpKeyed()) return;
   const hostname = normalizeHost(url.hostname);
   if (isPrivateOpenAiCompatibleHostname(hostname)) return;
   throw new ConnectionSetupError(
