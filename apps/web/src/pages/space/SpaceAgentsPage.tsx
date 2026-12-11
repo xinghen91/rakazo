@@ -341,41 +341,45 @@ function AgentEntryList({
 }) {
   const { t } = useLingui();
   return (
-    <ul className="divide-y rounded-lg border bg-card">
+    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {items.map((entry) => (
         <li
           key={`${entry.kind}-${entry.id}`}
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+          className="rk-surface-card flex flex-col justify-between gap-3 p-4"
         >
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              {entry.kind === "agent" ? <Bot className="size-5" /> : <Users className="size-5" />}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-body-sm font-semibold text-foreground">
+                  {entry.name}
+                </span>
+                <Badge variant="secondary">
+                  {entry.kind === "agent" ? <Trans>Agent</Trans> : <Trans>Crew</Trans>}
+                </Badge>
+                {entry.kind === "crew" ? (
+                  <Badge variant="outline">{t`${entry.memberCount} 名成员`}</Badge>
+                ) : null}
+              </div>
+              {entry.description || entry.subtitle ? (
+                <p className="line-clamp-2 text-caption text-muted-foreground">
+                  {entry.description || entry.subtitle}
+                </p>
+              ) : null}
               {entry.kind === "agent" ? (
-                <Bot className="size-4 text-primary" />
-              ) : (
-                <Users className="size-4 text-primary" />
-              )}
-              <span className="font-medium text-foreground">{entry.name}</span>
-              <Badge variant="outline">
-                {entry.kind === "agent" ? <Trans>Agent</Trans> : <Trans>Crew</Trans>}
-              </Badge>
-              {entry.kind === "crew" ? (
-                <Badge variant="secondary">{t`${entry.memberCount} members`}</Badge>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5 text-caption text-muted-foreground">
+                  <span className="truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                    {entry.modelLabel || t`工作空间默认模型`}
+                  </span>
+                  <span>{t`${entry.skillsCount} 项技能`}</span>
+                  <span>{t`${entry.toolsCount} 个连接器`}</span>
+                </div>
               ) : null}
             </div>
-            {entry.description || entry.subtitle ? (
-              <p className="truncate text-caption text-muted-foreground">
-                {entry.description || entry.subtitle}
-              </p>
-            ) : null}
-            {entry.kind === "agent" ? (
-              <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground">
-                <span>{entry.modelLabel || t`Workspace default model`}</span>
-                <span>{t`${entry.skillsCount} skills`}</span>
-                <span>{t`${entry.toolsCount} tools`}</span>
-              </div>
-            ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex items-center justify-end gap-1.5 border-t pt-2.5">
             <Button
               type="button"
               variant={entry.pinned ? "secondary" : "ghost"}
@@ -390,14 +394,14 @@ function AgentEntryList({
               to="/app/board?detail=new"
               className={buttonVariants({ variant: "ghost", size: "sm" })}
             >
-              <Trans>Assign task</Trans>
+              <Trans>指派任务</Trans>
             </Link>
             <Link
               to={entry.chatPath}
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
               <MessageSquare className="size-3.5" />
-              <Trans>Chat</Trans>
+              <Trans>对话</Trans>
             </Link>
           </div>
         </li>

@@ -25,18 +25,18 @@ const { api, queriesStub } = vi.hoisted(() => {
       },
     },
     bots: {
-      list: vi.fn(async () => []),
+      list: vi.fn(async (): Promise<unknown[]> => []),
       update: vi.fn(async () => ({})),
     },
     groups: {
-      list: vi.fn(async () => []),
+      list: vi.fn(async (): Promise<unknown[]> => []),
       update: vi.fn(async () => ({})),
     },
     organizations: {
       list: vi.fn(async () => ({ activeOrganizationId: "org1", organizations: [] })),
       members: {
         list: vi.fn(async () => ({
-          members: [],
+          members: [] as unknown[],
           invitations: [],
           canManage: true,
           allowedDomains: [],
@@ -44,13 +44,13 @@ const { api, queriesStub } = vi.hoisted(() => {
       },
     },
     agentSkills: {
-      list: vi.fn(async () => []),
+      list: vi.fn(async (): Promise<unknown[]> => []),
       create: vi.fn(async () => ({})),
       remove: vi.fn(async () => ({ ok: true })),
     },
     mcp: {
       servers: {
-        list: vi.fn(async () => []),
+        list: vi.fn(async (): Promise<unknown[]> => []),
         create: vi.fn(async () => ({})),
         test: vi.fn(async () => ({})),
         remove: vi.fn(async () => ({ ok: true })),

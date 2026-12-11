@@ -30,7 +30,18 @@ import {
   TableRow,
 } from "@rakazo/ui-web";
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, File, FileText, Folder, MoreHorizontal, Table2 } from "lucide-react";
+import {
+  BookOpen,
+  ChevronLeft,
+  File,
+  FileText,
+  Folder,
+  Globe,
+  Lock,
+  MoreHorizontal,
+  Plus,
+  Table2,
+} from "lucide-react";
 import { useDeferredValue, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -46,14 +57,18 @@ import { DocumentImportForm, DocumentItemForm, DocumentLibraryForm } from "./Doc
 const ICONS = { folder: Folder, markdown: FileText, table: Table2, file: File };
 
 export function DocumentLibraryPage() {
-  const { t } = useLingui();
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [create, setCreate] = useState(false);
   const reads = useQuery(queries.documents.libraries.queryOptions());
-  const libraryId = params.get("library");
-  const library = reads.data?.find((row) => row.id === libraryId);
+  const libraries = reads.data ?? [];
+  const requestedLibraryId = params.get("library");
+  const library =
+    libraries.find((row) => row.id === requestedLibraryId) ??
+    (requestedLibraryId ? undefined : libraries[0]);
+  const privateLibraries = libraries.filter((row) => row.scope === "private");
+  const sharedLibraries = libraries.filter((row) => row.scope === "shared");
   const [streamError, setStreamError] = useState(false);
   useEffect(
     () =>
@@ -90,6 +105,7 @@ export function DocumentLibraryPage() {
             <Trans>产出物</Trans>
           </Link>
           <Button size="sm" className="app-no-drag" onClick={() => setCreate(true)}>
+            <Plus className="size-4" />
             <Trans>New document library</Trans>
           </Button>
         </div>
@@ -99,64 +115,115 @@ export function DocumentLibraryPage() {
           <Trans>Live document updates are unavailable.</Trans>
         </Notice>
       ) : null}
-      {reads.isPending ? (
-        <div className="p-4">
-          <Spinner />
-        </div>
-      ) : null}
       {reads.error ? (
         <Notice className="m-4" tone="error">
           {errorText(reads.error)}
         </Notice>
       ) : null}
-      {library ? (
-        <LibraryContents
-          key={library.id}
-          library={library}
-          folder={params.get("folder")}
-          itemId={params.get("document")}
-          onNavigate={(folder, document) =>
-            setParams({
-              library: library.id,
-              ...(folder ? { folder } : {}),
-              ...(document ? { document } : {}),
-            })
-          }
-          onBack={() => setParams({})}
-        />
-      ) : reads.data ? (
-        <div className="grid gap-6 overflow-auto p-5 sm:grid-cols-2">
-          {["private", "shared"].map((section) => {
-            const rows = reads.data.filter((row) => row.scope === section);
-            return (
-              <section key={section} className="space-y-2">
-                <SectionHeading as="h2">
-                  {section === "private" ? (
-                    <Trans>My documents</Trans>
-                  ) : (
-                    <Trans>Shared documents</Trans>
-                  )}
-                </SectionHeading>
-                {rows.length ? (
-                  <ul>
-                    {rows.map((row) => (
-                      <li key={row.id}>
-                        <Button variant="link" onClick={() => setParams({ library: row.id })}>
-                          {row.name}
-                        </Button>
-                      </li>
-                    ))}
+      <div className="grid min-h-0 flex-1 grid-cols-1 divide-y md:grid-cols-[248px_minmax(0,1fr)] md:divide-x md:divide-y-0">
+        <aside className="min-h-0 overflow-y-auto bg-background/40 p-3">
+          {reads.isPending ? (
+            <div className="flex justify-center py-6">
+              <Spinner />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <section className="space-y-1">
+                <p className="flex items-center gap-1.5 px-2 py-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Globe className="size-3.5" />
+                  <Trans>空间共享文档库</Trans>
+                </p>
+                {sharedLibraries.length ? (
+                  <ul className="space-y-0.5">
+                    {sharedLibraries.map((row) => {
+                      const active = library?.id === row.id;
+                      return (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            className="rk-workspace-nav-link w-full text-left"
+                            data-active={active || undefined}
+                            onClick={() => setParams({ library: row.id })}
+                          >
+                            <BookOpen className="size-4 shrink-0" />
+                            <span className="truncate">{row.name}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
-                  <p className="text-body text-muted-foreground">
-                    <Trans>No libraries yet</Trans>
+                  <p className="px-2 py-1 text-caption text-muted-foreground">
+                    <Trans>暂无共享文档库</Trans>
                   </p>
                 )}
               </section>
-            );
-          })}
+
+              <section className="space-y-1 border-t pt-3">
+                <p className="flex items-center gap-1.5 px-2 py-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Lock className="size-3.5" />
+                  <Trans>我的文档库</Trans>
+                </p>
+                {privateLibraries.length ? (
+                  <ul className="space-y-0.5">
+                    {privateLibraries.map((row) => {
+                      const active = library?.id === row.id;
+                      return (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            className="rk-workspace-nav-link w-full text-left"
+                            data-active={active || undefined}
+                            onClick={() => setParams({ library: row.id })}
+                          >
+                            <BookOpen className="size-4 shrink-0" />
+                            <span className="truncate">{row.name}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="px-2 py-1 text-caption text-muted-foreground">
+                    <Trans>暂无私人文档库</Trans>
+                  </p>
+                )}
+              </section>
+            </div>
+          )}
+        </aside>
+        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+          {library ? (
+            <LibraryContents
+              key={library.id}
+              library={library}
+              folder={params.get("folder")}
+              itemId={params.get("document")}
+              onNavigate={(folder, document) =>
+                setParams({
+                  library: library.id,
+                  ...(folder ? { folder } : {}),
+                  ...(document ? { document } : {}),
+                })
+              }
+              onBack={() => setParams({})}
+            />
+          ) : !reads.isPending ? (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <p className="text-body font-medium">
+                <Trans>暂无文档库</Trans>
+              </p>
+              <p className="mt-1 text-body-sm text-muted-foreground">
+                <Trans>创建空间共享或个人文档库，沉淀知识文档、表格和团队资料。</Trans>
+              </p>
+              <Button size="sm" className="mt-4" onClick={() => setCreate(true)}>
+                <Plus className="size-4" />
+                <Trans>New document library</Trans>
+              </Button>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
       {create ? (
         <DocumentLibraryForm
           onClose={() => setCreate(false)}
