@@ -1,9 +1,19 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { SectionHeading } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, Link2, Settings2, SlidersHorizontal, Tag } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import {
+  Blocks,
+  ChevronLeft,
+  CircleDot,
+  Cpu,
+  Link2,
+  Settings2,
+  SlidersHorizontal,
+  Tag,
+  Users,
+  Wrench,
+} from "lucide-react";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
@@ -13,24 +23,58 @@ import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
 import { OrgTaskStatusTab } from "./OrgTaskStatusTab";
 import "./org-task-settings.css";
 
-const TABS = [
-  { id: "statuses", icon: Tag },
-  { id: "fields", icon: SlidersHorizontal },
-  { id: "links", icon: Link2 },
-] as const;
-type Tab = (typeof TABS)[number]["id"];
-
 /**
- * Organization-level task configuration: the pools of statuses, fields and link types that
- * every ticket type in the organization picks from.
+ * The settings center mirrors HiFox's six groups. Each group owns a route segment, so a
+ * section opens directly from a link and the browser keeps the selection.
  */
+const GROUPS = [
+  {
+    id: "management",
+    label: "Management",
+    items: [
+      { id: "general", label: "Organization settings", icon: Settings2 },
+      { id: "spaces", label: "Spaces", icon: Blocks },
+      { id: "people", label: "People", icon: Users },
+    ],
+  },
+  {
+    id: "agents",
+    label: "Agents and resources",
+    items: [
+      { id: "agents", label: "Agents", icon: CircleDot },
+      { id: "crews", label: "Crews", icon: Users },
+      { id: "computers", label: "Computers", icon: Cpu },
+    ],
+  },
+  {
+    id: "defaults",
+    label: "Global defaults",
+    items: [
+      { id: "statuses", label: "Task statuses", icon: Tag },
+      { id: "fields", label: "Custom fields", icon: SlidersHorizontal },
+      { id: "links", label: "Link types", icon: Link2 },
+      { id: "git", label: "Git settings", icon: Wrench },
+    ],
+  },
+  {
+    id: "personal",
+    label: "My settings",
+    items: [
+      { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
+      { id: "notifications", label: "Notifications", icon: CircleDot },
+    ],
+  },
+] as const;
+
+const SETTINGS_ROOT = "/app/board/settings";
+
 export function OrgTaskSettingsPage() {
   const { t } = useLingui();
   const rail = useAppRail();
   const queries = useSpaceQueries();
-  const [tab, setTab] = useState<Tab>("statuses");
+  const location = useLocation();
   const navigation = useQuery(queries.spaces.list.queryOptions());
-  const spaceName = navigation.data?.current.name;
+  const spaceName = navigation.data?.spaces.length === 1 ? navigation.data.spaces[0]?.name : undefined;
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
@@ -45,7 +89,7 @@ export function OrgTaskSettingsPage() {
         </Link>
         <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
           <Settings2 className="size-5" />
-          <Trans>Organization settings</Trans>
+          <Trans>All settings</Trans>
         </SectionHeading>
         {spaceName ? (
           <span className="text-xs text-muted-foreground">
@@ -55,27 +99,39 @@ export function OrgTaskSettingsPage() {
         ) : null}
       </header>
       <div className="flex min-h-0 flex-1">
-        <nav className="org-settings-nav" aria-label={t`Configuration sections`}>
-          {TABS.map(({ id, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={tab === id ? "page" : undefined}
-              className="org-settings-tab"
-              data-active={tab === id || undefined}
-              onClick={() => setTab(id)}
-            >
-              <Icon className="size-4" />
-              {id === "statuses" ? t`Statuses` : null}
-              {id === "fields" ? t`Fields` : null}
-              {id === "links" ? t`Link types` : null}
-            </button>
+        <nav className="org-settings-nav" aria-label={t`Settings sections`}>
+          {GROUPS.map((group) => (
+            <div key={group.id} className="org-settings-group">
+              <p className="org-settings-group-label">{group.label}</p>
+              {group.items.map(({ id, label, icon: Icon }) => (
+                <NavLink
+                  key={id}
+                  to={`${SETTINGS_ROOT}/${id}`}
+                  className="org-settings-tab"
+                  data-active={location.pathname === `${SETTINGS_ROOT}/${id}` || undefined}
+                >
+                  <Icon className="size-4" />
+                  {label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-          {tab === "statuses" ? <OrgTaskStatusTab /> : null}
-          {tab === "fields" ? <OrgTaskFieldTab /> : null}
-          {tab === "links" ? <OrgTaskLinkTab /> : null}
+          <Routes>
+            <Route path={`${SETTINGS_ROOT}/statuses`} element={<OrgTaskStatusTab />} />
+            <Route path={`${SETTINGS_ROOT}/fields`} element={<OrgTaskFieldTab />} />
+            <Route path={`${SETTINGS_ROOT}/links`} element={<OrgTaskLinkTab />} />
+            <Route
+              path={`${SETTINGS_ROOT}/:section`}
+              element={
+                <p className="py-10 text-body-sm text-muted-foreground">
+                  <Trans>This section is being built.</Trans>
+                </p>
+              }
+            />
+            <Route path="*" element={<Navigate to={`${SETTINGS_ROOT}/statuses`} replace />} />
+          </Routes>
         </main>
       </div>
     </div>

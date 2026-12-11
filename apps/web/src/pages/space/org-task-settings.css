@@ -78,3 +78,26 @@
   padding: 0;
   cursor: pointer;
 }
+
+/* Grouped settings navigation, matching HiFox's six settings groups. */
+
+.org-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.org-settings-group + .org-settings-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: var(--hairline) solid var(--border);
+}
+
+.org-settings-group-label {
+  padding: 4px 10px 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}

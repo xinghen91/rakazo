@@ -583,7 +583,7 @@ function SessionApp() {
                   {boardEnabled ? (
                     <Route element={<CallLayout />}>
                       <Route path="/app/board" element={<BoardPage />} />
-                      <Route path="/app/board/settings" element={<OrgTaskSettingsPage />} />
+                      <Route path="/app/board/settings/*" element={<OrgTaskSettingsPage />} />
                       <Route path="/app/board/mine" element={<MyTicketsPage />} />
                       <Route path="/app/inbox" element={<InboxPage />} />
                       <Route path="/app/board/automations" element={<AutomationsPage />} />
