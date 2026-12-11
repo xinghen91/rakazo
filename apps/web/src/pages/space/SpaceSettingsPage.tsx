@@ -157,7 +157,7 @@ function SpaceDangerSection() {
   const space = navigation.data?.spaces.find((row) => row.id === spaceId);
   const [confirming, setConfirming] = useState(false);
   const remove = useSave({
-    save: (id: string, rpc) => rpc.spaces.delete({ spaceId: id }),
+    save: (id: string, rpc) => rpc.spaces.remove({ spaceId: id }),
     stale: [queries.spaces.list.key()],
     onSaved: () => navigate("/app/board/settings/spaces"),
     failed: t`Could not delete Space.`,

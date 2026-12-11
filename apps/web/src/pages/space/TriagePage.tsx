@@ -1,0 +1,262 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import type { Ticket, UpdateTicketInput } from "@rakazo/contracts";
+import { Badge, Button, Input, OptionSelect, Spinner, toast } from "@rakazo/ui-web";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Archive, Check, Clock, Filter, Plus, RotateCcw, Settings2 } from "lucide-react";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Notice } from "../../components/Notice";
+import { formatRelativeTime } from "../../lib/locale/relative-time";
+import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { selectedSpaceId } from "../../lib/query/rpc";
+import { errorText } from "../../lib/query/user-error";
+import { TicketDialog } from "./TicketDialog";
+import { useTicketPriorityLabels } from "./ticket-priority";
+import { useTicketChange } from "./use-ticket-change";
+
+type TriageTab = "ready" | "snoozed";
+
+export function TriagePage() {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const queryClient = useQueryClient();
+  const priorities = useTicketPriorityLabels();
+  const [params, setParams] = useSearchParams();
+
+  const rawTab = params.get("tab");
+  const tab: TriageTab = rawTab === "snoozed" ? "snoozed" : "ready";
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const listInput = {
+    triage: tab,
+    ...(search.trim() ? { q: search.trim() } : {}),
+  };
+
+  const ticketsQuery = useQuery({
+    ...queries.tickets.list.queryOptions({ input: listInput }),
+    refetchOnWindowFocus: "always",
+  });
+  const botsQuery = useQuery(queries.bots.list.queryOptions());
+  const groupsQuery = useQuery(queries.groups.list.queryOptions());
+  const spacesQuery = useQuery(queries.spaces.list.queryOptions());
+
+  const activeSpaceId = selectedSpaceId() ?? spacesQuery.data?.current?.id ?? "";
+  const change = useTicketChange("board", listInput);
+
+  const act = useSave({
+    save: (input: UpdateTicketInput, rpc) => rpc.tickets.update(input),
+    stale: [queries.tickets.list.key()],
+    failed: t`分拣操作失败`,
+    onSaved: () => {
+      void queryClient.invalidateQueries({ queryKey: queries.tickets.list.key() });
+      toast.success(t`已更新任务分拣状态`);
+    },
+  });
+
+  const tickets = ticketsQuery.data?.tickets ?? [];
+  const bots = botsQuery.data ?? [];
+  const groups = groupsQuery.data ?? [];
+  const selectedTicket =
+    selectedId && selectedId !== "new"
+      ? (tickets.find((item) => item.id === selectedId) ?? null)
+      : null;
+
+  function setTab(nextTab: TriageTab) {
+    const next = new URLSearchParams(params);
+    if (nextTab === "ready") next.delete("tab");
+    else next.set("tab", nextTab);
+    setParams(next, { replace: true });
+  }
+
+  function assignAndAccept(ticket: Ticket, ownerValue: string) {
+    if (!ownerValue) return;
+    if (ownerValue.startsWith("bot:")) {
+      act.run({ id: ticket.id, assigneeBotId: ownerValue.slice(4), triage: "accept" });
+    } else if (ownerValue.startsWith("group:")) {
+      act.run({ id: ticket.id, assigneeGroupId: ownerValue.slice(6), triage: "accept" });
+    }
+  }
+
+  const ownerOptions = [
+    { value: "", label: t`指派并接受...` },
+    ...bots.map((bot) => ({ value: `bot:${bot.id}`, label: `Agent · ${bot.name}` })),
+    ...groups.map((group) => ({ value: `group:${group.id}`, label: `小队 · ${group.name}` })),
+  ];
+
+  return (
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header">
+        <div className="flex items-center gap-2">
+          <Filter className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
+            <Trans>分拣台</Trans>
+          </h1>
+        </div>
+        <div className="rk-pill-group">
+          <button
+            type="button"
+            className="rk-pill"
+            data-active={tab === "ready" || undefined}
+            onClick={() => setTab("ready")}
+          >
+            <Trans>待分拣</Trans>
+          </button>
+          <button
+            type="button"
+            className="rk-pill"
+            data-active={tab === "snoozed" || undefined}
+            onClick={() => setTab("snoozed")}
+          >
+            <Trans>已稍后</Trans>
+          </button>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            className="h-8 w-48"
+            placeholder={t`搜索待分拣任务...`}
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
+          {activeSpaceId ? (
+            <Link
+              to={`/app/board/settings/spaces/${activeSpaceId}/task`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-caption font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Settings2 className="size-3.5" />
+              <Trans>分拣规则</Trans>
+            </Link>
+          ) : null}
+          <Button size="sm" onClick={() => setSelectedId("new")}>
+            <Plus className="size-4" />
+            <Trans>新建任务</Trans>
+          </Button>
+        </div>
+      </header>
+
+      {ticketsQuery.error ? (
+        <Notice tone="error" className="mx-4 mt-3">
+          {errorText(ticketsQuery.error)}
+        </Notice>
+      ) : null}
+
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        {ticketsQuery.isPending ? (
+          <div className="flex justify-center py-12">
+            <Spinner />
+          </div>
+        ) : tickets.length === 0 ? (
+          <div className="mx-auto my-12 max-w-md rounded-xl border border-dashed p-8 text-center">
+            <p className="text-body font-medium">
+              {tab === "ready" ? <Trans>分拣队列已清空</Trans> : <Trans>没有稍后处理的任务</Trans>}
+            </p>
+            <p className="mt-1.5 text-body-sm text-muted-foreground">
+              <Trans>
+                新建任务时勾选“发送至分拣台”，或在空间任务配置中开启自动分拣，任务将汇聚于此统一分派。
+              </Trans>
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y">
+            {tickets.map((ticket) => (
+              <div key={ticket.id} className="rk-list-row flex-wrap">
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
+                  onClick={() => setSelectedId(ticket.id)}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-caption text-muted-foreground">
+                      {ticket.ref}
+                    </span>
+                    <span className="truncate text-body-sm font-semibold">{ticket.title}</span>
+                    {ticket.priority !== "normal" ? (
+                      <Badge variant="outline">{priorities[ticket.priority]}</Badge>
+                    ) : null}
+                    {ticket.triageSnoozedUntil ? (
+                      <Badge variant="secondary">
+                        <Clock className="mr-1 size-3" />
+                        {formatRelativeTime(ticket.triageSnoozedUntil)}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  {ticket.description ? (
+                    <p className="line-clamp-1 text-caption text-muted-foreground">
+                      {ticket.description}
+                    </p>
+                  ) : null}
+                </button>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="default"
+                    disabled={act.pending}
+                    onClick={() => act.run({ id: ticket.id, triage: "accept" })}
+                  >
+                    <Check className="size-3.5" />
+                    <Trans>接受</Trans>
+                  </Button>
+                  {ownerOptions.length > 1 ? (
+                    <OptionSelect
+                      aria-label={t`指派并接受`}
+                      className="h-8 w-36"
+                      value=""
+                      disabled={act.pending}
+                      options={ownerOptions}
+                      onValueChange={(value) => assignAndAccept(ticket, value)}
+                    />
+                  ) : null}
+                  {tab === "ready" ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={act.pending}
+                      onClick={() => act.run({ id: ticket.id, triage: "tomorrow" })}
+                    >
+                      <Clock className="size-3.5" />
+                      <Trans>明天再看</Trans>
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={act.pending}
+                      onClick={() => act.run({ id: ticket.id, triage: "send" })}
+                    >
+                      <RotateCcw className="size-3.5" />
+                      <Trans>移回待分拣</Trans>
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={act.pending}
+                    onClick={() => act.run({ id: ticket.id, archived: true })}
+                  >
+                    <Archive className="size-3.5" />
+                    <Trans>拒绝</Trans>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {selectedId === "new" || selectedTicket ? (
+        <TicketDialog
+          key={selectedId ?? "new"}
+          ticket={selectedTicket}
+          changing={change.pending}
+          onChange={(input) => change.run(input)}
+          bots={bots}
+          groups={groups}
+          onClose={() => setSelectedId(null)}
+          onOpen={setSelectedId}
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -4,7 +4,6 @@ import { mcpServerConnection } from "@rakazo/contracts";
 import {
   Badge,
   Button,
-  buttonVariants,
   Field,
   FieldLabel,
   Input,
@@ -14,9 +13,8 @@ import {
   Textarea,
 } from "@rakazo/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Plug, Plus, RefreshCw, Search, Sparkles, Trash2, Wrench } from "lucide-react";
+import { Plug, Plus, RefreshCw, Search, Sparkles, Trash2, Wrench } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge } from "../../lib/platform/desktop";
@@ -76,12 +74,20 @@ export function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: 
   });
 
   const createMcp = useMutation({
-    mutationFn: () =>
-      rpc.mcp.servers.create({
-        name: mcpName.trim(),
-        transport: "streamable-http",
+    mutationFn: () => {
+      const trimmed = mcpName.trim();
+      const slug =
+        trimmed
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || `mcp-${Date.now()}`;
+      return rpc.mcp.servers.create({
+        slug,
+        name: trimmed,
+        transport: "streamable_http",
         endpoint: mcpEndpoint.trim(),
-      }),
+      });
+    },
     onSuccess: async () => {
       setMcpName("");
       setMcpEndpoint("");
@@ -404,26 +410,15 @@ export function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: 
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header app-drag">
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <Link
-          to="/app/board"
-          aria-label={t`Back to board`}
-          className="app-no-drag inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
-          <Wrench className="size-5" />
-          <Trans>Skills</Trans>
-        </SectionHeading>
-        <Link
-          to="/app/board/settings"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <Trans>All settings</Trans>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Wrench className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
+            <Trans>技能与连接器</Trans>
+          </h1>
+        </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{body}</main>
     </div>

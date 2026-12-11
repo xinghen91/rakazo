@@ -26,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@rakazo/ui-web/components/ui/table";
-import { Ellipsis } from "lucide-react";
+import { Bot as BotIcon, Ellipsis, Plus, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTicketPriorityLabels } from "./ticket-priority";
 import { useTicketStatusLabels } from "./ticket-status";
@@ -42,6 +42,15 @@ const badgeColors = {
 const statusTones: Partial<Record<TicketStatus, keyof typeof badgeColors>> = {
   blocked: "warning",
   done: "success",
+};
+
+const statusDotColor: Record<TicketStatus, string> = {
+  todo: "bg-primary",
+  doing: "bg-info",
+  review: "bg-info",
+  blocked: "bg-warning",
+  done: "bg-success",
+  closed: "bg-muted-foreground",
 };
 
 const priorityTones: Partial<Record<TicketPriority, keyof typeof badgeColors>> = {
@@ -124,10 +133,12 @@ export function BoardColumns({
   onMove,
   workflow,
   workflows,
+  onCreate,
 }: TicketViewProps & {
   openOnly: boolean;
   workflow?: TicketWorkflow;
   onMove: (id: string, status: TicketStatus, stageKey?: string) => void;
+  onCreate?: () => void;
 }) {
   const statuses = useTicketStatusLabels();
   const priorities = useTicketPriorityLabels();
@@ -161,71 +172,119 @@ export function BoardColumns({
   });
 
   return (
-    <div data-testid="board-columns" className="flex min-h-full gap-3">
+    <div data-testid="board-columns" className="flex min-h-full items-start gap-3 pb-2">
       {columns
         .filter(({ category }) => !openOnly || !isTicketCompletedStatus(category))
         .map(({ key, name, category }) => {
+          const columnTickets = tickets.filter((ticket) => columnOf(ticket) === key);
           return (
             <section
               key={key}
               aria-labelledby={`board-column-${key}`}
-              className={`min-w-40 flex-1 space-y-2 rounded-lg ${drag.isDropTarget(key) ? "bg-muted ring-1 ring-border" : ""}`}
+              className="rk-kanban-column"
+              data-drop={drag.isDropTarget(key) || undefined}
               {...drag.columnProps(key)}
             >
-              <SectionHeading
-                as="h2"
-                variant="label"
-                id={`board-column-${key}`}
-                className="flex px-1 py-1"
-              >
-                <TicketBadge tone={statusTones[category]}>{name}</TicketBadge>
-              </SectionHeading>
-              {tickets
-                .filter((ticket) => columnOf(ticket) === key)
-                .map((ticket) => (
-                  <div key={ticket.id} className="relative">
-                    <button
-                      type="button"
-                      data-testid={`board-card-${ticket.id}`}
-                      className="flex w-full flex-col items-start gap-1 rounded-lg border bg-background p-3 text-left text-body hover:bg-muted enabled:cursor-grab focus-visible:outline-2 focus-visible:outline-ring"
-                      {...drag.cardProps(ticket.id)}
-                      onClick={() => onOpen(ticket.id)}
-                    >
-                      <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-6">
-                        <span className="text-label text-muted-foreground">{ticket.ref}</span>
-                        {ticket.priority !== "normal" ? (
-                          <TicketBadge tone={priorityTones[ticket.priority]}>
-                            {priorities[ticket.priority]}
-                          </TicketBadge>
+              <div className="flex items-center gap-2 px-1 py-0.5">
+                <span
+                  aria-hidden
+                  className={`size-2 shrink-0 rounded-full ${statusDotColor[category]}`}
+                />
+                <SectionHeading
+                  as="h2"
+                  variant="label"
+                  id={`board-column-${key}`}
+                  className="text-body-sm font-semibold text-foreground"
+                >
+                  {name}
+                </SectionHeading>
+                <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
+                  {columnTickets.length}
+                </span>
+                {onCreate ? (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    className="ml-auto size-6 text-muted-foreground hover:text-foreground"
+                    aria-label={t`在 ${name} 新建任务`}
+                    onClick={onCreate}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-2">
+                {columnTickets.map((ticket) => {
+                  const assignedBot = ticket.assigneeBotId
+                    ? bots.find((bot) => bot.id === ticket.assigneeBotId)
+                    : undefined;
+                  const assignedGroup = ticket.assigneeGroupId
+                    ? groups?.find((group) => group.id === ticket.assigneeGroupId)
+                    : undefined;
+                  return (
+                    <div key={ticket.id} className="relative">
+                      <button
+                        type="button"
+                        data-testid={`board-card-${ticket.id}`}
+                        data-priority={ticket.priority}
+                        className="rk-kanban-card text-body enabled:cursor-grab focus-visible:outline-2 focus-visible:outline-ring"
+                        {...drag.cardProps(ticket.id)}
+                        onClick={() => onOpen(ticket.id)}
+                      >
+                        <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-6">
+                          <span className="font-mono text-caption text-muted-foreground">
+                            {ticket.ref}
+                          </span>
+                          {ticket.priority !== "normal" ? (
+                            <TicketBadge tone={priorityTones[ticket.priority]}>
+                              {priorities[ticket.priority]}
+                            </TicketBadge>
+                          ) : null}
+                        </span>
+                        <span className="line-clamp-2 w-full wrap-break-word text-body-sm font-medium leading-snug">
+                          {ticket.title}
+                        </span>
+                        {assignedBot || assignedGroup || ticket.triagePending ? (
+                          <span className="mt-0.5 flex w-full flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
+                            {assignedBot ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5">
+                                <BotIcon className="size-3 text-primary" />
+                                <span className="max-w-32 truncate">{assignedBot.name}</span>
+                              </span>
+                            ) : assignedGroup ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5">
+                                <Users className="size-3 text-primary" />
+                                <span className="max-w-32 truncate">
+                                  {assignedGroup.name ?? t`Crew`}
+                                </span>
+                              </span>
+                            ) : null}
+                            {ticket.triagePending ? (
+                              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-warning">
+                                <Trans>待分拣</Trans>
+                              </span>
+                            ) : null}
+                          </span>
                         ) : null}
-                      </span>
-                      <span className="w-full wrap-break-word font-medium">{ticket.title}</span>
-                      {ticket.assigneeBotId ? (
-                        <span className="text-label text-muted-foreground">
-                          {bots.find((bot) => bot.id === ticket.assigneeBotId)?.name}
-                        </span>
-                      ) : ticket.assigneeGroupId ? (
-                        <span className="text-label text-muted-foreground">
-                          {groups?.find((group) => group.id === ticket.assigneeGroupId)?.name ??
-                            t`Crew`}
-                        </span>
-                      ) : null}
-                    </button>
-                    <div className="absolute top-1 right-1">
-                      <TicketActions
-                        ticket={ticket}
-                        changing={changing}
-                        onArchive={onArchive}
-                        moves={
-                          workflow
-                            ? columns.filter(({ key }) => key !== ticket.stageKey)
-                            : undefined
-                        }
-                        onMove={(key, status) => onMove(ticket.id, status, key)}
-                      />
+                      </button>
+                      <div className="absolute top-1 right-1">
+                        <TicketActions
+                          ticket={ticket}
+                          changing={changing}
+                          onArchive={onArchive}
+                          moves={
+                            workflow
+                              ? columns.filter(({ key }) => key !== ticket.stageKey)
+                              : undefined
+                          }
+                          onMove={(key, status) => onMove(ticket.id, status, key)}
+                        />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
+              </div>
             </section>
           );
         })}

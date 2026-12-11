@@ -1,19 +1,36 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type {
-  BoardTableColumn,
-  ListTicketsInput,
-  TicketFieldValue,
-  TicketListScope,
-} from "@rakazo/contracts";
+import type { BoardTableColumn, ListTicketsInput, TicketFieldValue } from "@rakazo/contracts";
 import {
   BOARD_TABLE_COLUMNS,
   BoardTableColumns,
   ListTicketsInput as ListTicketsInputSchema,
 } from "@rakazo/contracts";
 import { accountDisplay, followStream } from "@rakazo/core";
-import { Button, buttonVariants, Input, OptionSelect, Spinner } from "@rakazo/ui-web";
+import {
+  Button,
+  buttonVariants,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Input,
+  OptionSelect,
+  Spinner,
+} from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, InboxIcon } from "lucide-react";
+import {
+  Bookmark,
+  ChevronLeft,
+  Columns3,
+  FolderKanban,
+  LayoutGrid,
+  MoreHorizontal,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Table2,
+  Upload,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
@@ -93,6 +110,10 @@ export function BoardPage() {
   const bots = botsQuery.data ?? [];
   const groups = groupsQuery.data ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get("detail"));
+  const detailParam = params.get("detail");
+  useEffect(() => {
+    if (detailParam) setSelectedId(detailParam);
+  }, [detailParam]);
   const creating = selectedId === "new";
   const [showImport, setShowImport] = useState(false);
   const [showPlanning, setShowPlanning] = useState(false);
@@ -158,10 +179,10 @@ export function BoardPage() {
   );
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header app-drag">
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <div className="flex min-w-fit flex-1 items-center gap-1">
+        <div className="flex min-w-fit items-center gap-1.5">
           <IconTooltip label={t`Back`}>
             <Link
               to="/app"
@@ -175,28 +196,153 @@ export function BoardPage() {
               <ChevronLeft />
             </Link>
           </IconTooltip>
-          <h1 className="font-medium">
+          <LayoutGrid className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
             <Trans>Board</Trans>
           </h1>
         </div>
-        <OptionSelect<TicketListScope>
-          aria-label={t`Filter tickets`}
-          className="app-no-drag w-auto max-w-full"
-          value={scope}
-          onValueChange={(value) => {
-            const next = new URLSearchParams(params);
-            if (value === "board") next.delete("tickets");
-            else next.set("tickets", value);
-            if (value === "archived") next.delete("triage");
-            setSelectedId(null);
-            setParams(next, { replace: true });
-          }}
-          options={[
-            { value: "board", label: t`All tickets` },
-            { value: "open", label: t`Open tickets` },
-            { value: "archived", label: t`Archived` },
-          ]}
-        />
+        <div className="rk-pill-group app-no-drag">
+          {(
+            [
+              { value: "board", label: t`全部` },
+              { value: "open", label: t`进行中` },
+              { value: "archived", label: t`已归档` },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className="rk-pill"
+              data-active={scope === item.value || undefined}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                if (item.value === "board") next.delete("tickets");
+                else next.set("tickets", item.value);
+                if (item.value === "archived") next.delete("triage");
+                setSelectedId(null);
+                setParams(next, { replace: true });
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {scope !== "archived" ? (
+          <div className="rk-pill-group app-no-drag">
+            <button
+              type="button"
+              className="rk-pill"
+              data-active={view === "kanban" || undefined}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.delete("view");
+                setParams(next, { replace: true });
+              }}
+            >
+              <Columns3 className="size-3.5" />
+              <Trans>看板</Trans>
+            </button>
+            <button
+              type="button"
+              className="rk-pill"
+              data-active={view === "table" || undefined}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.set("view", "table");
+                setParams(next, { replace: true });
+              }}
+            >
+              <Table2 className="size-3.5" />
+              <Trans>列表</Trans>
+            </button>
+          </div>
+        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <form
+            className="app-no-drag flex items-center gap-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const next = new URLSearchParams(params);
+              const value = (searchDraft ?? query).trim();
+              if (value) next.set("q", value);
+              else next.delete("q");
+              setSearchDraft(null);
+              setSelectedId(null);
+              setParams(next, { replace: true });
+            }}
+          >
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label={t`Search tickets`}
+                type="search"
+                className="h-8 w-44 pl-8 text-body-sm transition-[width] focus:w-56"
+                value={searchDraft ?? query}
+                onChange={(event) => setSearchDraft(event.target.value)}
+                placeholder={t`Search tickets`}
+                maxLength={200}
+              />
+            </div>
+          </form>
+          {scope !== "archived" ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="app-no-drag text-muted-foreground"
+                onClick={() => setShowViews(true)}
+              >
+                <Bookmark className="size-3.5" />
+                <Trans>Saved views</Trans>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="app-no-drag text-muted-foreground"
+                onClick={() => setShowPlanning(true)}
+              >
+                <FolderKanban className="size-3.5" />
+                <Trans>Projects and sprints</Trans>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t`更多看板操作`}
+                      className="app-no-drag text-muted-foreground"
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {workflowSettings.data?.canManage ? (
+                    <DropdownMenuItem onClick={() => setShowWorkflowSettings(true)}>
+                      <SlidersHorizontal className="mr-2 size-3.5" />
+                      <Trans>Ticket types and stages</Trans>
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem onClick={() => setShowImport(true)}>
+                    <Upload className="mr-2 size-3.5" />
+                    <Trans>Import tickets</Trans>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                size="sm"
+                className="app-no-drag max-w-full whitespace-normal"
+                onClick={() => setSelectedId("new")}
+              >
+                <Plus className="size-4" />
+                <Trans>New ticket</Trans>
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </header>
+      <div className="rk-page-subbar">
         {scope !== "archived" ? (
           <OptionSelect
             aria-label={t`Filter triage`}
@@ -233,107 +379,20 @@ export function BoardPage() {
             { value: "unassigned", label: t`Unassigned` },
           ]}
         />
-        <form
-          className="app-no-drag flex items-center gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const next = new URLSearchParams(params);
-            const value = (searchDraft ?? query).trim();
-            if (value) next.set("q", value);
-            else next.delete("q");
-            setSearchDraft(null);
-            setSelectedId(null);
-            setParams(next, { replace: true });
-          }}
-        >
-          <Input
-            aria-label={t`Search tickets`}
-            type="search"
-            value={searchDraft ?? query}
-            onChange={(event) => setSearchDraft(event.target.value)}
-            placeholder={t`Search tickets`}
-            maxLength={200}
-          />
-          <Button variant="secondary" type="submit">
-            <Trans>Search</Trans>
+        {planningFilter ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="app-no-drag"
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              next.delete("project");
+              next.delete("sprint");
+              setParams(next, { replace: true });
+            }}
+          >
+            <Trans>Clear plan filter</Trans>
           </Button>
-        </form>
-        <Link
-          to="/app/board/mine"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <Trans>My tickets across spaces</Trans>
-        </Link>
-        <Link
-          to="/app/board/automations"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <Trans>Automations</Trans>
-        </Link>
-        <Button variant="secondary" className="app-no-drag" onClick={() => setShowViews(true)}>
-          <Trans>Saved views</Trans>
-        </Button>
-        <Link
-          to="/app/inbox"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <InboxIcon className="size-4" />
-          <Trans>Inbox</Trans>
-        </Link>
-        <Link
-          to="/app/board/settings"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <Trans>Organization settings</Trans>
-        </Link>
-        {scope !== "archived" ? (
-          <>
-            <OptionSelect
-              aria-label={t`Board view`}
-              className="app-no-drag w-auto max-w-full"
-              value={view}
-              onValueChange={(value) => {
-                const next = new URLSearchParams(params);
-                if (value === "table") next.set("view", "table");
-                else next.delete("view");
-                setParams(next, { replace: true });
-              }}
-              options={[
-                { value: "kanban", label: t`Kanban` },
-                { value: "table", label: t`Table` },
-              ]}
-            />
-            <Button
-              variant="secondary"
-              className="app-no-drag"
-              onClick={() => setShowPlanning(true)}
-            >
-              <Trans>Projects and sprints</Trans>
-            </Button>
-            {planningFilter ? (
-              <Button
-                variant="ghost"
-                className="app-no-drag"
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.delete("project");
-                  next.delete("sprint");
-                  setParams(next, { replace: true });
-                }}
-              >
-                <Trans>Clear plan filter</Trans>
-              </Button>
-            ) : null}
-            <Button variant="secondary" className="app-no-drag" onClick={() => setShowImport(true)}>
-              <Trans>Import tickets</Trans>
-            </Button>
-            <Button
-              className="app-no-drag max-w-full whitespace-normal"
-              onClick={() => setSelectedId("new")}
-            >
-              <Trans>New ticket</Trans>
-            </Button>
-          </>
         ) : null}
         {table ? (
           <BoardTableColumnMenu
@@ -346,115 +405,109 @@ export function BoardPage() {
             }}
           />
         ) : null}
-        {workflowSettings.data?.canManage ? (
-          <Button
-            className="app-no-drag"
-            variant="secondary"
-            onClick={() => setShowWorkflowSettings(true)}
-          >
-            <Trans>Ticket types and stages</Trans>
-          </Button>
-        ) : null}
-      </header>
-      {workflowSettings.data?.workflows.length ? (
-        <div className="flex flex-wrap items-end gap-2 border-b px-4 py-2">
-          <OptionSelect
-            aria-label={t`Filter by ticket type`}
-            value={workflowId ?? ""}
-            options={[
-              { value: "", label: t`Any ticket type` },
-              ...workflowSettings.data.workflows.map(({ id, name }) => ({
-                value: id,
-                label: name,
-              })),
-            ]}
-            onValueChange={(id) => {
-              const next = new URLSearchParams(params);
-              if (id) next.set("type", id);
-              else next.delete("type");
-              next.delete("stage");
-              next.delete("field");
-              if (customColumns)
-                replaceColumns(
-                  next,
-                  columns.filter((column) => !column.startsWith("field:")),
-                );
-              setFieldKey(null);
-              setFieldDraft(undefined);
-              setSelectedId(null);
-              setParams(next, { replace: true });
-            }}
-          />
-          {chosen ? (
+        {workflowSettings.data?.workflows.length ? (
+          <>
             <OptionSelect
-              aria-label={t`Filter by stage`}
-              value={stageKey ?? ""}
+              aria-label={t`Filter by ticket type`}
+              className="app-no-drag w-auto max-w-full"
+              value={workflowId ?? ""}
               options={[
-                { value: "", label: t`Any stage` },
-                ...chosen.stages.map(({ key, name }) => ({ value: key, label: name })),
+                { value: "", label: t`Any ticket type` },
+                ...workflowSettings.data.workflows.map(({ id, name }) => ({
+                  value: id,
+                  label: name,
+                })),
               ]}
-              onValueChange={(key) => {
+              onValueChange={(id) => {
                 const next = new URLSearchParams(params);
-                if (key) next.set("stage", key);
-                else next.delete("stage");
+                if (id) next.set("type", id);
+                else next.delete("type");
+                next.delete("stage");
+                next.delete("field");
+                if (customColumns)
+                  replaceColumns(
+                    next,
+                    columns.filter((column) => !column.startsWith("field:")),
+                  );
+                setFieldKey(null);
+                setFieldDraft(undefined);
                 setSelectedId(null);
                 setParams(next, { replace: true });
               }}
             />
-          ) : null}
-          {chosen?.fields.length ? (
-            <OptionSelect
-              aria-label={t`Filter by custom field`}
-              value={fieldKey ?? field?.key ?? ""}
-              options={[
-                { value: "", label: t`Any custom field` },
-                ...chosen.fields.map(({ key, name }) => ({ value: key, label: name })),
-              ]}
-              onValueChange={(key) => {
-                setFieldKey(key);
-                setFieldDraft(undefined);
-                if (!key) {
+            {chosen ? (
+              <OptionSelect
+                aria-label={t`Filter by stage`}
+                className="app-no-drag w-auto max-w-full"
+                value={stageKey ?? ""}
+                options={[
+                  { value: "", label: t`Any stage` },
+                  ...chosen.stages.map(({ key, name }) => ({ value: key, label: name })),
+                ]}
+                onValueChange={(key) => {
                   const next = new URLSearchParams(params);
-                  next.delete("field");
-                  setSelectedId(null);
-                  setParams(next, { replace: true });
-                }
-              }}
-            />
-          ) : null}
-          {chosenField ? (
-            <>
-              <TicketFieldEditor
-                field={{ ...chosenField, required: false }}
-                value={fieldDraft ?? field?.value}
-                members={typeMemberOptions.data?.members.map((member) => ({
-                  value: member.userId,
-                  label: accountDisplay(member, t`Member`).label,
-                }))}
-                onChange={setFieldDraft}
-              />
-              <Button
-                variant="secondary"
-                disabled={fieldDraft === undefined || fieldDraft === null}
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.set("field", JSON.stringify({ key: chosenField.key, value: fieldDraft }));
+                  if (key) next.set("stage", key);
+                  else next.delete("stage");
                   setSelectedId(null);
                   setParams(next, { replace: true });
                 }}
-              >
-                <Trans>Apply filter</Trans>
-              </Button>
-            </>
-          ) : null}
-        </div>
-      ) : null}
+              />
+            ) : null}
+            {chosen?.fields.length ? (
+              <OptionSelect
+                aria-label={t`Filter by custom field`}
+                className="app-no-drag w-auto max-w-full"
+                value={fieldKey ?? field?.key ?? ""}
+                options={[
+                  { value: "", label: t`Any custom field` },
+                  ...chosen.fields.map(({ key, name }) => ({ value: key, label: name })),
+                ]}
+                onValueChange={(key) => {
+                  setFieldKey(key);
+                  setFieldDraft(undefined);
+                  if (!key) {
+                    const next = new URLSearchParams(params);
+                    next.delete("field");
+                    setSelectedId(null);
+                    setParams(next, { replace: true });
+                  }
+                }}
+              />
+            ) : null}
+            {chosenField ? (
+              <>
+                <TicketFieldEditor
+                  field={{ ...chosenField, required: false }}
+                  value={fieldDraft ?? field?.value}
+                  members={typeMemberOptions.data?.members.map((member) => ({
+                    value: member.userId,
+                    label: accountDisplay(member, t`Member`).label,
+                  }))}
+                  onChange={setFieldDraft}
+                />
+                <Button
+                  variant="secondary"
+                  disabled={fieldDraft === undefined || fieldDraft === null}
+                  onClick={() => {
+                    const next = new URLSearchParams(params);
+                    next.set("field", JSON.stringify({ key: chosenField.key, value: fieldDraft }));
+                    setSelectedId(null);
+                    setParams(next, { replace: true });
+                  }}
+                >
+                  <Trans>Apply filter</Trans>
+                </Button>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </div>
       {error ? (
         <Notice tone="error" className="mx-4 mt-3">
           {error}
         </Notice>
       ) : null}
-      <main className="relative min-h-0 min-w-0 flex-1 overflow-auto p-4">
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-background/40 p-4">
         {table ? (
           <TicketTable
             tickets={shownTickets}
@@ -482,6 +535,7 @@ export function BoardPage() {
             onMove={(id, status, stageKey) =>
               change.run({ id, status, ...(stageKey ? { stageKey } : {}) })
             }
+            onCreate={() => setSelectedId("new")}
           />
         )}
         {!error && (ticketsQuery.isPending || (ticketsQuery.isSuccess && tickets.length === 0)) ? (

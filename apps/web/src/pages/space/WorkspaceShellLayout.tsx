@@ -1,0 +1,176 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Button } from "@rakazo/ui-web";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Bot,
+  CheckSquare,
+  FileText,
+  Filter,
+  FolderKanban,
+  Inbox,
+  IterationCcw,
+  Layers,
+  LayoutGrid,
+  Plus,
+  Settings2,
+  Sliders,
+  Users,
+  Wrench,
+  Zap,
+} from "lucide-react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useSpaceQueries } from "../../lib/query/query";
+import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
+import "./workspace-shell.css";
+
+/**
+ * Unified HiFox-style workspace frame shared across Inbox, My Tickets, Board, Sprints,
+ * Triage, Views, Projects, Agents, Automations, Document Library, Skills, and People.
+ */
+export function WorkspaceShellLayout() {
+  const { t } = useLingui();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const queries = useSpaceQueries();
+  const spacesQuery = useQuery(queries.spaces.list.queryOptions());
+  const inboxStats = useQuery(queries.inbox.stats.queryOptions());
+
+  const spaces = spacesQuery.data?.spaces ?? [];
+  const activeSpaceId = selectedSpaceId() ?? spacesQuery.data?.current?.id ?? spaces[0]?.id ?? "";
+  const activeSpace =
+    spaces.find((space) => space.id === activeSpaceId) ?? spacesQuery.data?.current;
+  const unreadCount = inboxStats.data?.unread ?? 0;
+
+  function switchSpace(nextSpaceId: string) {
+    if (!nextSpaceId || nextSpaceId === activeSpaceId) return;
+    selectSpace(nextSpaceId);
+    void queryClient.invalidateQueries();
+  }
+
+  const homeItems = [
+    { to: "/app/inbox", label: t`收件箱`, icon: Inbox, badge: unreadCount },
+    { to: "/app/board/mine", label: t`我的任务`, icon: CheckSquare },
+    { to: "/app/board/agents", label: t`全部 Agent`, icon: Bot },
+    { to: "/app/board/people", label: t`成员与资源`, icon: Users },
+  ];
+
+  const spaceItems = [
+    { to: "/app/board", label: t`任务`, icon: LayoutGrid, exact: true },
+    { to: "/app/board/sprints", label: t`迭代`, icon: IterationCcw },
+    { to: "/app/board/triage", label: t`分拣台`, icon: Filter },
+    { to: "/app/board/views", label: t`视图`, icon: Layers },
+    { to: "/app/board/projects", label: t`专项`, icon: FolderKanban },
+    { to: "/app/board/automations", label: t`Agent 自动化`, icon: Zap },
+    { to: "/app/documents", label: t`文档库`, icon: FileText },
+    { to: "/app/board/skills", label: t`技能与连接器`, icon: Wrench },
+  ];
+
+  return (
+    <div className="rk-workspace-shell" data-testid="workspace-shell">
+      <aside className="rk-workspace-sidebar app-drag">
+        <div className="rk-workspace-sidebar-head">
+          <div className="rk-workspace-brand">
+            <span className="rk-workspace-brand-mark">R</span>
+            <span className="truncate text-body-sm font-semibold">
+              {activeSpace?.name ?? t`工作空间`}
+            </span>
+          </div>
+          <Button
+            size="icon-sm"
+            variant="default"
+            className="app-no-drag shrink-0"
+            aria-label={t`新建任务`}
+            title={t`新建任务`}
+            onClick={() => navigate("/app/board?detail=new")}
+          >
+            <Plus className="size-4" />
+          </Button>
+        </div>
+
+        <nav className="rk-workspace-nav app-no-drag" aria-label={t`工作空间导航`}>
+          <div className="rk-workspace-section">
+            <p className="rk-workspace-section-label">
+              <Trans>首页</Trans>
+            </p>
+            {homeItems.map(({ to, label, icon: Icon, badge }) => {
+              const active = location.pathname === to;
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className="rk-workspace-nav-link"
+                  data-active={active || undefined}
+                >
+                  <Icon className="size-4 shrink-0" />
+                  <span className="truncate">{label}</span>
+                  {badge && badge > 0 ? (
+                    <span className="rk-workspace-badge">{badge > 99 ? "99+" : badge}</span>
+                  ) : null}
+                </NavLink>
+              );
+            })}
+          </div>
+
+          <div className="rk-workspace-section">
+            <div className="rk-workspace-section-label">
+              <span>
+                <Trans>当前空间</Trans>
+              </span>
+              {spaces.length > 1 ? (
+                <select
+                  aria-label={t`切换空间`}
+                  className="max-w-28 truncate rounded border border-border bg-background px-1.5 py-0.5 text-caption font-normal text-foreground"
+                  value={activeSpaceId}
+                  onChange={(event) => switchSpace(event.target.value)}
+                >
+                  {spaces.map((space) => (
+                    <option key={space.id} value={space.id}>
+                      {space.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </div>
+            {spaceItems.map(({ to, label, icon: Icon, exact }) => {
+              const active = exact
+                ? location.pathname === to
+                : location.pathname === to || location.pathname.startsWith(`${to}/`);
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className="rk-workspace-nav-link"
+                  data-active={active || undefined}
+                >
+                  <Icon className="size-4 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="rk-workspace-sidebar-footer app-no-drag">
+          {activeSpaceId ? (
+            <Link
+              to={`/app/board/settings/spaces/${activeSpaceId}/general`}
+              className="rk-workspace-nav-link"
+            >
+              <Sliders className="size-4 shrink-0" />
+              <Trans>空间设置</Trans>
+            </Link>
+          ) : null}
+          <Link to="/app/board/settings/general" className="rk-workspace-nav-link">
+            <Settings2 className="size-4 shrink-0" />
+            <Trans>全部设置</Trans>
+          </Link>
+        </div>
+      </aside>
+
+      <div className="rk-workspace-main">
+        <Outlet />
+      </div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
 import { Button, buttonVariants, cn } from "@rakazo/ui-web";
-import { Calendar, Mail, MessagesSquare, SquareKanban, Table2 } from "lucide-react";
+import { Calendar, Mail, MessagesSquare, Settings2, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
@@ -98,8 +98,15 @@ function AppRail({
     board: { label: workspaceAppLabel("board"), icon: <SquareKanban strokeWidth={1.75} /> },
     collections: { label: workspaceAppLabel("collections"), icon: <Table2 strokeWidth={1.75} /> },
   };
-  const activeAppId =
-    apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ?? null;
+  const isSettingsPath =
+    matchPath({ path: "/app/board/settings/*", end: false }, pathname) !== null;
+  const isBoardAuxiliaryPath =
+    matchPath({ path: "/app/inbox", end: false }, pathname) !== null ||
+    matchPath({ path: "/app/documents", end: false }, pathname) !== null;
+  const activeAppId = isSettingsPath
+    ? null
+    : (apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ??
+      (isBoardAuxiliaryPath ? "board" : null));
   return (
     <nav
       data-testid="app-rail"
@@ -120,7 +127,7 @@ function AppRail({
       ) : null}
       {hasApps ? (
         <>
-          <RailLink to="/app" label={t`Chats`} active={activeAppId === null}>
+          <RailLink to="/app" label={t`Chats`} active={activeAppId === null && !isSettingsPath}>
             <MessagesSquare strokeWidth={1.75} />
           </RailLink>
           {apps.map((app) => {
@@ -136,6 +143,11 @@ function AppRail({
               </RailLink>
             );
           })}
+          <div className="mt-auto flex flex-col items-center gap-1.5 pt-2">
+            <RailLink to="/app/board/settings/general" label={t`设置`} active={isSettingsPath}>
+              <Settings2 strokeWidth={1.75} />
+            </RailLink>
+          </div>
         </>
       ) : null}
     </nav>

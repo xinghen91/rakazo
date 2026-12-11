@@ -3,7 +3,7 @@ import type { ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
 import { accountDisplay } from "@rakazo/core";
 import { Badge, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Bot, ChevronLeft, Cpu, MessageSquare, Plus, Search, User, Users } from "lucide-react";
+import { Bot, Cpu, MessageSquare, Plus, Search, User, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -635,26 +635,15 @@ export function PeopleDirectory({
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header app-drag">
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <Link
-          to="/app/board"
-          aria-label={t`Back to board`}
-          className="app-no-drag inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
-          <Users className="size-5" />
-          <Trans>People</Trans>
-        </SectionHeading>
-        <Link
-          to="/app/board/settings"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <Trans>All settings</Trans>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Users className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
+            <Trans>成员与资源</Trans>
+          </h1>
+        </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{content}</main>
     </div>

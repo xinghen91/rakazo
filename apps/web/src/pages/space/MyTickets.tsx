@@ -1,15 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { MyTicketsInput, TicketListScope } from "@rakazo/contracts";
+import type { MyTicketsInput, TicketListScope, TicketStatus } from "@rakazo/contracts";
+import { TICKET_STATUSES } from "@rakazo/contracts";
 import { followStream, refreshQueriesAfterSignal } from "@rakazo/core";
-import {
-  Button,
-  buttonVariants,
-  Input,
-  OptionSelect,
-  SectionHeading,
-  Spinner,
-  toast,
-} from "@rakazo/ui-web";
+import { Badge, Button, Input, Spinner, toast } from "@rakazo/ui-web";
 import {
   Table,
   TableBody,
@@ -19,27 +12,35 @@ import {
   TableRow,
 } from "@rakazo/ui-web/components/ui/table";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
-import { useEffect } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { CheckSquare, Columns3, Search, Table2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Notice } from "../../components/Notice";
-import { WindowChrome } from "../../components/WindowChrome";
-import { desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
-import { useAppRail } from "../shell/app-rail";
+import { useTicketPriorityLabels } from "./ticket-priority";
 import { useTicketStatusLabels } from "./ticket-status";
+
+const DOT_BY_STATUS: Record<TicketStatus, string> = {
+  todo: "bg-primary",
+  doing: "bg-info",
+  review: "bg-info",
+  blocked: "bg-warning",
+  done: "bg-success",
+  closed: "bg-muted-foreground",
+};
 
 export function MyTicketsPage() {
   const { t } = useLingui();
   const statuses = useTicketStatusLabels();
-  const rail = useAppRail();
+  const priorities = useTicketPriorityLabels();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const scope = params.get("scope");
   const filter: TicketListScope = scope === "board" || scope === "archived" ? scope : "open";
   const q = params.get("q")?.slice(0, 200) ?? "";
+  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const queries = useSpaceQueries();
   const client = useQueryClient();
   const tickets = useInfiniteQuery({
@@ -80,103 +81,188 @@ export function MyTicketsPage() {
   }
 
   const rows = tickets.data?.pages.flatMap((page) => page.tickets) ?? [];
+  const visibleStatuses: TicketStatus[] =
+    filter === "open" ? ["todo", "doing", "review", "blocked"] : [...TICKET_STATUSES];
+
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
-        {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <Link
-          to="/app/board"
-          aria-label={t`Board`}
-          className={buttonVariants({ variant: "ghost", size: "icon", className: "app-no-drag" })}
-        >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto">
-          <Trans>My tickets across spaces</Trans>
-        </SectionHeading>
-        <OptionSelect<TicketListScope>
-          aria-label={t`Filter tickets`}
-          className="app-no-drag w-auto"
-          value={filter}
-          onValueChange={(value) => {
-            const next = new URLSearchParams(params);
-            if (value === "open") next.delete("scope");
-            else next.set("scope", value);
-            setParams(next, { replace: true });
-          }}
-          options={[
-            { value: "open", label: t`Open tickets` },
-            { value: "board", label: t`All tickets` },
-            { value: "archived", label: t`Archived` },
-          ]}
-        />
-        <form
-          className="app-no-drag flex items-center gap-1"
-          key={q}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const value = new FormData(event.currentTarget).get("q")?.toString().trim();
-            const next = new URLSearchParams(params);
-            if (value) next.set("q", value);
-            else next.delete("q");
-            setParams(next, { replace: true });
-          }}
-        >
-          <Input
-            name="q"
-            aria-label={t`Search tickets`}
-            placeholder={t`Search tickets`}
-            type="search"
-            defaultValue={q}
-            maxLength={200}
-          />
-          <Button type="submit" variant="secondary">
-            <Trans>Search</Trans>
-          </Button>
-        </form>
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header">
+        <div className="flex items-center gap-2">
+          <CheckSquare className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
+            <Trans>我的任务</Trans>
+          </h1>
+        </div>
+        <div className="rk-pill-group">
+          {(
+            [
+              { value: "open", label: t`进行中` },
+              { value: "board", label: t`全部` },
+              { value: "archived", label: t`已归档` },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className="rk-pill"
+              data-active={filter === item.value || undefined}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                if (item.value === "open") next.delete("scope");
+                else next.set("scope", item.value);
+                setParams(next, { replace: true });
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="rk-pill-group">
+            <button
+              type="button"
+              className="rk-pill"
+              data-active={viewMode === "kanban" || undefined}
+              onClick={() => setViewMode("kanban")}
+            >
+              <Columns3 className="size-3.5" />
+              <Trans>看板</Trans>
+            </button>
+            <button
+              type="button"
+              className="rk-pill"
+              data-active={viewMode === "table" || undefined}
+              onClick={() => setViewMode("table")}
+            >
+              <Table2 className="size-3.5" />
+              <Trans>列表</Trans>
+            </button>
+          </div>
+          <form
+            className="app-no-drag flex items-center gap-1"
+            key={q}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const value = new FormData(event.currentTarget).get("q")?.toString().trim();
+              const next = new URLSearchParams(params);
+              if (value) next.set("q", value);
+              else next.delete("q");
+              setParams(next, { replace: true });
+            }}
+          >
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                name="q"
+                className="h-8 w-44 pl-8 text-body-sm"
+                aria-label={t`Search tickets`}
+                placeholder={t`Search tickets`}
+                type="search"
+                defaultValue={q}
+                maxLength={200}
+              />
+            </div>
+          </form>
+        </div>
       </header>
-      <main className="min-h-0 flex-1 overflow-auto p-4">
+      <main className="min-h-0 flex-1 overflow-auto bg-background/40 p-4">
         {tickets.isError ? <Notice tone="error">{errorText(tickets.error)}</Notice> : null}
-        {tickets.isPending ? <Spinner /> : null}
+        {tickets.isPending ? (
+          <div className="flex justify-center py-12">
+            <Spinner />
+          </div>
+        ) : null}
         {!tickets.isError && !tickets.isPending && !rows.length ? (
           <p className="py-10 text-center text-body text-muted-foreground">
             <Trans>No matching tickets</Trans>
           </p>
         ) : null}
-        {rows.length ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>
-                  <Trans>Ticket</Trans>
-                </TableHead>
-                <TableHead>
-                  <Trans>Space</Trans>
-                </TableHead>
-                <TableHead>
-                  <Trans>Status</Trans>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(({ ticket, spaceName }) => (
-                <TableRow key={ticket.id}>
-                  <TableCell className="whitespace-normal">
-                    <button
-                      type="button"
-                      className="flex flex-wrap gap-x-2 text-left text-foreground hover:underline"
-                      onClick={() => openTicket(ticket.spaceId, ticket.id)}
-                    >
-                      <span className="text-muted-foreground">{ticket.ref}</span>
-                      {ticket.title}
-                    </button>
-                  </TableCell>
-                  <TableCell>{spaceName}</TableCell>
-                  <TableCell>{statuses[ticket.status]}</TableCell>
+        {rows.length && viewMode === "kanban" ? (
+          <div className="flex min-h-full items-start gap-3 pb-2">
+            {visibleStatuses.map((status) => {
+              const groupRows = rows.filter(({ ticket }) => ticket.status === status);
+              return (
+                <section key={status} className="rk-kanban-column">
+                  <div className="flex items-center gap-2 px-1 py-0.5">
+                    <span
+                      aria-hidden
+                      className={`size-2 shrink-0 rounded-full ${DOT_BY_STATUS[status]}`}
+                    />
+                    <h2 className="text-body-sm font-semibold">{statuses[status]}</h2>
+                    <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
+                      {groupRows.length}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {groupRows.map(({ ticket, spaceName }) => (
+                      <button
+                        key={ticket.id}
+                        type="button"
+                        data-priority={ticket.priority}
+                        className="rk-kanban-card"
+                        onClick={() => openTicket(ticket.spaceId, ticket.id)}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="font-mono text-caption text-muted-foreground">
+                            {ticket.ref}
+                          </span>
+                          {ticket.priority !== "normal" ? (
+                            <Badge variant="outline">{priorities[ticket.priority]}</Badge>
+                          ) : null}
+                        </div>
+                        <span className="line-clamp-2 w-full text-body-sm font-medium leading-snug">
+                          {ticket.title}
+                        </span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground">
+                          {spaceName}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        ) : rows.length ? (
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <Table>
+              <TableHeader className="bg-muted/50">
+                <TableRow>
+                  <TableHead>
+                    <Trans>Ticket</Trans>
+                  </TableHead>
+                  <TableHead>
+                    <Trans>Space</Trans>
+                  </TableHead>
+                  <TableHead>
+                    <Trans>Status</Trans>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {rows.map(({ ticket, spaceName }) => (
+                  <TableRow key={ticket.id}>
+                    <TableCell className="whitespace-normal">
+                      <button
+                        type="button"
+                        className="flex flex-wrap gap-x-2 text-left text-foreground hover:underline"
+                        onClick={() => openTicket(ticket.spaceId, ticket.id)}
+                      >
+                        <span className="font-mono text-caption text-muted-foreground">
+                          {ticket.ref}
+                        </span>
+                        <span>{ticket.title}</span>
+                      </button>
+                    </TableCell>
+                    <TableCell>{spaceName}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{statuses[ticket.status]}</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         ) : null}
         {tickets.hasNextPage ? (
           <Button

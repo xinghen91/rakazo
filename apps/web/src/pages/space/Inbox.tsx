@@ -1,16 +1,24 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { InboxItem } from "@rakazo/contracts";
-import { Badge, Button, SectionHeading, Spinner, toast } from "@rakazo/ui-web";
+import { Badge, Button, Input, Spinner, toast } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { Check, CheckCheck, ChevronLeft, InboxIcon, PauseCircle } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  ArchiveRestore,
+  Check,
+  CheckCheck,
+  Clock,
+  InboxIcon,
+  MailOpen,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Notice } from "../../components/Notice";
-import { WindowChrome } from "../../components/WindowChrome";
-import { desktopBridge } from "../../lib/platform/desktop";
+import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
-import { useAppRail } from "../shell/app-rail";
 
 type Filter = "all" | "unread" | "snoozed" | "cleared";
 const FILTERS: Filter[] = ["all", "unread", "snoozed", "cleared"];
@@ -30,12 +38,13 @@ function label(type: InboxItem["type"]) {
 
 export function InboxPage() {
   const { t } = useLingui();
-  const rail = useAppRail();
   const navigate = useNavigate();
   const queries = useSpaceQueries();
   const [params, setParams] = useSearchParams();
   const raw = params.get("filter");
   const filter: Filter = FILTERS.includes(raw as Filter) ? (raw as Filter) : "all";
+  const [importanceFilter, setImportanceFilter] = useState<"all" | "important" | "other">("all");
+  const [search, setSearch] = useState("");
 
   const items = useQuery({
     ...queries.inbox.list.queryOptions({ input: { filter } }),
@@ -84,158 +93,263 @@ export function InboxPage() {
     else toast.error(t`Could not switch spaces`);
   }
 
-  const rows = items.data?.items ?? [];
+  const setFilter = (value: Filter) => {
+    const next = new URLSearchParams(params);
+    if (value === "all") next.delete("filter");
+    else next.set("filter", value);
+    setParams(next, { replace: true });
+  };
+
+  const allRows = items.data?.items ?? [];
+  const needle = search.trim().toLowerCase();
+  const rows = allRows.filter((item) => {
+    const isImportant =
+      item.importance === "error" ||
+      item.importance === "warning" ||
+      item.type === "comment_mentioned" ||
+      item.type === "agent_blocked";
+    if (importanceFilter === "important" && !isImportant) return false;
+    if (importanceFilter === "other" && isImportant) return false;
+    if (!needle) return true;
+    return (
+      item.title.toLowerCase().includes(needle) || (item.body ?? "").toLowerCase().includes(needle)
+    );
+  });
+
+  const unreadCount = stats.data?.unread ?? 0;
+  const snoozedCount = stats.data?.snoozed ?? 0;
+  const clearedCount = stats.data?.cleared ?? 0;
+  const isPrimaryTab = filter === "all" || filter === "unread";
+
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
-        {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <Link
-          to="/app/board"
-          aria-label={t`Board`}
-          className="app-no-drag inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <div className="rk-inbox-tabs">
+        <button
+          type="button"
+          className="rk-inbox-tab"
+          data-active={isPrimaryTab || undefined}
+          onClick={() => setFilter("all")}
         >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
-          <InboxIcon className="size-5" />
-          <Trans>Inbox</Trans>
-        </SectionHeading>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="app-no-drag"
-          disabled={save.pending || !stats.data?.unread}
-          onClick={() => act("readAll")}
+          <InboxIcon className="size-4 shrink-0 text-primary" />
+          <div className="min-w-0">
+            <div className="text-body-sm font-semibold">
+              <Trans>收件箱</Trans>
+            </div>
+            <div className="text-caption text-muted-foreground">
+              {unreadCount} <Trans>条未读</Trans>
+            </div>
+          </div>
+        </button>
+        <button
+          type="button"
+          className="rk-inbox-tab"
+          data-active={filter === "snoozed" || undefined}
+          onClick={() => setFilter("snoozed")}
         >
-          <CheckCheck className="size-4" />
-          <Trans>Mark all read</Trans>
-        </Button>
-      </header>
-      <div className="flex flex-wrap items-center gap-1 border-b px-4 py-2">
-        {FILTERS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={`app-no-drag rounded-md px-3 py-1 text-sm ${
-              filter === value
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              if (value === "all") next.delete("filter");
-              else next.set("filter", value);
-              setParams(next, { replace: true });
-            }}
-          >
-            {value === "all" ? t`All` : null}
-            {value === "unread" ? t`Unread` : null}
-            {value === "snoozed" ? t`Snoozed` : null}
-            {value === "cleared" ? t`Cleared` : null}
-            {value === "unread" && stats.data ? ` (${stats.data.unread})` : ""}
-          </button>
-        ))}
-        <span className="ml-auto flex gap-2 text-xs text-muted-foreground">
-          {stats.data ? (
-            <>
-              <span>{t`${stats.data.unread} unread`}</span>
-              <span>{t`${stats.data.snoozed} snoozed`}</span>
-            </>
-          ) : null}
-        </span>
+          <Clock className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <div className="text-body-sm font-semibold">
+              <Trans>稍后</Trans>
+            </div>
+            <div className="text-caption text-muted-foreground">
+              {snoozedCount} <Trans>条</Trans>
+            </div>
+          </div>
+        </button>
+        <button
+          type="button"
+          className="rk-inbox-tab"
+          data-active={filter === "cleared" || undefined}
+          onClick={() => setFilter("cleared")}
+        >
+          <CheckCheck className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <div className="text-body-sm font-semibold">
+              <Trans>已清理</Trans>
+            </div>
+            <div className="text-caption text-muted-foreground">
+              {clearedCount} <Trans>条</Trans>
+            </div>
+          </div>
+        </button>
       </div>
-      <main className="min-h-0 flex-1 overflow-auto p-4">
-        {items.error ? <Notice tone="error">{errorText(items.error)}</Notice> : null}
-        {items.isPending ? <Spinner /> : null}
+
+      <div className="rk-page-subbar">
+        {isPrimaryTab ? (
+          <div className="rk-pill-group">
+            <button
+              type="button"
+              className="rk-pill"
+              data-active={filter === "all" || undefined}
+              onClick={() => setFilter("all")}
+            >
+              <Trans>全部</Trans>
+            </button>
+            <button
+              type="button"
+              className="rk-pill"
+              data-active={filter === "unread" || undefined}
+              onClick={() => setFilter("unread")}
+            >
+              <Trans>仅未读</Trans> {unreadCount > 0 ? `(${unreadCount})` : ""}
+            </button>
+          </div>
+        ) : null}
+        <div className="rk-pill-group">
+          {(
+            [
+              { value: "all", label: t`全部类型` },
+              { value: "important", label: t`重要` },
+              { value: "other", label: t`其他` },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className="rk-pill"
+              data-active={importanceFilter === item.value || undefined}
+              onClick={() => setImportanceFilter(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              className="h-8 w-44 pl-8 text-body-sm"
+              placeholder={t`搜索收件箱...`}
+              value={search}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="app-no-drag"
+            disabled={save.pending || !unreadCount}
+            onClick={() => act("readAll")}
+          >
+            <CheckCheck className="size-3.5" />
+            <Trans>Mark all read</Trans>
+          </Button>
+        </div>
+      </div>
+
+      <main className="min-h-0 flex-1 overflow-auto">
+        {items.error ? (
+          <Notice tone="error" className="m-4">
+            {errorText(items.error)}
+          </Notice>
+        ) : null}
+        {items.isPending ? (
+          <div className="flex justify-center py-12">
+            <Spinner />
+          </div>
+        ) : null}
         {!items.error && !items.isPending && !rows.length ? (
-          <p className="py-10 text-center text-body text-muted-foreground">
+          <p className="py-12 text-center text-body-sm text-muted-foreground">
             <Trans>No notifications</Trans>
           </p>
         ) : null}
-        <ul className="space-y-2">
+        <div className="divide-y">
           {rows.map((item) => (
-            <li
-              key={item.id}
-              className={`rounded-lg border p-3 ${item.read ? "bg-background" : "bg-muted/40"}`}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {label(item.type)}
-                </span>
-                {item.importance === "error" ? (
-                  <Badge variant="destructive">{t`Error`}</Badge>
-                ) : item.importance === "warning" ? (
-                  <Badge>{t`Warning`}</Badge>
-                ) : null}
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {new Date(item.createdAt).toLocaleString()}
-                </span>
-              </div>
+            <div key={item.id} className="rk-list-row group" data-unread={!item.read || undefined}>
+              <span
+                aria-hidden
+                className={`size-2 shrink-0 rounded-full ${item.read ? "bg-transparent" : "bg-primary"}`}
+              />
               <button
                 type="button"
-                className="mt-1 text-left text-foreground hover:underline"
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-left"
                 onClick={() => openSubject(item)}
               >
-                {item.title}
+                <span
+                  className={`truncate text-body-sm ${item.read ? "font-normal text-muted-foreground" : "font-semibold text-foreground"}`}
+                >
+                  {item.title}
+                </span>
+                {item.importance === "error" ? (
+                  <Badge variant="destructive">{t`执行异常`}</Badge>
+                ) : item.importance === "warning" ? (
+                  <Badge variant="secondary">{label(item.type)}</Badge>
+                ) : (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground">
+                    {label(item.type)}
+                  </span>
+                )}
+                {item.body ? (
+                  <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
+                    {item.body}
+                  </span>
+                ) : null}
               </button>
-              {item.body ? (
-                <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">
-                  {item.body}
-                </p>
-              ) : null}
-              <div className="mt-2 flex flex-wrap gap-1">
+              <span className="shrink-0 text-caption text-muted-foreground">
+                {formatRelativeTime(item.createdAt)}
+              </span>
+              <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100">
                 {item.read ? (
                   <Button
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
+                    title={t`标为未读`}
+                    aria-label={t`Mark unread`}
                     disabled={save.pending}
                     onClick={() => act("unread", item.id)}
                   >
-                    <Trans>Mark unread</Trans>
+                    <MailOpen className="size-3.5" />
                   </Button>
                 ) : (
                   <Button
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
+                    title={t`标为已读`}
+                    aria-label={t`Mark read`}
                     disabled={save.pending}
                     onClick={() => act("read", item.id)}
                   >
-                    <Check className="size-4" />
-                    <Trans>Mark read</Trans>
+                    <Check className="size-3.5" />
                   </Button>
                 )}
                 <Button
-                  size="sm"
+                  size="icon-sm"
                   variant="ghost"
+                  title={t`稍后处理（1 小时）`}
+                  aria-label={t`Snooze 1 hour`}
                   disabled={save.pending}
                   onClick={() => act("snooze", item.id)}
                 >
-                  <PauseCircle className="size-4" />
-                  <Trans>Snooze 1 hour</Trans>
+                  <Clock className="size-3.5" />
                 </Button>
                 {item.archived ? (
                   <Button
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
+                    title={t`恢复`}
+                    aria-label={t`Restore`}
                     disabled={save.pending}
                     onClick={() => act("restore", item.id)}
                   >
-                    <Trans>Restore</Trans>
+                    <ArchiveRestore className="size-3.5" />
                   </Button>
                 ) : (
                   <Button
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
+                    title={t`清理`}
+                    aria-label={t`Clear`}
                     disabled={save.pending}
                     onClick={() => act("clear", item.id)}
                   >
-                    <Trans>Clear</Trans>
+                    <Trash2 className="size-3.5" />
                   </Button>
                 )}
               </div>
-            </li>
+            </div>
           ))}
-        </ul>
+        </div>
       </main>
     </div>
   );

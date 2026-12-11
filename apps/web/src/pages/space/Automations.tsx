@@ -16,7 +16,6 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  SectionHeading,
   Spinner,
   Switch,
   toast,
@@ -24,7 +23,6 @@ import {
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Clock,
   Eye,
@@ -127,29 +125,21 @@ export function AutomationsPage() {
   };
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
-        <Link
-          to="/app/board"
-          aria-label={t`Back to board`}
-          className="app-no-drag inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ChevronLeft aria-hidden />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
-          <Repeat className="size-5 text-muted-foreground" aria-hidden />
-          <Trans>Automations</Trans>
-        </SectionHeading>
-        <div className="app-no-drag flex items-center gap-1">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header app-drag">
+        <div className="flex items-center gap-2">
+          <Repeat className="size-4 text-primary" aria-hidden />
+          <h1 className="text-body font-semibold">
+            <Trans>Automations</Trans>
+          </h1>
+        </div>
+        <div className="rk-pill-group app-no-drag">
           {FILTERS.map((value) => (
             <button
               key={value}
               type="button"
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                filter === value
-                  ? "bg-accent font-medium text-primary"
-                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-              }`}
+              className="rk-pill"
+              data-active={filter === value || undefined}
               onClick={() => {
                 const next = new URLSearchParams(params);
                 if (value === "all") next.delete("filter");
@@ -163,10 +153,12 @@ export function AutomationsPage() {
             </button>
           ))}
         </div>
-        <Button className="app-no-drag" disabled={!botId} onClick={create}>
-          <Plus />
-          <Trans>New automation</Trans>
-        </Button>
+        <div className="ml-auto">
+          <Button size="sm" className="app-no-drag" disabled={!botId} onClick={create}>
+            <Plus className="size-4" />
+            <Trans>New automation</Trans>
+          </Button>
+        </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4">
         {bots.error ? <Notice tone="error">{errorText(bots.error)}</Notice> : null}

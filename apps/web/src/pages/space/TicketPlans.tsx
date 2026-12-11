@@ -388,7 +388,7 @@ const BURNUP_HEIGHT = 168;
 const BURNUP_PADDING = { top: 12, right: 16, bottom: 26, left: 40 };
 
 /** A sprint's burn-up as two lines, done so far and all work, over its days. */
-function SprintBurnupChart({ sprintId }: { sprintId: string }) {
+export function SprintBurnupChart({ sprintId }: { sprintId: string }) {
   const { t, i18n } = useLingui();
   const queries = useSpaceQueries();
   const burnup = useQuery(queries.boards.sprintBurnup.queryOptions({ input: { sprintId } }));
@@ -431,6 +431,7 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
     ]),
   ].sort((left, right) => left - right);
   const gridLines = [0, 0.5, 1].map((share) => ({
+    share,
     value: Math.round(share * maxY),
     top: y(share * maxY),
   }));
@@ -464,9 +465,9 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
         className="h-auto w-full"
       >
         <g className="stroke-border">
-          {gridLines.map(({ top }) => (
+          {gridLines.map(({ share, top }) => (
             <line
-              key={top}
+              key={share}
               x1={BURNUP_PADDING.left}
               x2={BURNUP_WIDTH - BURNUP_PADDING.right}
               y1={top}
@@ -476,8 +477,8 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
           ))}
         </g>
         <g className="fill-muted-foreground text-[10px]">
-          {gridLines.map(({ value, top }) => (
-            <text key={value} x={BURNUP_PADDING.left - 8} y={top + 4} textAnchor="end">
+          {gridLines.map(({ share, value, top }) => (
+            <text key={share} x={BURNUP_PADDING.left - 8} y={top + 4} textAnchor="end">
               {value}
             </text>
           ))}

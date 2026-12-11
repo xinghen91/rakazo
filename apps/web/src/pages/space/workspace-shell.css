@@ -1,0 +1,354 @@
+/* Unified HiFox-style workspace shell: floating rounded sidebar + main content panel + shared page styles. */
+
+.rk-workspace-shell {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--sidebar);
+  color: var(--foreground);
+  gap: 8px;
+  padding: 8px;
+}
+
+.rk-workspace-sidebar {
+  display: flex;
+  width: 240px;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(15, 17, 21, 0.03);
+  overflow: hidden;
+}
+
+.rk-workspace-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rk-workspace-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.rk-workspace-brand-mark {
+  display: flex;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--link), var(--primary));
+  color: var(--primary-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.rk-workspace-nav {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.rk-workspace-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rk-workspace-section + .rk-workspace-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.rk-workspace-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.rk-workspace-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: calc(var(--radius) * 0.67);
+  padding: 7px 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.rk-workspace-nav-link:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.rk-workspace-nav-link[data-active="true"] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  font-weight: 600;
+}
+
+.rk-workspace-badge {
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--destructive);
+  color: #ffffff;
+  padding: 1px 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  min-width: 18px;
+  text-align: center;
+}
+
+.rk-workspace-sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--border);
+  padding: 8px;
+}
+
+.rk-workspace-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(15, 17, 21, 0.03);
+  overflow: hidden;
+}
+
+/* Shared HiFox-style page header, pill tabs, cards, and progress bars. */
+
+.rk-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  padding: 8px 16px;
+}
+
+.rk-page-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 35%, var(--card));
+  padding: 8px 16px;
+}
+
+.rk-pill-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 75%, transparent);
+  padding: 3px;
+}
+
+.rk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.rk-pill:hover {
+  color: var(--foreground);
+}
+
+.rk-pill[data-active="true"] {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 17, 21, 0.07);
+}
+
+.rk-surface-card {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.rk-surface-card:hover {
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+}
+
+.rk-surface-card[data-selected="true"] {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--sidebar-accent) 42%, var(--card));
+}
+
+.rk-progress-track {
+  height: 6px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.rk-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 200ms ease;
+}
+
+.rk-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  padding: var(--workspace-row-py, 9px) 16px;
+  transition: background-color 100ms ease;
+}
+
+.rk-list-row:hover {
+  background: color-mix(in oklab, var(--accent) 55%, transparent);
+}
+
+.rk-list-row[data-unread="true"] {
+  background: var(--card);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.rk-inbox-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+  background: var(--card);
+}
+
+.rk-inbox-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: calc(var(--radius) * 0.85);
+  border: 1px solid transparent;
+  padding: 10px 14px;
+  text-align: left;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.rk-inbox-tab:hover {
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+}
+
+.rk-inbox-tab[data-active="true"] {
+  background: color-mix(in oklab, var(--muted) 85%, transparent);
+  border-color: var(--border);
+}
+
+/* HiFox-style Kanban columns & task cards. */
+
+.rk-kanban-column {
+  display: flex;
+  width: 296px;
+  min-width: 272px;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--muted) 58%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  padding: 10px;
+}
+
+.rk-kanban-column[data-drop="true"] {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--sidebar-accent) 45%, transparent);
+}
+
+.rk-kanban-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border-radius: calc(var(--radius) * 0.75);
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 11px 12px;
+  text-align: left;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.rk-kanban-card:hover {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+  box-shadow: 0 3px 12px rgba(15, 17, 21, 0.06);
+}
+
+.rk-kanban-card[data-priority="urgent"] {
+  border-left: 3px solid var(--destructive);
+}
+
+.rk-kanban-card[data-priority="high"] {
+  border-left: 3px solid var(--warning);
+}
+
+.rk-kanban-card[data-priority="low"] {
+  border-left: 3px solid var(--muted-foreground);
+}
+
+@media (max-width: 900px) {
+  .rk-workspace-shell {
+    flex-direction: column;
+  }
+
+  .rk-workspace-sidebar {
+    width: 100%;
+    max-height: 36vh;
+  }
+}

@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
 import { Badge, Button, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, ChevronLeft, MessageSquare, Pin, Plus, Search, Users } from "lucide-react";
+import { Bot, MessageSquare, Pin, Plus, Search, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -311,27 +311,15 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header app-drag">
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <Link
-          to="/app/board"
-          aria-label={t`Back to board`}
-          className="app-no-drag inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
-          <Bot className="size-5" />
-          <Trans>Agents</Trans>
-        </SectionHeading>
-        <Link
-          to="/app/board/people"
-          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
-        >
-          <Users className="size-4" />
-          <Trans>People</Trans>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Bot className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
+            <Trans>全部 Agent 和小队</Trans>
+          </h1>
+        </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{body}</main>
     </div>

@@ -132,6 +132,21 @@ const SpaceAgentsPage = lazyComponent(() =>
 const SkillsAndConnectorsPage = lazyComponent(() =>
   import("./pages/space/SkillsAndConnectorsPage").then((module) => module.SkillsAndConnectorsPage),
 );
+const SprintsPage = lazyComponent(() =>
+  import("./pages/space/SprintsPage").then((module) => module.SprintsPage),
+);
+const TriagePage = lazyComponent(() =>
+  import("./pages/space/TriagePage").then((module) => module.TriagePage),
+);
+const ViewsPage = lazyComponent(() =>
+  import("./pages/space/ViewsPage").then((module) => module.ViewsPage),
+);
+const ProjectsPage = lazyComponent(() =>
+  import("./pages/space/ProjectsPage").then((module) => module.ProjectsPage),
+);
+const WorkspaceShellLayout = lazyComponent(() =>
+  import("./pages/space/WorkspaceShellLayout").then((module) => module.WorkspaceShellLayout),
+);
 const DocumentLibraryPage = lazyComponent(() =>
   import("./pages/space/DocumentLibrary").then((module) => module.DocumentLibraryPage),
 );
@@ -591,14 +606,21 @@ function SessionApp() {
                   ) : null}
                   {boardEnabled ? (
                     <Route element={<CallLayout />}>
-                      <Route path="/app/board" element={<BoardPage />} />
                       <Route path="/app/board/settings/*" element={<OrgTaskSettingsPage />} />
-                      <Route path="/app/board/mine" element={<MyTicketsPage />} />
-                      <Route path="/app/inbox" element={<InboxPage />} />
-                      <Route path="/app/board/automations" element={<AutomationsPage />} />
-                      <Route path="/app/board/people" element={<PeopleDirectoryPage />} />
-                      <Route path="/app/board/agents" element={<SpaceAgentsPage />} />
-                      <Route path="/app/board/skills" element={<SkillsAndConnectorsPage />} />
+                      <Route element={<WorkspaceShellLayout />}>
+                        <Route path="/app/board" element={<BoardPage />} />
+                        <Route path="/app/board/mine" element={<MyTicketsPage />} />
+                        <Route path="/app/board/sprints" element={<SprintsPage />} />
+                        <Route path="/app/board/triage" element={<TriagePage />} />
+                        <Route path="/app/board/views" element={<ViewsPage />} />
+                        <Route path="/app/board/projects" element={<ProjectsPage />} />
+                        <Route path="/app/inbox" element={<InboxPage />} />
+                        <Route path="/app/board/automations" element={<AutomationsPage />} />
+                        <Route path="/app/board/people" element={<PeopleDirectoryPage />} />
+                        <Route path="/app/board/agents" element={<SpaceAgentsPage />} />
+                        <Route path="/app/board/skills" element={<SkillsAndConnectorsPage />} />
+                        <Route path="/app/documents" element={<DocumentLibraryPage />} />
+                      </Route>
                     </Route>
                   ) : null}
                   {collectionsEnabled ? (
@@ -612,7 +634,9 @@ function SessionApp() {
                   <Route path="/onboarding/:step?" element={<OnboardingPage />} />
                   <Route path="/app/artifacts" element={<ArtifactsPage />} />
                   <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
-                  <Route path="/app/documents" element={<DocumentLibraryPage />} />
+                  {!boardEnabled ? (
+                    <Route path="/app/documents" element={<DocumentLibraryPage />} />
+                  ) : null}
                   <Route path="/app/x/:linkId" element={<NavLinkPage />} />
                   <Route path="/app/c/:conversationId" element={<ConversationAsksPage />} />
                 </Route>

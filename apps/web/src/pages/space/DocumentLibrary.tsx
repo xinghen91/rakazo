@@ -69,22 +69,30 @@ export function DocumentLibraryPage() {
     [queries, queryClient],
   );
   return (
-    <div className="flex h-full min-w-0 flex-col bg-background">
-      <header className="app-drag flex items-center gap-3 border-b px-4 py-3">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
+      <header className="rk-page-header app-drag">
         {desktopBridge() ? <WindowChrome /> : null}
-        <Link
-          to="/app/artifacts"
-          aria-label={t`Back`}
-          className={buttonVariants({ variant: "ghost", size: "icon", className: "app-no-drag" })}
-        >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="flex-1">
-          <Trans>Document library</Trans>
-        </SectionHeading>
-        <Button className="app-no-drag" onClick={() => setCreate(true)}>
-          <Trans>New document library</Trans>
-        </Button>
+        <div className="flex items-center gap-2">
+          <FileText className="size-4 text-primary" />
+          <h1 className="text-body font-semibold">
+            <Trans>Document library</Trans>
+          </h1>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Link
+            to="/app/artifacts"
+            className={buttonVariants({
+              variant: "ghost",
+              size: "sm",
+              className: "app-no-drag text-muted-foreground",
+            })}
+          >
+            <Trans>产出物</Trans>
+          </Link>
+          <Button size="sm" className="app-no-drag" onClick={() => setCreate(true)}>
+            <Trans>New document library</Trans>
+          </Button>
+        </div>
       </header>
       {streamError ? (
         <Notice className="mx-4 mt-3" tone="error">
