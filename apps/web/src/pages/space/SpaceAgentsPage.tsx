@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
 import { Badge, Button, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, MessageSquare, Pin, Plus, Search, Users } from "lucide-react";
+import { Bot, MessageSquare, Pin, Plus, Search, Settings2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -12,6 +12,7 @@ import { useSpaceQueries } from "../../lib/query/query";
 import { rpc } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { useAppRail } from "../shell/app-rail";
+import { AgentSettingsDrawer, CrewSettingsDrawer } from "./AgentCrewSettingsDrawers";
 
 type AgentsTab = "all" | "agents" | "crews" | "mine";
 
@@ -45,8 +46,10 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<AgentsTab>("all");
   const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<{ kind: "agent" | "crew"; id: string } | null>(null);
 
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
+  const activeSpaceId = spacesQuery.data?.current?.id ?? "";
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
   const skillsQuery = useQuery(queries.agentSkills.list.queryOptions());
@@ -264,6 +267,8 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
           </h3>
           <AgentEntryList
             items={pinnedEntries}
+            activeSpaceId={activeSpaceId}
+            onConfigure={(entry) => setEditing({ kind: entry.kind, id: entry.id })}
             onTogglePin={(entry) => pinMutation.mutate(entry)}
             pinning={pinMutation.isPending}
           />
@@ -285,12 +290,20 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
               </h3>
               <AgentEntryList
                 items={group.items}
+                activeSpaceId={activeSpaceId}
+                onConfigure={(entry) => setEditing({ kind: entry.kind, id: entry.id })}
                 onTogglePin={(entry) => pinMutation.mutate(entry)}
                 pinning={pinMutation.isPending}
               />
             </section>
           ))
         : null}
+      {editing?.kind === "agent" ? (
+        <AgentSettingsDrawer botId={editing.id} onClose={() => setEditing(null)} />
+      ) : null}
+      {editing?.kind === "crew" ? (
+        <CrewSettingsDrawer groupId={editing.id} onClose={() => setEditing(null)} />
+      ) : null}
     </div>
   );
 
@@ -332,10 +345,14 @@ export function SpaceAgentsPage() {
 
 function AgentEntryList({
   items,
+  activeSpaceId,
+  onConfigure,
   onTogglePin,
   pinning,
 }: {
   items: DirectoryEntry[];
+  activeSpaceId: string;
+  onConfigure: (entry: DirectoryEntry) => void;
   onTogglePin: (entry: DirectoryEntry) => void;
   pinning: boolean;
 }) {
@@ -390,6 +407,12 @@ function AgentEntryList({
             >
               <Pin className="size-3.5" />
             </Button>
+            {!activeSpaceId || entry.spaceId === activeSpaceId ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => onConfigure(entry)}>
+                <Settings2 className="size-3.5" />
+                <Trans>设置</Trans>
+              </Button>
+            ) : null}
             <Link
               to="/app/board?detail=new"
               className={buttonVariants({ variant: "ghost", size: "sm" })}

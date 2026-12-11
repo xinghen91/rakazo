@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
 import { accountDisplay } from "@rakazo/core";
-import { Badge, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
+import { Badge, Button, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Bot, Cpu, MessageSquare, Plus, Search, User, Users } from "lucide-react";
+import { Bot, Cpu, MessageSquare, Plus, Search, Settings2, User, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -12,6 +12,7 @@ import { desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import { useAppRail } from "../shell/app-rail";
+import { AgentSettingsDrawer, CrewSettingsDrawer } from "./AgentCrewSettingsDrawers";
 
 export type PeopleCategory = "agents" | "crews" | "people" | "computers";
 
@@ -60,8 +61,10 @@ export function PeopleDirectory({
   const [category, setCategory] = useState<PeopleCategory>(initialCategory);
   const [spaceFilter, setSpaceFilter] = useState<string>("all");
   const [queryText, setQueryText] = useState("");
+  const [editing, setEditing] = useState<{ kind: "agent" | "crew"; id: string } | null>(null);
 
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
+  const activeSpaceId = spacesQuery.data?.current?.id ?? "";
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
   const orgsQuery = useQuery(queries.organizations.list.queryOptions());
@@ -456,6 +459,17 @@ export function PeopleDirectory({
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      {!activeSpaceId || agent.spaceId === activeSpaceId ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditing({ kind: "agent", id: agent.id })}
+                        >
+                          <Settings2 className="size-3.5" />
+                          <Trans>设置</Trans>
+                        </Button>
+                      ) : null}
                       <Link
                         to="/app/board?detail=new"
                         className={buttonVariants({ variant: "ghost", size: "sm" })}
@@ -513,6 +527,17 @@ export function PeopleDirectory({
                       ) : null}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      {!activeSpaceId || crew.spaceId === activeSpaceId ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditing({ kind: "crew", id: crew.id })}
+                        >
+                          <Settings2 className="size-3.5" />
+                          <Trans>设置</Trans>
+                        </Button>
+                      ) : null}
                       <Link
                         to={`/app/g/${crew.id}`}
                         className={buttonVariants({ variant: "secondary", size: "sm" })}
@@ -615,6 +640,12 @@ export function PeopleDirectory({
           </section>
         ) : null}
       </div>
+      {editing?.kind === "agent" ? (
+        <AgentSettingsDrawer botId={editing.id} onClose={() => setEditing(null)} />
+      ) : null}
+      {editing?.kind === "crew" ? (
+        <CrewSettingsDrawer groupId={editing.id} onClose={() => setEditing(null)} />
+      ) : null}
     </div>
   );
 
