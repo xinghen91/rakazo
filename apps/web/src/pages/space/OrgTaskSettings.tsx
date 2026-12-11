@@ -74,7 +74,8 @@ export function OrgTaskSettingsPage() {
   const queries = useSpaceQueries();
   const location = useLocation();
   const navigation = useQuery(queries.spaces.list.queryOptions());
-  const spaceName = navigation.data?.spaces.length === 1 ? navigation.data.spaces[0]?.name : undefined;
+  const spaceName =
+    navigation.data?.spaces.length === 1 ? navigation.data.spaces[0]?.name : undefined;
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
@@ -93,8 +94,7 @@ export function OrgTaskSettingsPage() {
         </SectionHeading>
         {spaceName ? (
           <span className="text-xs text-muted-foreground">
-            <Trans>Space</Trans>{" "}
-            <span className="font-medium text-foreground">{spaceName}</span>
+            <Trans>Space</Trans> <span className="font-medium text-foreground">{spaceName}</span>
           </span>
         ) : null}
       </header>

@@ -1,4 +1,5 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import type { useLingui } from "@lingui/react/macro";
+import { Trans } from "@lingui/react/macro";
 import type { CustomField, OrgTaskStatus } from "@rakazo/contracts";
 import {
   AlertDialog,
@@ -12,7 +13,6 @@ import {
   SectionHeading,
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -48,24 +48,13 @@ export type LinkDraft = {
   inwardDescription: string;
 };
 
-export const STATUS_PALETTE = [
-  "#9aa3b2",
-  "#3d5afe",
-  "#0891b2",
-  "#16a34a",
-  "#d97706",
-  "#e11d48",
-  "#7c3aed",
-  "#db2777",
-  "#0284c7",
-  "#4f46e5",
-];
-
+// Status colors are user-facing palette choices, so hex values are intentional here.
 export const ROW_ACTION_CLASS =
   "lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100";
 
-export function categoryLabel(category: Category) {
-  const { t } = useLingui();
+type Translate = ReturnType<typeof useLingui>["t"];
+
+export function categoryLabel(t: Translate, category: Category) {
   switch (category) {
     case "triage":
       return t`Triage`;
@@ -84,8 +73,7 @@ export function categoryLabel(category: Category) {
   }
 }
 
-export function fieldKindLabel(kind: FieldKind) {
-  const { t } = useLingui();
+export function fieldKindLabel(t: Translate, kind: FieldKind) {
   switch (kind) {
     case "text":
       return t`Text`;

@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { InboxItem } from "@rakazo/contracts";
 import { Badge, Button, SectionHeading, Spinner, toast } from "@rakazo/ui-web";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check, CheckCheck, ChevronLeft, InboxIcon, PauseCircle } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -32,7 +32,6 @@ export function InboxPage() {
   const { t } = useLingui();
   const rail = useAppRail();
   const navigate = useNavigate();
-  const client = useQueryClient();
   const queries = useSpaceQueries();
   const [params, setParams] = useSearchParams();
   const raw = params.get("filter");
@@ -47,13 +46,22 @@ export function InboxPage() {
     refetchOnWindowFocus: "always",
   });
   const save = useSave({
-    save: async (input: { action: "read" | "unread" | "clear" | "restore" | "snooze" | "readAll"; id?: string }, rpc) => {
+    save: async (
+      input: {
+        action: "read" | "unread" | "clear" | "restore" | "snooze" | "readAll";
+        id?: string;
+      },
+      rpc,
+    ) => {
       if (input.action === "read" && input.id) return rpc.inbox.read({ id: input.id });
       if (input.action === "unread" && input.id) return rpc.inbox.unread({ id: input.id });
       if (input.action === "clear" && input.id) return rpc.inbox.clear({ id: input.id });
       if (input.action === "restore" && input.id) return rpc.inbox.restore({ id: input.id });
       if (input.action === "snooze" && input.id) {
-        return rpc.inbox.snooze({ id: input.id, until: new Date(Date.now() + 3_600_000).toISOString() });
+        return rpc.inbox.snooze({
+          id: input.id,
+          until: new Date(Date.now() + 3_600_000).toISOString(),
+        });
       }
       return rpc.inbox.readAll();
     },
@@ -61,7 +69,10 @@ export function InboxPage() {
     failed: t`Could not update the notification`,
   });
 
-  function act(action: "read" | "unread" | "clear" | "restore" | "snooze" | "readAll", id?: string) {
+  function act(
+    action: "read" | "unread" | "clear" | "restore" | "snooze" | "readAll",
+    id?: string,
+  ) {
     save.run({ action, ...(id ? { id } : {}) });
   }
 
@@ -106,7 +117,9 @@ export function InboxPage() {
             key={value}
             type="button"
             className={`app-no-drag rounded-md px-3 py-1 text-sm ${
-              filter === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+              filter === value
+                ? "bg-muted font-medium text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }`}
             onClick={() => {
               const next = new URLSearchParams(params);
@@ -146,7 +159,9 @@ export function InboxPage() {
               className={`rounded-lg border p-3 ${item.read ? "bg-background" : "bg-muted/40"}`}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">{label(item.type)}</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {label(item.type)}
+                </span>
                 {item.importance === "error" ? (
                   <Badge variant="destructive">{t`Error`}</Badge>
                 ) : item.importance === "warning" ? (
@@ -170,25 +185,50 @@ export function InboxPage() {
               ) : null}
               <div className="mt-2 flex flex-wrap gap-1">
                 {item.read ? (
-                  <Button size="sm" variant="ghost" disabled={save.pending} onClick={() => act("unread", item.id)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={save.pending}
+                    onClick={() => act("unread", item.id)}
+                  >
                     <Trans>Mark unread</Trans>
                   </Button>
                 ) : (
-                  <Button size="sm" variant="ghost" disabled={save.pending} onClick={() => act("read", item.id)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={save.pending}
+                    onClick={() => act("read", item.id)}
+                  >
                     <Check className="size-4" />
                     <Trans>Mark read</Trans>
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" disabled={save.pending} onClick={() => act("snooze", item.id)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={save.pending}
+                  onClick={() => act("snooze", item.id)}
+                >
                   <PauseCircle className="size-4" />
                   <Trans>Snooze 1 hour</Trans>
                 </Button>
                 {item.archived ? (
-                  <Button size="sm" variant="ghost" disabled={save.pending} onClick={() => act("restore", item.id)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={save.pending}
+                    onClick={() => act("restore", item.id)}
+                  >
                     <Trans>Restore</Trans>
                   </Button>
                 ) : (
-                  <Button size="sm" variant="ghost" disabled={save.pending} onClick={() => act("clear", item.id)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={save.pending}
+                    onClick={() => act("clear", item.id)}
+                  >
                     <Trans>Clear</Trans>
                   </Button>
                 )}

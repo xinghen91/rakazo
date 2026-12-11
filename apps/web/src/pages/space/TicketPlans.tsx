@@ -275,9 +275,7 @@ export function TicketPlanning({
                         variant="ghost"
                         size="sm"
                         aria-expanded={burnupFor === plan.id}
-                        onClick={() =>
-                          setBurnupFor(burnupFor === plan.id ? null : plan.id)
-                        }
+                        onClick={() => setBurnupFor(burnupFor === plan.id ? null : plan.id)}
                       >
                         {burnupFor === plan.id ? (
                           <Trans>Hide burn-up</Trans>
@@ -432,7 +430,10 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
       ...(maxX <= 10 ? points.map((_, index) => index) : []),
     ]),
   ].sort((left, right) => left - right);
-  const gridLines = [0, 0.5, 1].map((share) => ({ value: Math.round(share * maxY), top: y(share * maxY) }));
+  const gridLines = [0, 0.5, 1].map((share) => ({
+    value: Math.round(share * maxY),
+    top: y(share * maxY),
+  }));
   const last = points.at(-1);
 
   return (
@@ -451,10 +452,7 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
             <Trans>Scope</Trans>
           </span>
           <span className="flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="w-4 border-t border-dashed border-muted-foreground"
-            />
+            <span aria-hidden className="w-4 border-t border-dashed border-muted-foreground" />
             <Trans>Ideal</Trans>
           </span>
         </div>
@@ -484,12 +482,7 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
             </text>
           ))}
         </g>
-        <path
-          d={idealLine}
-          fill="none"
-          strokeDasharray="4 4"
-          className="stroke-muted-foreground"
-        />
+        <path d={idealLine} fill="none" strokeDasharray="4 4" className="stroke-muted-foreground" />
         <path d={totalLine} fill="none" strokeWidth={1.5} className="stroke-muted-foreground" />
         <path d={completedLine} fill="none" strokeWidth={2} className="stroke-primary" />
         <g className="fill-muted-foreground text-[10px]">
@@ -500,18 +493,14 @@ function SprintBurnupChart({ sprintId }: { sprintId: string }) {
               y={BURNUP_HEIGHT - 8}
               textAnchor={index === 0 ? "start" : index === maxX ? "end" : "middle"}
             >
-              {points[index]
-                ? dateLabel.format(new Date(`${points[index]!.date}T00:00:00Z`))
-                : ""}
+              {points[index] ? dateLabel.format(new Date(`${points[index]!.date}T00:00:00Z`)) : ""}
             </text>
           ))}
         </g>
       </svg>
       <div className="grid grid-cols-3 gap-3 text-label">
         <div>
-          <div className="text-body-lg font-medium text-foreground">
-            {burnup.data.completed}
-          </div>
+          <div className="text-body-lg font-medium text-foreground">{burnup.data.completed}</div>
           <div className="text-muted-foreground">
             <Trans>Completed</Trans>
           </div>

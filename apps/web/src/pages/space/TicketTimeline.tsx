@@ -8,7 +8,6 @@ import { useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 
 export function TicketTimeline({ ticketId }: { ticketId: string }) {
-  const { t } = useLingui();
   const queries = useSpaceQueries();
   const [expanded, setExpanded] = useState(false);
   const events = useQuery({

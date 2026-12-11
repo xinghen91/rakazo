@@ -337,7 +337,6 @@ function AutomationRow({
 }
 
 function RunRow({ run, locale }: { run: RoutineRun; locale: string }) {
-  const { t } = useLingui();
   const at = routineRunAt(run);
   const duration = runDuration(run);
   const chatTo = chatPath(run);

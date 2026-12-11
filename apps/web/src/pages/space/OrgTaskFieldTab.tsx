@@ -2,14 +2,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { CustomField } from "@rakazo/contracts";
 import { SaveCustomFieldInput, TicketFieldKind } from "@rakazo/contracts";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Checkbox,
@@ -24,8 +16,6 @@ import {
   Input,
   OptionSelect,
   Spinner,
-  TableCell,
-  TableRow,
   Textarea,
   toast,
 } from "@rakazo/ui-web";
@@ -139,7 +129,7 @@ export function OrgTaskFieldTab() {
                 ) : null}
               </td>
               <td className="px-3 py-2.5">
-                <Badge variant="outline">{fieldKindLabel(row.kind)}</Badge>
+                <Badge variant="outline">{fieldKindLabel(t, row.kind)}</Badge>
               </td>
               <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{row.key}</td>
               <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
@@ -278,7 +268,7 @@ function FieldDialog({
                 value={draft.kind}
                 options={TicketFieldKind.options.map((value) => ({
                   value,
-                  label: fieldKindLabel(value),
+                  label: fieldKindLabel(t, value),
                 }))}
                 onValueChange={(kind) => onChange({ ...draft, kind })}
               />

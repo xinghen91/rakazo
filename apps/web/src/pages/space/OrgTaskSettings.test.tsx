@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 
+import { flush } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
-import { flush } from "@rakazo/core/test-async";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const { api, queriesStub } = vi.hoisted(() => {
   const api = {
     boards: {
-      taskStatuses: vi.fn(async () => ({ canManage: true, statuses: [] })),
+      taskStatuses: vi.fn(),
       customFields: vi.fn(async () => ({ canManage: true, fields: [] })),
       linkTypes: vi.fn(async () => ({ canManage: true, linkTypes: [] })),
       workflows: vi.fn(async () => ({ canManage: true, workflows: [] })),
@@ -97,6 +97,7 @@ function render(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
+  api.boards.taskStatuses.mockResolvedValue({ canManage: true, statuses: [] });
 });
 
 it("groups the settings sections the way HiFox does", async () => {
@@ -105,7 +106,12 @@ it("groups the settings sections the way HiFox does", async () => {
   const groupLabels = [...view.host.querySelectorAll(".org-settings-group-label")].map(
     (node) => node.textContent,
   );
-  expect(groupLabels).toEqual(["Management", "Agents and resources", "Global defaults", "My settings"]);
+  expect(groupLabels).toEqual([
+    "Management",
+    "Agents and resources",
+    "Global defaults",
+    "My settings",
+  ]);
   const links = [...view.host.querySelectorAll("nav a")].map((node) => node.textContent?.trim());
   expect(links).toContain("Task statuses");
   expect(links).toContain("Custom fields");
@@ -126,5 +132,47 @@ it("renders the link types section on its own route", async () => {
   await settle();
   expect(api.boards.linkTypes).toHaveBeenCalled();
   expect(api.boards.taskStatuses).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it("groups task statuses under their HiFox category", async () => {
+  const status = (id: string, name: string, category: string) => ({
+    id,
+    name,
+    category,
+    color: "#3d5afe",
+    description: "",
+    isDefault: false,
+    archivedAt: null,
+    typeUsageCount: 2,
+    spaceUsage: [],
+  });
+  api.boards.taskStatuses.mockResolvedValue({
+    canManage: true,
+    statuses: [
+      status("s1", "Todo", "unstarted"),
+      status("s2", "In progress", "started"),
+      status("s3", "Done", "completed"),
+    ],
+  });
+  const view = render("/app/board/settings/statuses");
+  await settle();
+  const sections = [...view.host.querySelectorAll("section")].map((node) => ({
+    title: node.querySelector("h3")?.textContent,
+    rows: [...node.querySelectorAll("li")].map((row) => row.textContent),
+  }));
+  expect(sections.map((section) => section.title)).toEqual([
+    "Triage",
+    "Backlog",
+    "Unstarted",
+    "In progress",
+    "Completed",
+    "Canceled",
+    "Duplicate",
+  ]);
+  expect(sections.find((section) => section.title === "Unstarted")?.rows[0]).toContain("Todo");
+  expect(sections.find((section) => section.title === "In progress")?.rows[0]).toContain(
+    "In progress",
+  );
   view.unmount();
 });

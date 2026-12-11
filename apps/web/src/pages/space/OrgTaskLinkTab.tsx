@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { OrgTaskLinkType } from "@rakazo/contracts";
 import { SaveTaskLinkTypeInput } from "@rakazo/contracts";
 import {
@@ -12,27 +13,22 @@ import {
   Field,
   FieldLabel,
   Input,
-  OptionSelect,
   Spinner,
-  TableCell,
-  TableRow,
-  Textarea,
   toast,
 } from "@rakazo/ui-web";
-import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Archive, Pencil, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
+import type { LinkDraft } from "./org-task-settings-shared";
 import {
   EmptyRow,
-  TabHeader,
   ROW_ACTION_CLASS,
   SettingsTable,
   SimpleArchiveDialog,
-  type LinkDraft,
+  TabHeader,
 } from "./org-task-settings-shared";
 
 function emptyLinkDraft(): LinkDraft {
@@ -113,11 +109,13 @@ export function OrgTaskLinkTab() {
                   ) : null}
                 </div>
               </td>
-              <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">
-                {row.linkKey}
+              <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{row.linkKey}</td>
+              <td className="max-w-64 px-3 py-2.5 text-muted-foreground">
+                {row.outwardDescription}
               </td>
-              <td className="max-w-64 px-3 py-2.5 text-muted-foreground">{row.outwardDescription}</td>
-              <td className="max-w-64 px-3 py-2.5 text-muted-foreground">{row.inwardDescription}</td>
+              <td className="max-w-64 px-3 py-2.5 text-muted-foreground">
+                {row.inwardDescription}
+              </td>
               <td className="px-3 py-2.5 pr-4">
                 {query.data?.canManage ? (
                   <div className={`flex items-center justify-end gap-0.5 ${ROW_ACTION_CLASS}`}>

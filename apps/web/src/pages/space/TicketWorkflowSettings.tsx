@@ -38,7 +38,10 @@ type Binding = { required: boolean; showInTableByDefault: boolean };
 
 /** The key the API mints for an organization status, so a stage keeps one key across saves. */
 function statusKey(name: string) {
-  return `status_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}`;
+  return `status_${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")}`;
 }
 
 /** Board columns still group by the six legacy categories. */
@@ -65,7 +68,8 @@ function sameIds(left: readonly string[], right: readonly string[]) {
 
 /** Which pool rows a type already offers, read back out of its legacy stage and field lists. */
 function boundStatusIds(workflow: TicketWorkflow, pool: OrgTaskStatus[]) {
-  return pool.filter((status) => workflow.stages.some((stage) => matchesStatus(stage, status)))
+  return pool
+    .filter((status) => workflow.stages.some((stage) => matchesStatus(stage, status)))
     .map((status) => status.id);
 }
 
@@ -73,8 +77,7 @@ function boundFields(workflow: TicketWorkflow, pool: CustomField[]) {
   const bound: Record<string, Binding> = {};
   for (const field of pool) {
     const existing = workflow.fields.find(({ key }) => key === field.key);
-    if (existing)
-      bound[field.id] = { required: existing.required, showInTableByDefault: false };
+    if (existing) bound[field.id] = { required: existing.required, showInTableByDefault: false };
   }
   return bound;
 }
@@ -197,10 +200,7 @@ export function TicketWorkflowSettings({ onClose }: { onClose: () => void }) {
     fields.some(({ id }) => {
       const was = beforeFields[id];
       const now = bindings[id];
-      return (
-        Boolean(was) !== Boolean(now) ||
-        (was && now && was.required !== now.required)
-      );
+      return Boolean(was) !== Boolean(now) || (was && now && was.required !== now.required);
     });
 
   const save = useSave({
@@ -424,8 +424,7 @@ export function TicketWorkflowSettings({ onClose }: { onClose: () => void }) {
                     )}
                     <p className="text-label text-muted-foreground">
                       <Trans>
-                        Order follows the organization statuses. Change it in organization
-                        settings.
+                        Order follows the organization statuses. Change it in organization settings.
                       </Trans>
                     </p>
                   </section>
@@ -442,10 +441,7 @@ export function TicketWorkflowSettings({ onClose }: { onClose: () => void }) {
                         {fields.map((field) => {
                           const binding = bindings[field.id];
                           return (
-                            <div
-                              key={field.id}
-                              className="rounded-md px-2 py-1.5 hover:bg-accent"
-                            >
+                            <div key={field.id} className="rounded-md px-2 py-1.5 hover:bg-accent">
                               <Field orientation="horizontal" className="gap-3">
                                 <Checkbox
                                   id={`${id}-field-${field.id}`}

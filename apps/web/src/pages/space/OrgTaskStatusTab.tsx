@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { OrgTaskStatus } from "@rakazo/contracts";
 import { SaveTaskStatusInput, TASK_STATUS_CATEGORIES } from "@rakazo/contracts";
 import {
@@ -22,30 +23,18 @@ import {
   Input,
   OptionSelect,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
   Textarea,
   toast,
 } from "@rakazo/ui-web";
-import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Archive, ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
-import {
-  categoryLabel,
-  TabHeader,
-  EmptyRow,
-  ROW_ACTION_CLASS,
-  SettingsTable,
-  STATUS_PALETTE,
-  type Category,
-  type StatusDraft,
-} from "./org-task-settings-shared";
+import { STATUS_PALETTE } from "./org-task-settings-palette";
+import type { Category, StatusDraft } from "./org-task-settings-shared";
+import { categoryLabel, EmptyRow, ROW_ACTION_CLASS, TabHeader } from "./org-task-settings-shared";
 
 export function OrgTaskStatusTab() {
   const { t } = useLingui();
@@ -121,89 +110,112 @@ export function OrgTaskStatusTab() {
           <Trans>No statuses yet</Trans>
         </EmptyRow>
       ) : null}
-      {rows.length ? (
-        <SettingsTable
-          headers={[
-            <Trans key="name">Name</Trans>,
-            <Trans key="category">Category</Trans>,
-            <Trans key="usage">Ticket types</Trans>,
-            <span key="actions" className="sr-only">
-              <Trans>Actions</Trans>
-            </span>,
-          ]}
-        >
-          {rows.map((row, index) => (
-            <tr key={row.id} className="group border-t transition-colors hover:bg-accent">
-              <td className="px-3 py-2.5 pl-4">
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden
-                    className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
-                    style={{ background: row.color }}
-                  />
-                  <span className="font-medium">{row.name}</span>
-                  {row.isDefault ? (
-                    <Badge variant="secondary">
-                      <Trans>Default</Trans>
-                    </Badge>
+      {rows.length
+        ? TASK_STATUS_CATEGORIES.map((category) => {
+            const inCategory = rows.filter((row) => row.category === category);
+            if (!inCategory.length && !query.data?.canManage) return null;
+            return (
+              <section key={category} className="mt-6 first:mt-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-body font-semibold">{categoryLabel(t, category)}</h3>
+                    <CategoryDescription category={category} />
+                  </div>
+                  {query.data?.canManage ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setEditor({ draft: { ...emptyStatusDraft(), category } })}
+                    >
+                      <Plus className="size-4" />
+                      <Trans>Add status</Trans>
+                    </Button>
                   ) : null}
                 </div>
-                {row.description ? (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{row.description}</p>
-                ) : null}
-              </td>
-              <td className="px-3 py-2.5">
-                <Badge variant="outline">{categoryLabel(row.category)}</Badge>
-              </td>
-              <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
-                {t`${row.typeUsageCount} types`}
-              </td>
-              <td className="px-3 py-2.5 pr-4">
-                {query.data?.canManage ? (
-                  <div className={`flex items-center justify-end gap-0.5 ${ROW_ACTION_CLASS}`}>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t`Move up`}
-                      disabled={busy || index === 0}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUp />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t`Move down`}
-                      disabled={busy || index === rows.length - 1}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDown />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t`Edit status`}
-                      disabled={busy}
-                      onClick={() => setEditor({ row, draft: statusDraft(row) })}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      variant="destructive-ghost"
-                      size="icon-sm"
-                      aria-label={t`Archive status`}
-                      disabled={busy || row.isDefault}
-                      onClick={() => setArchiving(row)}
-                    >
-                      <Archive />
-                    </Button>
-                  </div>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </SettingsTable>
-      ) : null}
+                {inCategory.length ? (
+                  <ul className="mt-3 space-y-1">
+                    {inCategory.map((row) => {
+                      const index = rows.indexOf(row);
+                      return (
+                        <li
+                          key={row.id}
+                          className="group flex flex-wrap items-center gap-2 rounded-md border bg-card px-3 py-2.5 transition-colors hover:bg-accent"
+                        >
+                          <span
+                            aria-hidden
+                            className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                            style={{ background: row.color }}
+                          />
+                          <span className="font-medium">{row.name}</span>
+                          {row.isDefault ? (
+                            <Badge variant="secondary">
+                              <Trans>Default</Trans>
+                            </Badge>
+                          ) : null}
+                          <span className="text-xs text-muted-foreground">
+                            {t`${row.typeUsageCount} types`}
+                          </span>
+                          {row.description ? (
+                            <span className="basis-full truncate text-xs text-muted-foreground">
+                              {row.description}
+                            </span>
+                          ) : null}
+                          {query.data?.canManage ? (
+                            <span
+                              className={`ml-auto flex items-center gap-0.5 ${ROW_ACTION_CLASS}`}
+                            >
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t`Move up`}
+                                disabled={busy || index === 0}
+                                onClick={() => move(index, -1)}
+                              >
+                                <ArrowUp />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t`Move down`}
+                                disabled={busy || index === rows.length - 1}
+                                onClick={() => move(index, 1)}
+                              >
+                                <ArrowDown />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t`Edit status`}
+                                disabled={busy}
+                                onClick={() => setEditor({ row, draft: statusDraft(row) })}
+                              >
+                                <Pencil />
+                              </Button>
+                              <Button
+                                variant="destructive-ghost"
+                                size="icon-sm"
+                                aria-label={t`Archive status`}
+                                disabled={busy || row.isDefault}
+                                onClick={() => setArchiving(row)}
+                              >
+                                <Archive />
+                              </Button>
+                            </span>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-body-sm text-muted-foreground">
+                    <Trans>No statuses in this category</Trans>
+                  </p>
+                )}
+              </section>
+            );
+          })
+        : null}
       {editor ? (
         <StatusDialog
           row={editor.row}
@@ -229,8 +241,60 @@ export function OrgTaskStatusTab() {
   );
 }
 
+function CategoryDescription({ category }: { category: Category }) {
+  switch (category) {
+    case "triage":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>New work waiting for review before it enters the regular views.</Trans>
+        </p>
+      );
+    case "backlog":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>Ideas and deferred work before active planning.</Trans>
+        </p>
+      );
+    case "unstarted":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>Work that is ready but has not started.</Trans>
+        </p>
+      );
+    case "started":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>Work that is being pushed forward now.</Trans>
+        </p>
+      );
+    case "completed":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>Work that has been finished.</Trans>
+        </p>
+      );
+    case "canceled":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>Work that was closed without being finished.</Trans>
+        </p>
+      );
+    case "duplicate":
+      return (
+        <p className="mt-0.5 text-body-sm text-muted-foreground">
+          <Trans>Work that another ticket already covers.</Trans>
+        </p>
+      );
+  }
+}
+
 function emptyStatusDraft(): StatusDraft {
-  return { name: "", category: "unstarted", color: STATUS_PALETTE[1] ?? "#3d5afe", description: "" };
+  return {
+    name: "",
+    category: "unstarted",
+    color: STATUS_PALETTE[1],
+    description: "",
+  };
 }
 
 function statusDraft(row: OrgTaskStatus): StatusDraft {
@@ -264,9 +328,7 @@ function StatusDialog({
         <DialogHeader>
           <DialogTitle>{row ? t`Edit status` : t`Add status`}</DialogTitle>
           <DialogDescription>
-            <Trans>
-              Every ticket type that offers this status shows the change at once.
-            </Trans>
+            <Trans>Every ticket type that offers this status shows the change at once.</Trans>
           </DialogDescription>
         </DialogHeader>
         <form
@@ -299,7 +361,7 @@ function StatusDialog({
                   value={draft.category}
                   options={TASK_STATUS_CATEGORIES.map((value) => ({
                     value,
-                    label: categoryLabel(value),
+                    label: categoryLabel(t, value),
                   }))}
                   onValueChange={(category) => onChange({ ...draft, category })}
                 />
@@ -362,7 +424,6 @@ function StatusDialog({
     </Dialog>
   );
 }
-
 
 function StatusArchiveDialog({
   row,

@@ -1,6 +1,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { CrewEvaluation, Group } from "@rakazo/contracts";
-import { Button, Field, FieldLabel, OptionSelect, SectionHeading, Spinner, Textarea } from "@rakazo/ui-web";
+import {
+  Button,
+  Field,
+  FieldLabel,
+  OptionSelect,
+  SectionHeading,
+  Spinner,
+  Textarea,
+} from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Notice } from "../../components/Notice";
@@ -29,10 +37,7 @@ export function TicketCrewEvaluation({
   const save = useSave({
     save: (input: { memberBotId: string; rating: number; note: string }, rpc) =>
       rpc.tickets.saveCrewEvaluation({ ticketId, ...input }),
-    stale: [
-      queries.tickets.crewEvaluations.key(),
-      queries.tickets.timeline.key(),
-    ],
+    stale: [queries.tickets.crewEvaluations.key(), queries.tickets.timeline.key()],
     failed: t`Could not save the evaluation`,
     onSaved: () => {
       setMemberBotId(null);
@@ -54,9 +59,7 @@ export function TicketCrewEvaluation({
         </span>
       </div>
       {evaluations.isPending ? <Spinner /> : null}
-      {evaluations.error ? (
-        <Notice tone="error">{errorText(evaluations.error)}</Notice>
-      ) : null}
+      {evaluations.error ? <Notice tone="error">{errorText(evaluations.error)}</Notice> : null}
       {evaluations.data?.length ? (
         <ul className="space-y-2">
           {evaluations.data.map((row) => (
@@ -93,15 +96,14 @@ export function TicketCrewEvaluation({
                 <button
                   key={value}
                   type="button"
-                  role="radio"
-                  aria-checked={rating === value}
+                  aria-pressed={rating === value}
                   aria-label={t`${value} star${value === 1 ? "" : "s"}`}
                   className="p-1 text-lg leading-none transition-colors hover:text-foreground"
                   style={{ color: value <= rating ? "var(--warning)" : "var(--muted-foreground)" }}
                   onClick={() => setRating(value)}
                 >
                   {value <= rating ? "★" : "☆"}
-              </button>
+                </button>
               ))}
             </div>
           </Field>
@@ -140,10 +142,11 @@ function EvaluationRow({ row }: { row: CrewEvaluation }) {
     <li className="rounded-md border p-2 text-body">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{row.memberName}</span>
-        <span aria-label={t`${row.rating} of 5 stars`} className="text-warning">
+        <span className="text-warning">
           {"★".repeat(row.rating)}
           <span className="text-muted-foreground">{"☆".repeat(5 - row.rating)}</span>
         </span>
+        <span className="sr-only">{t`${row.rating} of 5 stars`}</span>
         <time dateTime={row.createdAt} className="text-label text-muted-foreground">
           {date.format(new Date(row.createdAt))}
         </time>

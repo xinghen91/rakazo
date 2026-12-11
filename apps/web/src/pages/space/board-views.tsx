@@ -330,8 +330,8 @@ export function TicketTable({
                       </TicketBadge>
                     ) : key === "owner" ? (
                       (bots.find((bot) => bot.id === ticket.assigneeBotId)?.name ??
-                        groups?.find((group) => group.id === ticket.assigneeGroupId)?.name ??
-                        "—")
+                      groups?.find((group) => group.id === ticket.assigneeGroupId)?.name ??
+                      "—")
                     ) : key === "priority" ? (
                       <TicketBadge tone={priorityTones[ticket.priority]}>
                         {priorities[ticket.priority]}
