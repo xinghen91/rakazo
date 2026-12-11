@@ -18,7 +18,16 @@ import {
   Textarea,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Archive, CalendarRange, ExternalLink, FolderKanban, Pencil, Plus } from "lucide-react";
+import {
+  Archive,
+  CalendarRange,
+  ExternalLink,
+  FolderKanban,
+  Link2,
+  Pencil,
+  Plus,
+  Unlink,
+} from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -43,11 +52,16 @@ export function ProjectsPage() {
   const [draft, setDraft] = useState<SaveTicketPlanInput | null>(null);
   const [spaceDraft, setSpaceDraft] = useState<Set<string>>(new Set());
   const [openTicketId, setOpenTicketId] = useState<string | null>(null);
+  const [linkingExisting, setLinkingExisting] = useState(false);
 
   const plansQuery = useQuery(queries.boards.plans.queryOptions());
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
+  const allSpaceTicketsQuery = useQuery({
+    ...queries.tickets.list.queryOptions({ input: {} }),
+    enabled: linkingExisting,
+  });
 
   const projects = useMemo(
     () => (plansQuery.data ?? []).filter((plan) => plan.kind === "project"),
@@ -93,6 +107,13 @@ export function ProjectsPage() {
     },
   });
 
+  const bindTicket = useSave({
+    save: (input: { id: string; planId: string | null }, rpc) =>
+      rpc.boards.assignPlan({ id: input.id, kind: "project", planId: input.planId }),
+    stale: [queries.tickets.list.key(), queries.boards.plans.key()],
+    failed: t`更新专项任务关联失败`,
+  });
+
   const stateLabels: Record<TicketPlanState, string> = {
     planned: t`计划中`,
     active: t`进行中`,
@@ -128,6 +149,28 @@ export function ProjectsPage() {
 
   const invalidRange = Boolean(draft?.startsOn && draft.endsOn && draft.endsOn < draft.startsOn);
   const projectTickets = ticketsQuery.data?.tickets ?? [];
+  const candidateTickets = (allSpaceTicketsQuery.data?.tickets ?? []).filter(
+    (ticket) => ticket.projectId !== activeProject?.id,
+  );
+  const statusBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const ticket of projectTickets) {
+      const label = statuses[ticket.status] ?? ticket.status;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return [...counts.entries()];
+  }, [projectTickets, statuses]);
+  const ownerBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const ticket of projectTickets) {
+      const ownerName =
+        botsQuery.data?.find((b) => b.id === ticket.assigneeBotId)?.name ??
+        groupsQuery.data?.find((g) => g.id === ticket.assigneeGroupId)?.name ??
+        t`未指派`;
+      counts.set(ownerName, (counts.get(ownerName) ?? 0) + 1);
+    }
+    return [...counts.entries()];
+  }, [projectTickets, botsQuery.data, groupsQuery.data, t]);
   const selectedTicket =
     openTicketId && openTicketId !== "new"
       ? (projectTickets.find((item) => item.id === openTicketId) ?? null)
@@ -324,10 +367,63 @@ export function ProjectsPage() {
                 </div>
               </div>
 
+              {projectTickets.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="rk-surface-card space-y-2.5 p-4">
+                    <p className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                      <Trans>按状态分布</Trans>
+                    </p>
+                    {statusBreakdown.map(([label, count]) => {
+                      const share = Math.round((count / projectTickets.length) * 100);
+                      return (
+                        <div key={label} className="space-y-1">
+                          <div className="flex justify-between text-caption">
+                            <span>{label}</span>
+                            <span className="text-muted-foreground">
+                              {count} ({share}%)
+                            </span>
+                          </div>
+                          <div className="rk-progress-track">
+                            <div className="rk-progress-fill" style={{ width: `${share}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="rk-surface-card space-y-2.5 p-4">
+                    <p className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                      <Trans>按执行者分布</Trans>
+                    </p>
+                    {ownerBreakdown.map(([label, count]) => {
+                      const share = Math.round((count / projectTickets.length) * 100);
+                      return (
+                        <div key={label} className="space-y-1">
+                          <div className="flex justify-between text-caption">
+                            <span className="truncate">{label}</span>
+                            <span className="text-muted-foreground">
+                              {count} ({share}%)
+                            </span>
+                          </div>
+                          <div className="rk-progress-track">
+                            <div className="rk-progress-fill" style={{ width: `${share}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
               <section className="space-y-3">
-                <SectionHeading as="h3">
-                  <Trans>专项任务</Trans> ({projectTickets.length})
-                </SectionHeading>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SectionHeading as="h3">
+                    <Trans>专项任务</Trans> ({projectTickets.length})
+                  </SectionHeading>
+                  <Button size="sm" variant="secondary" onClick={() => setLinkingExisting(true)}>
+                    <Link2 className="size-3.5" />
+                    <Trans>关联已有任务</Trans>
+                  </Button>
+                </div>
                 {ticketsQuery.isPending ? (
                   <Spinner />
                 ) : projectTickets.length === 0 ? (
@@ -342,26 +438,37 @@ export function ProjectsPage() {
                         groupsQuery.data?.find((g) => g.id === ticket.assigneeGroupId)?.name ??
                         t`未指派`;
                       return (
-                        <button
-                          key={ticket.id}
-                          type="button"
-                          className="rk-list-row w-full text-left"
-                          onClick={() => setOpenTicketId(ticket.id)}
-                        >
-                          <span className="shrink-0 font-mono text-caption text-muted-foreground">
-                            {ticket.ref}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-body-sm font-medium">
-                            {ticket.title}
-                          </span>
-                          <Badge variant="secondary">{statuses[ticket.status]}</Badge>
-                          {ticket.priority !== "normal" ? (
-                            <Badge variant="outline">{priorities[ticket.priority]}</Badge>
-                          ) : null}
-                          <span className="shrink-0 text-caption text-muted-foreground">
-                            {ownerName}
-                          </span>
-                        </button>
+                        <div key={ticket.id} className="rk-list-row">
+                          <button
+                            type="button"
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                            onClick={() => setOpenTicketId(ticket.id)}
+                          >
+                            <span className="shrink-0 font-mono text-caption text-muted-foreground">
+                              {ticket.ref}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-body-sm font-medium">
+                              {ticket.title}
+                            </span>
+                            <Badge variant="secondary">{statuses[ticket.status]}</Badge>
+                            {ticket.priority !== "normal" ? (
+                              <Badge variant="outline">{priorities[ticket.priority]}</Badge>
+                            ) : null}
+                            <span className="shrink-0 text-caption text-muted-foreground">
+                              {ownerName}
+                            </span>
+                          </button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            title={t`移出专项`}
+                            aria-label={t`移出专项`}
+                            disabled={bindTicket.pending}
+                            onClick={() => bindTicket.run({ id: ticket.id, planId: null })}
+                          >
+                            <Unlink className="size-3.5 text-muted-foreground" />
+                          </Button>
+                        </div>
                       );
                     })}
                   </div>
@@ -521,6 +628,49 @@ export function ProjectsPage() {
           onClose={() => setOpenTicketId(null)}
           onOpen={setOpenTicketId}
         />
+      ) : null}
+
+      {linkingExisting && activeProject ? (
+        <Dialog open onOpenChange={(open) => !open && setLinkingExisting(false)}>
+          <DialogContent className="max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>
+                <Trans>关联已有任务到「{activeProject.name}」</Trans>
+              </DialogTitle>
+            </DialogHeader>
+            {allSpaceTicketsQuery.isPending ? (
+              <Spinner />
+            ) : candidateTickets.length === 0 ? (
+              <p className="py-6 text-center text-body-sm text-muted-foreground">
+                <Trans>当前空间没有更多可关联的未绑定任务。</Trans>
+              </p>
+            ) : (
+              <div className="divide-y rounded-lg border">
+                {candidateTickets.map((ticket) => (
+                  <div
+                    key={ticket.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <span className="mr-2 font-mono text-caption text-muted-foreground">
+                        {ticket.ref}
+                      </span>
+                      <span className="text-body-sm font-medium">{ticket.title}</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={bindTicket.pending}
+                      onClick={() => bindTicket.run({ id: ticket.id, planId: activeProject.id })}
+                    >
+                      <Trans>关联</Trans>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );

@@ -33,7 +33,7 @@ import {
   Textarea,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle } from "lucide-react";
+import { Copy, MessageCircle } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
@@ -194,6 +194,148 @@ export function TicketDialog({
     onChange(input);
   }
 
+  const propertiesPanel = (
+    <div className={ticket ? "space-y-4" : "grid gap-5 sm:grid-cols-2"}>
+      <Field>
+        <FieldLabel htmlFor={`${formId}-assignee`}>
+          <Trans>Assignee</Trans>
+        </FieldLabel>
+        <OptionSelect
+          id={`${formId}-assignee`}
+          value={assignee ?? UNASSIGNED_OWNER}
+          onValueChange={(value) => {
+            const assigneeUserId = value || null;
+            if (!ticket) setAssignee(assigneeUserId);
+            else if (assigneeUserId !== (ticket.assigneeUserId ?? null))
+              changeField({ id: ticket.id, assigneeUserId });
+          }}
+          disabled={busy || !membersQuery.data}
+          options={[
+            { value: UNASSIGNED_OWNER, label: t`Unassigned` },
+            ...(membersQuery.data?.members ?? []).map((member) => ({
+              value: member.userId,
+              label: accountDisplay(member, t`Member`).label,
+            })),
+          ]}
+        />
+        {membersQuery.error ? <Notice tone="error">{errorText(membersQuery.error)}</Notice> : null}
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${formId}-owner`}>
+          <Trans>Bot executor</Trans>
+        </FieldLabel>
+        <div className="flex items-center gap-2">
+          <OptionSelect
+            id={`${formId}-owner`}
+            className="min-w-0 flex-1"
+            value={owner ?? UNASSIGNED_OWNER}
+            onValueChange={(value) => {
+              const assigneeBotId = value === UNASSIGNED_OWNER ? null : value;
+              if (!ticket) {
+                setOwner(assigneeBotId);
+                if (assigneeBotId) setCrew(null);
+              } else if (assigneeBotId !== ticket.assigneeBotId || ticket.assigneeGroupId)
+                changeField({ id: ticket.id, assigneeBotId, assigneeGroupId: null });
+            }}
+            disabled={busy}
+            options={[
+              { value: UNASSIGNED_OWNER, label: t`Unassigned` },
+              ...bots.map((bot) => ({ value: bot.id, label: bot.name })),
+            ]}
+          />
+          {ownerBot ? (
+            <IconTooltip label={t`Chat with ${ownerBot.name}`}>
+              <Link
+                to={`/app/${ownerBot.id}`}
+                aria-label={t`Chat with ${ownerBot.name}`}
+                className={buttonVariants({
+                  variant: "ghost",
+                  size: "icon",
+                  className: "text-muted-foreground",
+                })}
+              >
+                <MessageCircle />
+              </Link>
+            </IconTooltip>
+          ) : null}
+        </div>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${formId}-crew`}>
+          <Trans>Crew executor</Trans>
+        </FieldLabel>
+        <OptionSelect
+          id={`${formId}-crew`}
+          value={crew ?? UNASSIGNED_OWNER}
+          onValueChange={(value) => {
+            const assigneeGroupId = value === UNASSIGNED_OWNER ? null : value;
+            if (!ticket) {
+              setCrew(assigneeGroupId);
+              if (assigneeGroupId) setOwner(null);
+            } else if (assigneeGroupId !== ticket.assigneeGroupId || ticket.assigneeBotId)
+              changeField({ id: ticket.id, assigneeGroupId, assigneeBotId: null });
+          }}
+          disabled={busy}
+          options={[
+            { value: UNASSIGNED_OWNER, label: t`Unassigned` },
+            ...groups.map((group) => ({ value: group.id, label: group.name })),
+          ]}
+        />
+        {ownerCrew ? (
+          <Link
+            to={`/app/g/${encodeURIComponent(ownerCrew.id)}`}
+            className="text-label text-muted-foreground underline underline-offset-2"
+          >
+            <Trans>Open crew chat</Trans>
+          </Link>
+        ) : null}
+      </Field>
+      {ticket && !ticket.workflowId ? (
+        <Field>
+          <FieldLabel htmlFor={`${formId}-status`}>
+            <Trans>Status</Trans>
+          </FieldLabel>
+          <OptionSelect<TicketStatus>
+            id={`${formId}-status`}
+            value={ticket.status}
+            onValueChange={(status) => {
+              if (status !== ticket.status) changeField({ id: ticket.id, status });
+            }}
+            disabled={busy}
+            options={TICKET_STATUSES.map((value) => ({ value, label: statuses[value] }))}
+          />
+        </Field>
+      ) : null}
+      <Field>
+        <FieldLabel htmlFor={`${formId}-priority`}>
+          <Trans>Priority</Trans>
+        </FieldLabel>
+        <OptionSelect<TicketPriority>
+          id={`${formId}-priority`}
+          value={priority}
+          onValueChange={(value) => {
+            if (!ticket) setPriority(value);
+            else if (value !== ticket.priority) changeField({ id: ticket.id, priority: value });
+          }}
+          disabled={busy}
+          options={TICKET_PRIORITIES.map((value) => ({ value, label: priorities[value] }))}
+        />
+      </Field>
+    </div>
+  );
+
+  const workflowPanel = (
+    <TicketWorkflowFields
+      ticket={ticket}
+      draft={workflowDraft}
+      onChange={setWorkflowDraft}
+      members={(membersQuery.data?.members ?? []).map((member) => ({
+        value: member.userId,
+        label: accountDisplay(member, t`Member`).label,
+      }))}
+    />
+  );
+
   return (
     <Dialog
       open
@@ -202,204 +344,213 @@ export function TicketDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-[min(42rem,calc(100%_-_2rem))] sm:px-8">
+      <DialogContent
+        className={
+          ticket
+            ? "max-h-[92vh] overflow-y-auto rounded-2xl sm:max-w-[min(64rem,calc(100%_-_2rem))] sm:px-7"
+            : "max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-[min(42rem,calc(100%_-_2rem))] sm:px-8"
+        }
+      >
         <DialogHeader>
-          <DialogTitle>{ticket?.title ?? t`New ticket`}</DialogTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            {ticket?.ref ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-md border bg-muted/60 px-2 py-0.5 font-mono text-caption text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={() => void navigator.clipboard?.writeText(ticket.ref)}
+                title={t`复制任务编号`}
+              >
+                <span>{ticket.ref}</span>
+                <Copy className="size-3" />
+              </button>
+            ) : null}
+            <DialogTitle className="min-w-0 flex-1 truncate">
+              {ticket?.title ?? t`New ticket`}
+            </DialogTitle>
+          </div>
           {ticket?.sourceRef ? (
             <p className="text-label text-muted-foreground">
               <Trans>Source: {ticket.sourceRef}</Trans>
             </p>
           ) : null}
         </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (busy || !title.trim() || (ticket && !textChanged)) return;
-            commenting.reset();
-            saving.run();
-          }}
-        >
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={`${formId}-title`}>
-                <Trans>Title</Trans>
-              </FieldLabel>
-              <Input
-                id={`${formId}-title`}
-                value={title}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setTitle((draft) => editText(draft, savedTitle, value));
+        {ticket ? (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="min-w-0 space-y-5">
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (busy || !title.trim() || !textChanged) return;
+                  commenting.reset();
+                  saving.run();
                 }}
-                maxLength={TICKET_TITLE_MAX_LENGTH}
-                disabled={saving.pending}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${formId}-description`}>
-                <Trans>Description</Trans>
-              </FieldLabel>
-              <Textarea
-                id={`${formId}-description`}
-                data-testid="ticket-description"
-                value={description}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setDescription((draft) => editText(draft, savedDescription, value));
-                }}
-                className="min-h-32"
-                maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
-                disabled={saving.pending}
-              />
-            </Field>
-            {ticket && textChanged ? (
-              <div className="flex justify-end">
-                <Button type="submit" disabled={busy || !title.trim()}>
-                  <Trans>Save</Trans>
-                </Button>
-              </div>
-            ) : null}
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor={`${formId}-assignee`}>
-                  <Trans>Assignee</Trans>
-                </FieldLabel>
-                <OptionSelect
-                  id={`${formId}-assignee`}
-                  value={assignee ?? UNASSIGNED_OWNER}
-                  onValueChange={(value) => {
-                    const assigneeUserId = value || null;
-                    if (!ticket) setAssignee(assigneeUserId);
-                    else if (assigneeUserId !== (ticket.assigneeUserId ?? null))
-                      changeField({ id: ticket.id, assigneeUserId });
-                  }}
-                  disabled={busy || !membersQuery.data}
-                  options={[
-                    { value: UNASSIGNED_OWNER, label: t`Unassigned` },
-                    ...(membersQuery.data?.members ?? []).map((member) => ({
-                      value: member.userId,
-                      label: accountDisplay(member, t`Member`).label,
-                    })),
-                  ]}
-                />
-                {membersQuery.error ? (
-                  <Notice tone="error">{errorText(membersQuery.error)}</Notice>
-                ) : null}
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-owner`}>
-                  <Trans>Bot executor</Trans>
-                </FieldLabel>
-                <div className="flex items-center gap-2">
-                  <OptionSelect
-                    id={`${formId}-owner`}
-                    className="min-w-0 flex-1"
-                    value={owner ?? UNASSIGNED_OWNER}
-                    onValueChange={(value) => {
-                      const assigneeBotId = value === UNASSIGNED_OWNER ? null : value;
-                      if (!ticket) {
-                        setOwner(assigneeBotId);
-                        if (assigneeBotId) setCrew(null);
-                      } else if (assigneeBotId !== ticket.assigneeBotId || ticket.assigneeGroupId)
-                        changeField({ id: ticket.id, assigneeBotId, assigneeGroupId: null });
-                    }}
-                    disabled={busy}
-                    options={[
-                      { value: UNASSIGNED_OWNER, label: t`Unassigned` },
-                      ...bots.map((bot) => ({ value: bot.id, label: bot.name })),
-                    ]}
-                  />
-                  {ownerBot ? (
-                    <IconTooltip label={t`Chat with ${ownerBot.name}`}>
-                      <Link
-                        to={`/app/${ownerBot.id}`}
-                        aria-label={t`Chat with ${ownerBot.name}`}
-                        className={buttonVariants({
-                          variant: "ghost",
-                          size: "icon",
-                          className: "text-muted-foreground",
-                        })}
-                      >
-                        <MessageCircle />
-                      </Link>
-                    </IconTooltip>
+              >
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-title`}>
+                      <Trans>Title</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={`${formId}-title`}
+                      value={title}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setTitle((draft) => editText(draft, savedTitle, value));
+                      }}
+                      maxLength={TICKET_TITLE_MAX_LENGTH}
+                      disabled={saving.pending}
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-description`}>
+                      <Trans>Description</Trans>
+                    </FieldLabel>
+                    <Textarea
+                      id={`${formId}-description`}
+                      data-testid="ticket-description"
+                      value={description}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setDescription((draft) => editText(draft, savedDescription, value));
+                      }}
+                      className="min-h-32"
+                      maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
+                      disabled={saving.pending}
+                    />
+                  </Field>
+                  {textChanged ? (
+                    <div className="flex justify-end">
+                      <Button type="submit" disabled={busy || !title.trim()}>
+                        <Trans>Save</Trans>
+                      </Button>
+                    </div>
                   ) : null}
-                </div>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-crew`}>
-                  <Trans>Crew executor</Trans>
-                </FieldLabel>
-                <OptionSelect
-                  id={`${formId}-crew`}
-                  value={crew ?? UNASSIGNED_OWNER}
-                  onValueChange={(value) => {
-                    const assigneeGroupId = value === UNASSIGNED_OWNER ? null : value;
-                    if (!ticket) {
-                      setCrew(assigneeGroupId);
-                      if (assigneeGroupId) setOwner(null);
-                    } else if (assigneeGroupId !== ticket.assigneeGroupId || ticket.assigneeBotId)
-                      changeField({ id: ticket.id, assigneeGroupId, assigneeBotId: null });
+                </FieldGroup>
+              </form>
+              <TicketAttachments ticketId={ticket.id} />
+              <TicketLinks ticketId={ticket.id} onOpen={onOpen} />
+              <TicketCrewEvaluation
+                ticketId={ticket.id}
+                crewId={ticket.assigneeGroupId}
+                groups={groups}
+              />
+              <TicketSummon ticketId={ticket.id} bots={bots} groups={groups} />
+              <TicketConversations ticketId={ticket.id} bots={bots} />
+              <TicketTimeline ticketId={ticket.id} />
+              <div data-testid="ticket-comments" className="space-y-3 border-t pt-4">
+                {comments.map((row) => (
+                  <div key={row.id} className="rounded-lg border bg-muted/20 p-3 text-body">
+                    <div className="mb-1 flex items-center justify-between gap-3 text-label text-muted-foreground">
+                      {row.authorBotId && bots.some((bot) => bot.id === row.authorBotId) ? (
+                        <Link
+                          to={`/app/${row.authorBotId}`}
+                          className="font-medium hover:text-foreground"
+                        >
+                          {row.authorName}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">{row.authorName}</span>
+                      )}
+                      <time dateTime={row.createdAt}>{formatRelativeTime(row.createdAt)}</time>
+                    </div>
+                    <ChatMarkdown>{row.body}</ChatMarkdown>
+                  </div>
+                ))}
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (busy || !body.trim()) return;
+                    saving.reset();
+                    commenting.run(body);
                   }}
-                  disabled={busy}
-                  options={[
-                    { value: UNASSIGNED_OWNER, label: t`Unassigned` },
-                    ...groups.map((group) => ({ value: group.id, label: group.name })),
-                  ]}
-                />
-                {ownerCrew ? (
-                  <Link
-                    to={`/app/g/${encodeURIComponent(ownerCrew.id)}`}
-                    className="text-label text-muted-foreground underline underline-offset-2"
-                  >
-                    <Trans>Open crew chat</Trans>
-                  </Link>
-                ) : null}
-              </Field>
-              {ticket && !ticket.workflowId ? (
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-status`}>
-                    <Trans>Status</Trans>
-                  </FieldLabel>
-                  <OptionSelect<TicketStatus>
-                    id={`${formId}-status`}
-                    value={ticket.status}
-                    onValueChange={(status) => {
-                      if (status !== ticket.status) changeField({ id: ticket.id, status });
-                    }}
-                    disabled={busy}
-                    options={TICKET_STATUSES.map((value) => ({ value, label: statuses[value] }))}
+                >
+                  <Textarea
+                    aria-label={t`Comment`}
+                    value={body}
+                    onChange={(event) => setBody(event.target.value)}
+                    maxLength={TICKET_COMMENT_MAX_LENGTH}
                   />
-                </Field>
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={busy || !body.trim()}>
+                      <Trans>Comment</Trans>
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <aside className="space-y-4 rounded-xl border bg-muted/20 p-4">
+              <p className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                <Trans>任务属性</Trans>
+              </p>
+              {propertiesPanel}
+              <div className="border-t pt-3">{workflowPanel}</div>
+              <div className="border-t pt-3">
+                <TicketPlanFields ticket={ticket} />
+              </div>
+              {!ticket.archivedAt ? (
+                <div className="border-t pt-3">
+                  <OptionSelect
+                    aria-label={t`Triage action`}
+                    placeholder={ticket.triagePending ? t`Needs triage` : t`Triage action`}
+                    value={null}
+                    disabled={busy}
+                    options={triageOptions}
+                    onValueChange={(triage) => changeField({ id: ticket.id, triage })}
+                  />
+                </div>
               ) : null}
+              <div className="border-t pt-3">
+                <TicketMoveSpace ticket={ticket} onMoved={onClose} />
+              </div>
+            </aside>
+          </div>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (busy || !title.trim()) return;
+              commenting.reset();
+              saving.run();
+            }}
+          >
+            <FieldGroup>
               <Field>
-                <FieldLabel htmlFor={`${formId}-priority`}>
-                  <Trans>Priority</Trans>
+                <FieldLabel htmlFor={`${formId}-title`}>
+                  <Trans>Title</Trans>
                 </FieldLabel>
-                <OptionSelect<TicketPriority>
-                  id={`${formId}-priority`}
-                  value={priority}
-                  onValueChange={(value) => {
-                    if (!ticket) setPriority(value);
-                    else if (value !== ticket.priority)
-                      changeField({ id: ticket.id, priority: value });
+                <Input
+                  id={`${formId}-title`}
+                  value={title}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setTitle((draft) => editText(draft, savedTitle, value));
                   }}
-                  disabled={busy}
-                  options={TICKET_PRIORITIES.map((value) => ({ value, label: priorities[value] }))}
+                  maxLength={TICKET_TITLE_MAX_LENGTH}
+                  disabled={saving.pending}
+                  required
                 />
               </Field>
-            </div>
-            <TicketWorkflowFields
-              ticket={ticket}
-              draft={workflowDraft}
-              onChange={setWorkflowDraft}
-              members={(membersQuery.data?.members ?? []).map((member) => ({
-                value: member.userId,
-                label: accountDisplay(member, t`Member`).label,
-              }))}
-            />
-            {!ticket ? (
+              <Field>
+                <FieldLabel htmlFor={`${formId}-description`}>
+                  <Trans>Description</Trans>
+                </FieldLabel>
+                <Textarea
+                  id={`${formId}-description`}
+                  data-testid="ticket-description"
+                  value={description}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDescription((draft) => editText(draft, savedDescription, value));
+                  }}
+                  className="min-h-32"
+                  maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
+                  disabled={saving.pending}
+                />
+              </Field>
+              {propertiesPanel}
+              {workflowPanel}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Field orientation="horizontal" className="w-auto gap-2">
                   <Checkbox
@@ -416,75 +567,9 @@ export function TicketDialog({
                   <Trans>Create</Trans>
                 </Button>
               </div>
-            ) : null}
-          </FieldGroup>
-        </form>
-        {ticket ? (
-          <>
-            {!ticket.archivedAt ? (
-              <OptionSelect
-                aria-label={t`Triage action`}
-                placeholder={ticket.triagePending ? t`Needs triage` : t`Triage action`}
-                value={null}
-                disabled={busy}
-                options={triageOptions}
-                onValueChange={(triage) => changeField({ id: ticket.id, triage })}
-              />
-            ) : null}
-            <TicketPlanFields ticket={ticket} />
-            <TicketCrewEvaluation
-              ticketId={ticket.id}
-              crewId={ticket.assigneeGroupId}
-              groups={groups}
-            />
-            <TicketSummon ticketId={ticket.id} bots={bots} groups={groups} />
-            <TicketMoveSpace ticket={ticket} onMoved={onClose} />
-            <TicketConversations ticketId={ticket.id} bots={bots} />
-            <TicketAttachments ticketId={ticket.id} />
-            <TicketLinks ticketId={ticket.id} onOpen={onOpen} />
-            <TicketTimeline ticketId={ticket.id} />
-          </>
-        ) : null}
-        {ticket ? (
-          <div data-testid="ticket-comments" className="space-y-3 border-t pt-3">
-            {comments.map((row) => (
-              <div key={row.id} className="text-body">
-                <div className="mb-1 flex items-center justify-between gap-3 text-label text-muted-foreground">
-                  {row.authorBotId && bots.some((bot) => bot.id === row.authorBotId) ? (
-                    <Link to={`/app/${row.authorBotId}`} className="hover:text-foreground">
-                      {row.authorName}
-                    </Link>
-                  ) : (
-                    <span>{row.authorName}</span>
-                  )}
-                  <time dateTime={row.createdAt}>{formatRelativeTime(row.createdAt)}</time>
-                </div>
-                <ChatMarkdown>{row.body}</ChatMarkdown>
-              </div>
-            ))}
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (busy || !body.trim()) return;
-                saving.reset();
-                commenting.run(body);
-              }}
-            >
-              <Textarea
-                aria-label={t`Comment`}
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                maxLength={TICKET_COMMENT_MAX_LENGTH}
-              />
-              <div className="flex justify-end">
-                <Button type="submit" disabled={busy || !body.trim()}>
-                  <Trans>Comment</Trans>
-                </Button>
-              </div>
-            </form>
-          </div>
-        ) : null}
+            </FieldGroup>
+          </form>
+        )}
         {shownError ? <Notice tone="error">{shownError}</Notice> : null}
       </DialogContent>
     </Dialog>
