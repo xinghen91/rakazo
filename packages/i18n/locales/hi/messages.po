@@ -1031,6 +1031,11 @@ msgstr "{toolCount, plural, one {# टूल} other {# टूल}}"
 msgid "{used}% of this month's usage used"
 msgstr "इस महीने के उपयोग का {used}% इस्तेमाल हुआ"
 
+#. placeholder {0}: value === 1 ? "" : "s"
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "{value} star{0}"
+msgstr ""
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 msgid "{variable} is reserved. Choose another name."
 msgstr "{variable} आरक्षित है। कोई दूसरा नाम चुनें।"
@@ -1379,7 +1384,7 @@ msgstr "सक्रिय: {name}"
 #: apps/mobile/lib/inbox/use-inbox-header.ts
 #: apps/web/src/components/vault/VaultItemActivity.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "Activity"
 msgstr "गतिविधि"
@@ -2319,11 +2324,9 @@ msgstr "ऐप्स"
 
 #: apps/mobile/app/mail/index.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
-#: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/mobile/lib/inbox/inbox-swipe.ts
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
-#: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
@@ -2347,14 +2350,6 @@ msgstr ""
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 msgid "Archive field"
 msgstr ""
-
-#: apps/mobile/lib/collections/crm-sheets.tsx
-msgid "Archive record"
-msgstr "रिकॉर्ड आर्काइव करें"
-
-#: apps/mobile/lib/collections/crm-sheets.tsx
-msgid "Archive record?"
-msgstr "रिकॉर्ड आर्काइव करें?"
 
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Archive status"
@@ -2380,17 +2375,12 @@ msgstr "आर्काइव किया गया"
 #: apps/web/src/components/vault/VaultItemAccess.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/Mail.tsx
 #: apps/web/src/pages/space/MyTickets.tsx
 #: apps/web/src/pages/space/TicketLinks.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archived"
 msgstr "आर्काइव किया गया"
-
-#: apps/mobile/lib/collections/crm-sheets.tsx
-msgid "Archived records are hidden from this list."
-msgstr "आर्काइव किए गए रिकॉर्ड इस सूची में नहीं दिखते।"
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Arguments"
@@ -2506,6 +2496,12 @@ msgstr "अटैचमेंट"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "attachments"
 msgstr "अटैचमेंट"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketAttachments.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Attachments"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -3007,6 +3003,10 @@ msgstr "ब्रेन लेबल"
 msgid "branch"
 msgstr "ब्रांच"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Brought another agent into the ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 msgid "Browse"
@@ -3191,6 +3191,7 @@ msgstr "तस्वीरें नहीं पढ़ सकता"
 #: apps/mobile/app/artifact.tsx
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/app/bot-settings.tsx
+#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-calendar.tsx
 #: apps/mobile/app/meeting-transcript.tsx
@@ -3267,7 +3268,7 @@ msgstr "तस्वीरें नहीं पढ़ सकता"
 #: apps/web/src/pages/shell/chat/image-markup.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/ImportTicketsDialog.tsx
@@ -4420,7 +4421,7 @@ msgid "Contacts"
 msgstr "संपर्क"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Contacts, Deals, Projects"
 msgstr "संपर्क, डील, प्रोजेक्ट"
 
@@ -4707,11 +4708,6 @@ msgstr ""
 msgid "Could not archive link type"
 msgstr ""
 
-#: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
-msgid "Could not archive record"
-msgstr "रिकॉर्ड आर्काइव नहीं किया जा सका"
-
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Could not archive status"
 msgstr ""
@@ -4940,7 +4936,7 @@ msgid "Could not create invite link"
 msgstr "आमंत्रण लिंक नहीं बनाया जा सका"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Could not create list"
 msgstr "सूची नहीं बनाई जा सकी"
 
@@ -5000,6 +4996,11 @@ msgstr "इवेंट हटाया नहीं जा सका"
 msgid "Could not delete group"
 msgstr "समूह डिलीट नहीं किया जा सका"
 
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Could not delete list"
+msgstr ""
+
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Could not delete MCP server"
@@ -5012,6 +5013,11 @@ msgstr "नोट डिलीट नहीं किया जा सका"
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Could not delete page"
 msgstr "पेज हटाया नहीं जा सका"
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "Could not delete record"
+msgstr ""
 
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/app/routines.tsx
@@ -5850,7 +5856,7 @@ msgid "Could not save plan"
 msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Could not save record"
 msgstr "रिकॉर्ड सहेजा नहीं जा सका"
 
@@ -6434,7 +6440,7 @@ msgstr "देश"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Create"
 msgstr "बनाएं"
@@ -6712,7 +6718,7 @@ msgstr "डेटा"
 
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
@@ -6824,6 +6830,7 @@ msgstr ""
 #: apps/mobile/app/artifact.tsx
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/app/calendar/index.tsx
+#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/mobile/app/pages.tsx
@@ -6836,6 +6843,7 @@ msgstr ""
 #: apps/mobile/components/settings/account-deletion.tsx
 #: apps/mobile/components/thread/failed-send-bubble.tsx
 #: apps/mobile/lib/bots/bot-lifecycle.ts
+#: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/mobile/lib/inbox/inbox-swipe.ts
 #: apps/mobile/lib/inbox/sections/confirm-delete-section.ts
 #: apps/web/src/components/account/AccountAccess.tsx
@@ -6852,6 +6860,8 @@ msgstr ""
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+#: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -6949,6 +6959,16 @@ msgstr ""
 msgid "Delete link type"
 msgstr ""
 
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Delete list"
+msgstr ""
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Delete list?"
+msgstr ""
+
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Delete login"
 msgstr "लॉगिन डिलीट करें"
@@ -6964,6 +6984,16 @@ msgstr "मेमोरी भी डिलीट करें"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Delete organization"
 msgstr "संगठन हटाएँ"
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "Delete record"
+msgstr ""
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "Delete record?"
+msgstr ""
 
 #: apps/mobile/app/routine.tsx
 msgid "Delete routine"
@@ -7020,6 +7050,8 @@ msgstr "डिलीट किया गया"
 
 #: apps/mobile/lib/pages/page-card.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+#: apps/web/src/pages/space/Collections.tsx
 msgid "Deleted"
 msgstr "डिलीट किया गया"
 
@@ -7394,7 +7426,7 @@ msgstr "पूर्ण"
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 msgid "Done"
 msgstr "पूर्ण"
@@ -7510,7 +7542,7 @@ msgstr "पिछला संशोधन"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Edit"
@@ -8921,7 +8953,7 @@ msgstr "कॉल पर · {clock}"
 
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 #: apps/web/src/pages/space/TicketPlans.tsx
@@ -8990,7 +9022,7 @@ msgid "Include API keys"
 msgstr "API कुंजियाँ शामिल करें"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Include status field"
 msgstr "स्थिति फ़ील्ड शामिल करें"
 
@@ -9569,7 +9601,7 @@ msgstr ""
 msgid "Linked another ticket"
 msgstr ""
 
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Linked records"
 msgstr "लिंक किए गए रिकॉर्ड"
 
@@ -9580,6 +9612,11 @@ msgstr "{linkedApp} से लिंक किया गया"
 #: apps/web/src/pages/space/Collections.tsx
 msgid "List"
 msgstr "सूची"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "List options"
+msgstr ""
 
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -9963,6 +10000,10 @@ msgstr "मार्क"
 msgid "Mark a spot"
 msgstr "कोई जगह मार्क करें"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Mark all read"
+msgstr ""
+
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 msgid "Mark as read"
@@ -9989,10 +10030,26 @@ msgstr "अपठित चिह्नित करें"
 msgid "Mark done"
 msgstr "पूरा हुआ मार्क करें"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Mark read"
+msgstr ""
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Mark unread"
+msgstr ""
+
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 #: apps/web/src/pages/shell/chat/image-gallery.tsx
 msgid "Mark up"
 msgstr "मार्क अप करें"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Markdown content"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Markdown document"
+msgstr ""
 
 #: apps/web/src/components/messages/markdown-copy.tsx
 msgid "Markdown table"
@@ -10604,7 +10661,7 @@ msgstr ""
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
@@ -10824,6 +10881,7 @@ msgstr "नया लेबल"
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "New list"
 msgstr "नई सूची"
@@ -10868,6 +10926,7 @@ msgstr "नया निजी स्पेस"
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "New record"
 msgstr "नया रिकॉर्ड"
@@ -11472,6 +11531,10 @@ msgstr "काम नहीं कर रहा"
 msgid "Not working"
 msgstr "काम नहीं कर रहा"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Note"
+msgstr ""
+
 #. placeholder {0}: index + 1
 #: apps/mobile/components/media/image-markup.tsx
 #: apps/web/src/pages/shell/chat/image-markup.tsx
@@ -11481,7 +11544,7 @@ msgstr "नोट {0}"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Notes"
 msgstr "नोट्स"
 
@@ -11717,7 +11780,7 @@ msgstr "सिर्फ़ आप"
 #: apps/web/src/pages/settings/PaymentWalletSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
 #: apps/web/src/pages/shell/computers/computer-panel.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Open"
 msgstr "खोलें"
 
@@ -12421,7 +12484,6 @@ msgstr "एक MCP इवेंट चुनें"
 msgid "Pick an MCP server"
 msgstr "एक MCP सर्वर चुनें"
 
-#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/media/image-markup.tsx
@@ -12437,6 +12499,7 @@ msgstr "पिन करें"
 msgid "Pin message"
 msgstr "संदेश पिन करें"
 
+#: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Pin to sidebar"
 msgstr "साइडबार में पिन करें"
@@ -13197,6 +13260,7 @@ msgstr "रिमोट MCP सर्वर"
 #: apps/web/src/pages/plugins/connector-detail.tsx
 #: apps/web/src/pages/plugins/manage-view.tsx
 #: apps/web/src/pages/settings/OrganizationModelsSettings.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Remove"
@@ -14070,7 +14134,7 @@ msgstr "शनिवार"
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -14140,7 +14204,7 @@ msgstr "वॉल्ट में सहेजें"
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Saved"
 msgstr "सहेजा गया"
 
@@ -14464,7 +14528,7 @@ msgid "Security code"
 msgstr "सुरक्षा कोड"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Select"
 msgstr "चुनें"
 
@@ -14838,6 +14902,15 @@ msgstr "साझा"
 msgid "Shared bots"
 msgstr "शेयर किए गए बॉट्स"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Shared by every ticket type in the organization. Board columns follow this order."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Shared documents"
+msgstr ""
+
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Shared logins"
@@ -14852,6 +14925,10 @@ msgstr "साझा मेमोरी"
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Shared on this server"
 msgstr "इस सर्वर पर शेयर किए गए"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Shared views"
+msgstr ""
 
 #: apps/mobile/components/inbox/inbox-render-item.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
@@ -15379,6 +15456,8 @@ msgstr ""
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Space"
 msgstr "कार्यस्थान"
@@ -15590,7 +15669,7 @@ msgstr "राज्य या क्षेत्र"
 #: apps/web/src/pages/space/board-views.tsx
 #: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/MyTickets.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
@@ -15748,6 +15827,14 @@ msgstr "सारांश और तथ्य"
 #: apps/web/src/components/bot-templates/share-bot-template-dialog.tsx
 msgid "Summary"
 msgstr "सारांश"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Summon"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Summon an agent"
+msgstr ""
 
 #: packages/i18n/src/cron.ts
 msgid "Sunday"
@@ -16535,6 +16622,16 @@ msgstr "इससे इवेंट आपके कैलेंडर से �
 msgid "This removes the label from all conversations without deleting any emails."
 msgstr "इससे लेबल सभी बातचीत से हट जाएगा, लेकिन कोई ईमेल नहीं हटेगा।"
 
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "This removes the list and its records from CRM."
+msgstr ""
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "This removes the record from this list."
+msgstr ""
+
 #: apps/mobile/app/index.tsx
 msgid "This removes the space for everyone."
 msgstr "इससे स्पेस सभी के लिए हट जाता है।"
@@ -16703,7 +16800,7 @@ msgstr "समय अलग हो सकता है"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Title"
 msgstr "शीर्षक"
@@ -17108,7 +17205,6 @@ msgstr "असूचीबद्ध मॉडल"
 msgid "Unmute"
 msgstr "अनम्यूट करें"
 
-#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/pinned-pages-section.tsx
@@ -17119,6 +17215,7 @@ msgstr "अनम्यूट करें"
 msgid "Unpin"
 msgstr "पिन हटाएं"
 
+#: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Unpin from sidebar"
 msgstr "साइडबार से अनपिन करें"
@@ -17256,6 +17353,10 @@ msgstr "अपडेट आवश्यक है"
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 msgid "Update server"
 msgstr "सर्वर अपडेट करें"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Update view"
+msgstr ""
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/lib/api/api.ts
@@ -17851,6 +17952,10 @@ msgstr "आप कौन-सा परिणाम दिखाकर बता�
 #: apps/web/src/pages/shell/chat/image-markup.tsx
 msgid "What should change?"
 msgstr "क्या बदलना चाहिए?"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "What should it look at on this ticket?"
+msgstr ""
 
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "What should this routine do each time it runs?"

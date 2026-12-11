@@ -1031,6 +1031,11 @@ msgstr "{toolCount, plural, other {# công cụ}}"
 msgid "{used}% of this month's usage used"
 msgstr "Đã dùng {used}% mức sử dụng tháng này"
 
+#. placeholder {0}: value === 1 ? "" : "s"
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "{value} star{0}"
+msgstr ""
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 msgid "{variable} is reserved. Choose another name."
 msgstr "{variable} là tên dành riêng. Chọn tên khác."
@@ -1379,7 +1384,7 @@ msgstr "Đang hoạt động: {name}"
 #: apps/mobile/lib/inbox/use-inbox-header.ts
 #: apps/web/src/components/vault/VaultItemActivity.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "Activity"
 msgstr "Hoạt động"
@@ -2319,11 +2324,9 @@ msgstr "Ứng dụng"
 
 #: apps/mobile/app/mail/index.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
-#: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/mobile/lib/inbox/inbox-swipe.ts
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
-#: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
@@ -2347,14 +2350,6 @@ msgstr ""
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 msgid "Archive field"
 msgstr ""
-
-#: apps/mobile/lib/collections/crm-sheets.tsx
-msgid "Archive record"
-msgstr "Lưu trữ bản ghi"
-
-#: apps/mobile/lib/collections/crm-sheets.tsx
-msgid "Archive record?"
-msgstr "Lưu trữ bản ghi?"
 
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Archive status"
@@ -2380,17 +2375,12 @@ msgstr "đã lưu trữ"
 #: apps/web/src/components/vault/VaultItemAccess.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/Mail.tsx
 #: apps/web/src/pages/space/MyTickets.tsx
 #: apps/web/src/pages/space/TicketLinks.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archived"
 msgstr "Đã lưu trữ"
-
-#: apps/mobile/lib/collections/crm-sheets.tsx
-msgid "Archived records are hidden from this list."
-msgstr "Các bản ghi đã lưu trữ sẽ bị ẩn khỏi danh sách này."
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Arguments"
@@ -2506,6 +2496,12 @@ msgstr "Tệp đính kèm"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "attachments"
 msgstr "tệp đính kèm"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketAttachments.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Attachments"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -3007,6 +3003,10 @@ msgstr "Nhãn bộ não"
 msgid "branch"
 msgstr "nhánh"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Brought another agent into the ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 msgid "Browse"
@@ -3191,6 +3191,7 @@ msgstr "Không đọc được ảnh"
 #: apps/mobile/app/artifact.tsx
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/app/bot-settings.tsx
+#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-calendar.tsx
 #: apps/mobile/app/meeting-transcript.tsx
@@ -3267,7 +3268,7 @@ msgstr "Không đọc được ảnh"
 #: apps/web/src/pages/shell/chat/image-markup.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/ImportTicketsDialog.tsx
@@ -4420,7 +4421,7 @@ msgid "Contacts"
 msgstr "Danh bạ"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Contacts, Deals, Projects"
 msgstr "Liên hệ, Giao dịch, Dự án"
 
@@ -4707,11 +4708,6 @@ msgstr ""
 msgid "Could not archive link type"
 msgstr ""
 
-#: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
-msgid "Could not archive record"
-msgstr "Không thể lưu trữ bản ghi"
-
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Could not archive status"
 msgstr ""
@@ -4940,7 +4936,7 @@ msgid "Could not create invite link"
 msgstr "Không tạo được liên kết mời"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Could not create list"
 msgstr "Không tạo được danh sách"
 
@@ -5000,6 +4996,11 @@ msgstr "Không thể xóa mục lịch"
 msgid "Could not delete group"
 msgstr "Không xoá được nhóm"
 
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Could not delete list"
+msgstr ""
+
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Could not delete MCP server"
@@ -5012,6 +5013,11 @@ msgstr "Không xoá được ghi chú"
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Could not delete page"
 msgstr "Không xoá được trang"
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "Could not delete record"
+msgstr ""
 
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/app/routines.tsx
@@ -5850,7 +5856,7 @@ msgid "Could not save plan"
 msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Could not save record"
 msgstr "Không thể lưu bản ghi"
 
@@ -6434,7 +6440,7 @@ msgstr "Quốc gia"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Create"
 msgstr "Tạo"
@@ -6712,7 +6718,7 @@ msgstr "Dữ liệu"
 
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
@@ -6824,6 +6830,7 @@ msgstr ""
 #: apps/mobile/app/artifact.tsx
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/app/calendar/index.tsx
+#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/mobile/app/pages.tsx
@@ -6836,6 +6843,7 @@ msgstr ""
 #: apps/mobile/components/settings/account-deletion.tsx
 #: apps/mobile/components/thread/failed-send-bubble.tsx
 #: apps/mobile/lib/bots/bot-lifecycle.ts
+#: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/mobile/lib/inbox/inbox-swipe.ts
 #: apps/mobile/lib/inbox/sections/confirm-delete-section.ts
 #: apps/web/src/components/account/AccountAccess.tsx
@@ -6852,6 +6860,8 @@ msgstr ""
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+#: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -6949,6 +6959,16 @@ msgstr ""
 msgid "Delete link type"
 msgstr ""
 
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Delete list"
+msgstr ""
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Delete list?"
+msgstr ""
+
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Delete login"
 msgstr "Xoá đăng nhập"
@@ -6964,6 +6984,16 @@ msgstr "Xoá cả bộ nhớ"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Delete organization"
 msgstr "Xoá tổ chức"
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "Delete record"
+msgstr ""
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "Delete record?"
+msgstr ""
 
 #: apps/mobile/app/routine.tsx
 msgid "Delete routine"
@@ -7020,6 +7050,8 @@ msgstr "đã xoá"
 
 #: apps/mobile/lib/pages/page-card.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+#: apps/web/src/pages/space/Collections.tsx
 msgid "Deleted"
 msgstr "Đã xoá"
 
@@ -7394,7 +7426,7 @@ msgstr "Xong"
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 msgid "Done"
 msgstr "Xong"
@@ -7510,7 +7542,7 @@ msgstr "Bản sửa trước"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Edit"
@@ -8921,7 +8953,7 @@ msgstr "Đang gọi · {clock}"
 
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 #: apps/web/src/pages/space/TicketPlans.tsx
@@ -8990,7 +9022,7 @@ msgid "Include API keys"
 msgstr "Bao gồm API key"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Include status field"
 msgstr "Thêm trường trạng thái"
 
@@ -9569,7 +9601,7 @@ msgstr ""
 msgid "Linked another ticket"
 msgstr ""
 
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Linked records"
 msgstr "Bản ghi liên kết"
 
@@ -9580,6 +9612,11 @@ msgstr "Đã liên kết với {linkedApp}"
 #: apps/web/src/pages/space/Collections.tsx
 msgid "List"
 msgstr "Danh sách"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "List options"
+msgstr ""
 
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -9963,6 +10000,10 @@ msgstr "Đánh dấu"
 msgid "Mark a spot"
 msgstr "Đánh dấu vị trí"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Mark all read"
+msgstr ""
+
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 msgid "Mark as read"
@@ -9989,10 +10030,26 @@ msgstr "Đánh dấu chưa đọc"
 msgid "Mark done"
 msgstr "Đánh dấu hoàn tất"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Mark read"
+msgstr ""
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Mark unread"
+msgstr ""
+
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 #: apps/web/src/pages/shell/chat/image-gallery.tsx
 msgid "Mark up"
 msgstr "Chú thích ảnh"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Markdown content"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Markdown document"
+msgstr ""
 
 #: apps/web/src/components/messages/markdown-copy.tsx
 msgid "Markdown table"
@@ -10604,7 +10661,7 @@ msgstr ""
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
@@ -10824,6 +10881,7 @@ msgstr "Nhãn mới"
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "New list"
 msgstr "Danh sách mới"
@@ -10868,6 +10926,7 @@ msgstr "Không gian riêng mới"
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "New record"
 msgstr "Bản ghi mới"
@@ -11472,6 +11531,10 @@ msgstr "Không hoạt động"
 msgid "Not working"
 msgstr "Không hoạt động"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Note"
+msgstr ""
+
 #. placeholder {0}: index + 1
 #: apps/mobile/components/media/image-markup.tsx
 #: apps/web/src/pages/shell/chat/image-markup.tsx
@@ -11481,7 +11544,7 @@ msgstr "Ghi chú {0}"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Notes"
 msgstr "Ghi chú"
 
@@ -11717,7 +11780,7 @@ msgstr "Chỉ bạn"
 #: apps/web/src/pages/settings/PaymentWalletSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
 #: apps/web/src/pages/shell/computers/computer-panel.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Open"
 msgstr "Mở"
 
@@ -12421,7 +12484,6 @@ msgstr "Chọn một sự kiện MCP"
 msgid "Pick an MCP server"
 msgstr "Chọn một máy chủ MCP"
 
-#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/media/image-markup.tsx
@@ -12437,6 +12499,7 @@ msgstr "Ghim"
 msgid "Pin message"
 msgstr "Ghim tin nhắn"
 
+#: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Pin to sidebar"
 msgstr "Ghim vào thanh bên"
@@ -13197,6 +13260,7 @@ msgstr "Máy chủ MCP từ xa"
 #: apps/web/src/pages/plugins/connector-detail.tsx
 #: apps/web/src/pages/plugins/manage-view.tsx
 #: apps/web/src/pages/settings/OrganizationModelsSettings.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Remove"
@@ -14070,7 +14134,7 @@ msgstr "Thứ Bảy"
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -14140,7 +14204,7 @@ msgstr "Lưu vào Quản lý khoá"
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Saved"
 msgstr "Đã lưu"
 
@@ -14464,7 +14528,7 @@ msgid "Security code"
 msgstr "Mã bảo mật"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 msgid "Select"
 msgstr "Lựa chọn"
 
@@ -14838,6 +14902,15 @@ msgstr "Đã chia sẻ"
 msgid "Shared bots"
 msgstr "Trợ lý đã chia sẻ"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Shared by every ticket type in the organization. Board columns follow this order."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Shared documents"
+msgstr ""
+
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Shared logins"
@@ -14852,6 +14925,10 @@ msgstr "Bộ nhớ dùng chung"
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Shared on this server"
 msgstr "Được chia sẻ trên máy chủ này"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Shared views"
+msgstr ""
 
 #: apps/mobile/components/inbox/inbox-render-item.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
@@ -15379,6 +15456,8 @@ msgstr ""
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Space"
 msgstr "Không gian"
@@ -15590,7 +15669,7 @@ msgstr "Tỉnh/bang hoặc khu vực"
 #: apps/web/src/pages/space/board-views.tsx
 #: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/MyTickets.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
@@ -15748,6 +15827,14 @@ msgstr "Tóm tắt và dữ kiện"
 #: apps/web/src/components/bot-templates/share-bot-template-dialog.tsx
 msgid "Summary"
 msgstr "Tóm tắt"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Summon"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Summon an agent"
+msgstr ""
 
 #: packages/i18n/src/cron.ts
 msgid "Sunday"
@@ -16535,6 +16622,16 @@ msgstr "Thao tác này sẽ xóa mục khỏi lịch của bạn."
 msgid "This removes the label from all conversations without deleting any emails."
 msgstr "Thao tác này sẽ gỡ nhãn khỏi tất cả cuộc trò chuyện mà không xóa thư nào."
 
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "This removes the list and its records from CRM."
+msgstr ""
+
+#: apps/mobile/lib/collections/crm-sheets.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
+msgid "This removes the record from this list."
+msgstr ""
+
 #: apps/mobile/app/index.tsx
 msgid "This removes the space for everyone."
 msgstr "Thao tác này gỡ không gian với mọi người."
@@ -16703,7 +16800,7 @@ msgstr "Thời gian có thể khác"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/Calendar.tsx
-#: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/collection-dialogs.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Title"
 msgstr "Tiêu đề"
@@ -17108,7 +17205,6 @@ msgstr "Mô hình không có trong danh sách"
 msgid "Unmute"
 msgstr "Bật tiếng"
 
-#: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/pinned-pages-section.tsx
@@ -17119,6 +17215,7 @@ msgstr "Bật tiếng"
 msgid "Unpin"
 msgstr "Bỏ ghim"
 
+#: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Unpin from sidebar"
 msgstr "Bỏ ghim khỏi thanh bên"
@@ -17256,6 +17353,10 @@ msgstr "Cần cập nhật"
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 msgid "Update server"
 msgstr "Cập nhật máy chủ"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Update view"
+msgstr ""
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/lib/api/api.ts
@@ -17851,6 +17952,10 @@ msgstr "Bạn sẽ minh hoạ kết quả gì?"
 #: apps/web/src/pages/shell/chat/image-markup.tsx
 msgid "What should change?"
 msgstr "Cần thay đổi gì?"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "What should it look at on this ticket?"
+msgstr ""
 
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "What should this routine do each time it runs?"

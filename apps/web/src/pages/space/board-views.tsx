@@ -139,19 +139,17 @@ export function BoardColumns({
       name: statuses[category],
       category,
     }));
-  const columnOf = (ticket: Ticket) => (workflow ? ticket.stageKey : ticket.status);
+  const columnOf = (ticket: Ticket) => (workflow ? ticket.stageKey : ticket.status) ?? "";
   function allowed(ticket: Ticket, category: TicketStatus) {
     const type = workflows?.find(({ id }) => id === ticket.workflowId);
     return !type || type.stages.some((stage) => stage.category === category);
   }
 
-  const draggedRef = { current: null as Ticket | undefined };
   const drag = useColumnDrag<string, string>({
     dragType: TICKET_DRAG_TYPE,
     disabled: changing,
     getItemColumn: (id) => {
       const ticket = tickets.find((item) => item.id === id);
-      draggedRef.current = ticket;
       return ticket ? columnOf(ticket) : undefined;
     },
     onMove: (id, columnId) => {
