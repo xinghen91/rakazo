@@ -90,8 +90,8 @@ export function OrgTaskLinkTab() {
           headers={[
             <Trans key="name">Name</Trans>,
             <Trans key="key">Key</Trans>,
-            <Trans key="outward">Outward</Trans>,
-            <Trans key="inward">Inward</Trans>,
+            <Trans key="outward">Outward description</Trans>,
+            <Trans key="inward">Inward description</Trans>,
             <span key="actions" className="sr-only">
               <Trans>Actions</Trans>
             </span>,

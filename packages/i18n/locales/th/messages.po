@@ -1336,7 +1336,6 @@ msgstr "การดำเนินการ"
 #: apps/web/src/pages/space/board-views.tsx
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Actions"
 msgstr ""
 
@@ -1849,6 +1848,10 @@ msgstr "ไซต์สาธารณะทั้งหมด"
 #: apps/web/src/components/account/OnboardingChecklist.tsx
 msgid "All set"
 msgstr "เรียบร้อยแล้ว"
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "All settings"
+msgstr ""
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -2694,7 +2697,6 @@ msgstr "กลับไปที่การประชุม"
 msgid "Back to sign in"
 msgstr "กลับไปเข้าสู่ระบบ"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Backlog"
 msgstr ""
@@ -2808,7 +2810,6 @@ msgstr "บอร์ด"
 msgid "Board view"
 msgstr "มุมมองบอร์ด"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Boolean"
 msgstr ""
@@ -3302,7 +3303,6 @@ msgid "Cancel reply"
 msgstr "ยกเลิกการตอบกลับ"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
@@ -4054,7 +4054,6 @@ msgstr "ทำเครื่องหมายการแจ้งเตือ
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
@@ -4146,10 +4145,6 @@ msgstr "คอมพิวเตอร์พร้อมใช้งานแล
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "คอมพิวเตอร์ปิดใช้งานอยู่บนเซิร์ฟเวอร์นี้"
-
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
-msgid "Configuration sections"
-msgstr ""
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -6713,7 +6708,6 @@ msgstr "ข้อมูล"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/collection-dialogs.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "วันที่"
@@ -7497,7 +7491,6 @@ msgstr "วาด"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "ทำสำเนา"
@@ -8102,7 +8095,6 @@ msgid "Field saved"
 msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Fields"
 msgstr ""
@@ -8810,6 +8802,10 @@ msgstr "ชุดไอคอน"
 msgid "Ideal"
 msgstr ""
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ideas and deferred work before active planning."
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "หากเกิดปัญหา"
@@ -8948,7 +8944,6 @@ msgstr "กำลังโทร · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/collection-dialogs.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
@@ -9185,10 +9180,6 @@ msgstr "เชิญแล้ว"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "invoice, past due"
 msgstr "ใบแจ้งหนี้, เกินกำหนด"
-
-#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-msgid "Inward"
-msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Inward description"
@@ -9583,7 +9574,6 @@ msgid "Link type saved"
 msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Link types"
 msgstr ""
 
@@ -10157,7 +10147,6 @@ msgstr "การประชุม"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketCrewEvaluation.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
@@ -10588,7 +10577,6 @@ msgstr ""
 msgid "Moved the ticket"
 msgstr ""
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Multiple select"
 msgstr ""
@@ -10965,6 +10953,10 @@ msgstr "ตั๋วใหม่"
 msgid "New variable"
 msgstr "ตัวแปรใหม่"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "New work waiting for review before it enters the regular views."
+msgstr ""
+
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "Newest comments"
 msgstr "ความคิดเห็นล่าสุด"
@@ -11329,6 +11321,10 @@ msgid "No skills yet"
 msgstr "ยังไม่มีสกิล"
 
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses in this category"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "No statuses yet"
 msgstr ""
 
@@ -11599,7 +11595,6 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "แจ้งเตือนฉันเมื่อ \"{title}\" กลับมามีในสต็อก: {url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "หมายเลข"
@@ -12011,7 +12006,6 @@ msgstr "ตัวเลือกองค์กร"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "การตั้งค่าองค์กร"
 
@@ -12070,10 +12064,6 @@ msgstr "สินค้าหมด"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Output"
 msgstr "ผลลัพธ์"
-
-#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-msgid "Outward"
-msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Outward description"
@@ -13894,7 +13884,6 @@ msgstr "เพิกถอนเซสชัน"
 msgid "Revoked"
 msgstr "เพิกถอนแล้ว"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Rich text"
 msgstr ""
@@ -14769,6 +14758,10 @@ msgstr "การตั้งค่าสำหรับ {0}"
 msgid "Settings for this Space"
 msgstr "การตั้งค่าสำหรับสเปซนี้"
 
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Settings sections"
+msgstr ""
+
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Settings updated"
@@ -15208,7 +15201,6 @@ msgstr "การออกจากระบบจะลบข้อความ
 msgid "Silence notifications"
 msgstr "ปิดเสียงการแจ้งเตือน"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Single select"
 msgstr ""
@@ -15675,7 +15667,6 @@ msgstr "สถานะ"
 msgid "Status saved"
 msgstr ""
 
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Statuses"
 msgstr ""
@@ -16006,7 +15997,6 @@ msgstr "ข้อกำหนด"
 msgid "Test connection"
 msgstr "ทดสอบการเชื่อมต่อ"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Text"
 msgstr ""
@@ -16647,6 +16637,10 @@ msgstr "รูทีนนี้ตรวจหาเหตุการณ์ใ
 msgid "This routine no longer exists"
 msgstr "รูทีนนี้ไม่มีอยู่อีกแล้ว"
 
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "This section is being built."
+msgstr ""
+
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "This server cannot be assigned without a bot."
 msgstr "ต้องมีบอทจึงจะมอบหมายเซิร์ฟเวอร์นี้ได้"
@@ -16753,7 +16747,6 @@ msgid "Ticket type"
 msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
-#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Ticket types"
 msgstr ""
 
@@ -16979,7 +16972,6 @@ msgstr "การรับส่งข้อมูล"
 msgid "Treat like a person"
 msgstr "ปฏิบัติเหมือนบุคคล"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Triage"
 msgstr ""
@@ -17248,7 +17240,6 @@ msgstr "ยกเลิกการปิดชั่วคราว"
 msgid "Unsnooze {0}"
 msgstr "ยกเลิกการปิดชั่วคราว {0}"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Unstarted"
 msgstr ""
@@ -17422,7 +17413,6 @@ msgid "Urgent"
 msgstr "ด่วน"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
@@ -18106,6 +18096,26 @@ msgstr "จะไม่ทำ"
 #: apps/web/src/components/account/SignupSurvey.tsx
 msgid "Work"
 msgstr "งาน"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that another ticket already covers."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that has been finished."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that is being pushed forward now."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that is ready but has not started."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that was closed without being finished."
+msgstr ""
 
 #: apps/mobile/components/bots/bot-avatar.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx

@@ -1,4 +1,3 @@
-import * as z from "zod";
 import type {
   Actor,
   OrgTaskStatus,
@@ -15,6 +14,7 @@ import {
 import { ClientError } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { managedOrganizationId, readJsonColumn } from "@rakazo/db";
+import * as z from "zod";
 
 /**
  * Organization task configuration: the shared pools of statuses, fields and link
@@ -30,10 +30,12 @@ async function organizationScope(prisma: PrismaClient, actor: Actor) {
     /** Reads go through RLS as the acting member. Writes need the managed org id. */
     readOrganizationId:
       organizationId ??
-      (await prisma.space.findUnique({
-        where: { id: actor.spaceId },
-        select: { organizationId: true },
-      }))?.organizationId ??
+      (
+        await prisma.space.findUnique({
+          where: { id: actor.spaceId },
+          select: { organizationId: true },
+        })
+      )?.organizationId ??
       "",
   };
 }
@@ -121,8 +123,7 @@ async function seedOrganizationTaskConfig(prisma: PrismaClient, organizationId: 
       for (const [index, raw] of stages.entries()) {
         const stage = raw as { name?: string; category?: string };
         if (!stage.name) continue;
-        const category =
-          stageCategoryToStatusCategory[stage.category ?? ""] ?? "backlog";
+        const category = stageCategoryToStatusCategory[stage.category ?? ""] ?? "backlog";
         const existing = await tx.taskStatus.findFirst({
           where: { organizationId, name: { equals: stage.name, mode: "insensitive" } },
           select: { id: true },
@@ -185,7 +186,11 @@ export async function listTaskStatuses(prisma: PrismaClient, actor: Actor) {
   const [rows, typeUsage, ticketUsage, spaces] = await Promise.all([
     prisma.taskStatus.findMany({
       where: { organizationId },
-      orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { position: "asc" }, { name: "asc" }],
+      orderBy: [
+        { archivedAt: { sort: "asc", nulls: "first" } },
+        { position: "asc" },
+        { name: "asc" },
+      ],
     }),
     prisma.taskStatusType.groupBy({
       by: ["statusId"],
@@ -218,7 +223,11 @@ export async function listTaskStatuses(prisma: PrismaClient, actor: Actor) {
   };
 }
 
-export async function saveTaskStatus(prisma: PrismaClient, actor: Actor, input: SaveTaskStatusInput) {
+export async function saveTaskStatus(
+  prisma: PrismaClient,
+  actor: Actor,
+  input: SaveTaskStatusInput,
+) {
   const organizationId = await requireManage(prisma, actor);
   return prisma.$transaction(async (tx) => {
     await lockOrganization(tx, organizationId);
@@ -261,7 +270,7 @@ export async function saveTaskStatus(prisma: PrismaClient, actor: Actor, input: 
       : await tx.taskStatus.create({
           data: {
             ...data,
-            position: (await tx.taskStatus.count({ where: { organizationId, archivedAt: null } })),
+            position: await tx.taskStatus.count({ where: { organizationId, archivedAt: null } }),
           },
         });
     return OrgTaskStatusSchema.parse({
@@ -293,16 +302,15 @@ export async function archiveTaskStatus(prisma: PrismaClient, actor: Actor, id: 
       );
     }
     await tx.taskStatusType.deleteMany({ where: { statusId: id } });
-    await tx.taskStatus.update({ where: { id }, data: { archivedAt: new Date(), isDefault: false } });
+    await tx.taskStatus.update({
+      where: { id },
+      data: { archivedAt: new Date(), isDefault: false },
+    });
     return { archived: true, affected };
   });
 }
 
-export async function reorderTaskStatuses(
-  prisma: PrismaClient,
-  actor: Actor,
-  statusIds: string[],
-) {
+export async function reorderTaskStatuses(prisma: PrismaClient, actor: Actor, statusIds: string[]) {
   const organizationId = await requireManage(prisma, actor);
   await prisma.$transaction(async (tx) => {
     await lockOrganization(tx, organizationId);
@@ -326,7 +334,11 @@ export async function listCustomFields(prisma: PrismaClient, actor: Actor) {
   const [rows, usage] = await Promise.all([
     prisma.customField.findMany({
       where: { organizationId },
-      orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { position: "asc" }, { name: "asc" }],
+      orderBy: [
+        { archivedAt: { sort: "asc", nulls: "first" } },
+        { position: "asc" },
+        { name: "asc" },
+      ],
     }),
     prisma.customFieldType.groupBy({
       by: ["fieldId"],
@@ -348,7 +360,11 @@ export async function listCustomFields(prisma: PrismaClient, actor: Actor) {
   };
 }
 
-export async function saveCustomField(prisma: PrismaClient, actor: Actor, input: SaveCustomFieldInput) {
+export async function saveCustomField(
+  prisma: PrismaClient,
+  actor: Actor,
+  input: SaveCustomFieldInput,
+) {
   const organizationId = await requireManage(prisma, actor);
   return prisma.$transaction(async (tx) => {
     await lockOrganization(tx, organizationId);
@@ -398,7 +414,6 @@ export async function saveCustomField(prisma: PrismaClient, actor: Actor, input:
   });
 }
 
-
 export async function archiveCustomField(prisma: PrismaClient, actor: Actor, id: string) {
   const organizationId = await requireManage(prisma, actor);
   return prisma.$transaction(async (tx) => {
@@ -437,24 +452,37 @@ const BUILTIN_LINK_TYPES = [
     outwardDescription: "重复",
     inwardDescription: "被重复",
   },
+  {
+    linkKey: "clones",
+    name: "克隆",
+    outwardDescription: "克隆",
+    inwardDescription: "被克隆",
+  },
 ] as const;
 
-/** Seeds the builtin link types once, on the first read of an organization that has none. */
+/**
+ * Seeds the builtin link types. Safe to call on every read: organizations that already had the
+ * first three only receive the ones they are missing, so a new builtin reaches existing data.
+ */
 async function seedBuiltinLinkTypes(prisma: PrismaClient, organizationId: string) {
-  const count = await prisma.taskLinkType.count({ where: { organizationId } });
-  if (count) return;
-  await prisma.$transaction(async (tx) => {
-    await tx.taskLinkType.createMany({
-      data: BUILTIN_LINK_TYPES.map((type, position) => ({
-        organizationId,
-        linkKey: type.linkKey,
-        name: type.name,
-        outwardDescription: type.outwardDescription,
-        inwardDescription: type.inwardDescription,
-        isBuiltin: true,
-        position,
-      })),
-    });
+  const existing = await prisma.taskLinkType.findMany({
+    where: { organizationId },
+    select: { linkKey: true },
+  });
+  const existingKeys = new Set(existing.map((row) => row.linkKey));
+  const missing = BUILTIN_LINK_TYPES.filter((type) => !existingKeys.has(type.linkKey));
+  if (!missing.length) return;
+  const nextPosition = existing.length;
+  await prisma.taskLinkType.createMany({
+    data: missing.map((type, index) => ({
+      organizationId,
+      linkKey: type.linkKey,
+      name: type.name,
+      outwardDescription: type.outwardDescription,
+      inwardDescription: type.inwardDescription,
+      isBuiltin: true,
+      position: nextPosition + index,
+    })),
   });
 }
 
@@ -496,7 +524,11 @@ export async function saveLinkType(
       throw new ClientError("BAD_REQUEST", "Built-in link types keep their key.");
     }
     const clash = await tx.taskLinkType.findFirst({
-      where: { organizationId, linkKey: input.linkKey, ...(before ? { id: { not: before.id } } : {}) },
+      where: {
+        organizationId,
+        linkKey: input.linkKey,
+        ...(before ? { id: { not: before.id } } : {}),
+      },
       select: { id: true },
     });
     if (clash) throw new ClientError("BAD_REQUEST", "A link type already uses this key.");
@@ -525,7 +557,8 @@ export async function archiveLinkType(prisma: PrismaClient, actor: Actor, id: st
     await lockOrganization(tx, organizationId);
     const row = await tx.taskLinkType.findFirst({ where: { id, organizationId } });
     if (!row) throw new ClientError("NOT_FOUND", "Link type not found.");
-    if (row.isBuiltin) throw new ClientError("BAD_REQUEST", "Built-in link types cannot be removed.");
+    if (row.isBuiltin)
+      throw new ClientError("BAD_REQUEST", "Built-in link types cannot be removed.");
     await tx.taskLinkType.delete({ where: { id } });
     return { archived: true, affected: 0 };
   });
@@ -616,7 +649,10 @@ export async function saveTypeStatuses(
 }
 
 function statusKey(status: { name: string; category: string }) {
-  return `status_${status.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}`;
+  return `status_${status.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")}`;
 }
 
 export async function saveTypeFields(

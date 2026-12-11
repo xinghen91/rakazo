@@ -1,0 +1,111 @@
+import { randomUUID } from "node:crypto";
+import { createRouterClient } from "@orpc/server";
+import type { Actor } from "@rakazo/contracts";
+import type { PrismaClient } from "@rakazo/db";
+import { createDb, ensureBoard, runAsSystem } from "@rakazo/db";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { RouterDeps } from "../router.js";
+import { createRouter } from "../router.js";
+
+// The runtime login, so row-level security applies exactly as it does in a deployment.
+const enabled = process.env.VERIFY_DATABASE === "1" && Boolean(process.env.DATABASE_URL);
+
+describe.skipIf(!enabled)("organization task config (PostgreSQL)", () => {
+  let db: ReturnType<typeof createDb>;
+  let prisma: PrismaClient;
+  let actor: Actor;
+  const suffix = randomUUID().slice(0, 8);
+  const organizationId = `task-config-org-${suffix}`;
+  const userId = `task-config-user-${suffix}`;
+  const spaceId = `task-config-space-${suffix}`;
+
+  const client = () =>
+    createRouterClient(createRouter({ prisma, env: {} } as unknown as RouterDeps), {
+      context: { actor },
+    });
+
+  beforeAll(() =>
+    runAsSystem("task config fixture", async () => {
+      db = createDb(process.env.DATABASE_URL!);
+      prisma = db.prisma;
+      await prisma.user.create({
+        data: {
+          id: userId,
+          name: "Task config",
+          email: `${userId}@rakazo.test`,
+          emailVerified: false,
+          labs: ["board"],
+        },
+      });
+      await prisma.organization.create({
+        data: {
+          id: organizationId,
+          name: "Task config",
+          slug: organizationId,
+          createdAt: new Date(),
+        },
+      });
+      await prisma.space.create({
+        data: {
+          id: spaceId,
+          organizationId,
+          name: "General",
+          isDefault: true,
+          createdByUserId: userId,
+        },
+      });
+      await ensureBoard(prisma, spaceId);
+      actor = { spaceId, userId, email: `${userId}@rakazo.test`, isDeploymentOwner: false };
+    }),
+  );
+
+  afterAll(() =>
+    runAsSystem("task config cleanup", async () => {
+      if (!prisma) return;
+      await prisma.organization.deleteMany({ where: { id: organizationId } });
+      await prisma.user.deleteMany({ where: { id: userId } });
+      await prisma.$disconnect();
+      await db.pool.end();
+    }),
+  );
+
+  it("seeds the clone link type into organizations that already had link types", async () => {
+    await runAsSystem("seed old link types", () =>
+      prisma.taskLinkType.createMany({
+        data: [
+          {
+            organizationId,
+            linkKey: "blocks",
+            name: "阻塞",
+            outwardDescription: "阻塞",
+            inwardDescription: "被阻塞",
+            isBuiltin: true,
+            position: 0,
+          },
+          {
+            organizationId,
+            linkKey: "relates_to",
+            name: "关联",
+            outwardDescription: "关联",
+            inwardDescription: "关联",
+            isBuiltin: true,
+            position: 1,
+          },
+        ],
+      }),
+    );
+    const result = await client().boards.linkTypes();
+    const keys = result.linkTypes.map((row) => row.linkKey);
+    expect(keys).toContain("clones");
+    expect(keys.filter((key) => key === "clones")).toHaveLength(1);
+    expect(result.linkTypes.find((row) => row.linkKey === "clones")).toMatchObject({
+      name: "克隆",
+      outwardDescription: "克隆",
+      inwardDescription: "被克隆",
+      isBuiltin: true,
+    });
+    // A second read must not add it again.
+    const again = await client().boards.linkTypes();
+    expect(again.linkTypes.filter((row) => row.linkKey === "clones")).toHaveLength(1);
+  });
+});

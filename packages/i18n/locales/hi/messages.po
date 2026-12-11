@@ -1342,7 +1342,6 @@ msgstr "कार्रवाई"
 #: apps/web/src/pages/space/board-views.tsx
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Actions"
 msgstr ""
 
@@ -1855,6 +1854,10 @@ msgstr "सभी सार्वजनिक साइटें"
 #: apps/web/src/components/account/OnboardingChecklist.tsx
 msgid "All set"
 msgstr "सब तैयार है"
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "All settings"
+msgstr ""
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -2700,7 +2703,6 @@ msgstr "मीटिंग पर वापस जाएं"
 msgid "Back to sign in"
 msgstr "साइन इन पर वापस जाएँ"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Backlog"
 msgstr ""
@@ -2814,7 +2816,6 @@ msgstr "बोर्ड"
 msgid "Board view"
 msgstr "बोर्ड व्यू"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Boolean"
 msgstr ""
@@ -3308,7 +3309,6 @@ msgid "Cancel reply"
 msgstr "उत्तर रद्द करें"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
@@ -4060,7 +4060,6 @@ msgstr "रिमाइंडर पूरा करें?"
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
@@ -4152,10 +4151,6 @@ msgstr "कंप्यूटर उपलब्ध हैं। जारी �
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "इस सर्वर पर कंप्यूटर बंद हैं।"
-
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
-msgid "Configuration sections"
-msgstr ""
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -6719,7 +6714,6 @@ msgstr "डेटा"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/collection-dialogs.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "तारीख"
@@ -7503,7 +7497,6 @@ msgstr "ड्रॉ करें"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "डुप्लिकेट"
@@ -8108,7 +8101,6 @@ msgid "Field saved"
 msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Fields"
 msgstr ""
@@ -8816,6 +8808,10 @@ msgstr "आइकन सेट"
 msgid "Ideal"
 msgstr ""
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ideas and deferred work before active planning."
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "अगर कुछ गलत हो जाए"
@@ -8954,7 +8950,6 @@ msgstr "कॉल पर · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/collection-dialogs.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
@@ -9191,10 +9186,6 @@ msgstr "आमंत्रित"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "invoice, past due"
 msgstr "चालान, बकाया"
-
-#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-msgid "Inward"
-msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Inward description"
@@ -9589,7 +9580,6 @@ msgid "Link type saved"
 msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Link types"
 msgstr ""
 
@@ -10163,7 +10153,6 @@ msgstr "मीटिंग"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketCrewEvaluation.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
@@ -10594,7 +10583,6 @@ msgstr ""
 msgid "Moved the ticket"
 msgstr ""
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Multiple select"
 msgstr ""
@@ -10971,6 +10959,10 @@ msgstr "नया टिकट"
 msgid "New variable"
 msgstr "नया वेरिएबल"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "New work waiting for review before it enters the regular views."
+msgstr ""
+
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "Newest comments"
 msgstr "नवीनतम टिप्पणियाँ"
@@ -11335,6 +11327,10 @@ msgid "No skills yet"
 msgstr "अभी तक कोई स्किल नहीं"
 
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses in this category"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "No statuses yet"
 msgstr ""
 
@@ -11605,7 +11601,6 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "जब \"{title}\" फिर से स्टॉक में आए तो मुझे सूचित करें: {url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "नंबर"
@@ -12017,7 +12012,6 @@ msgstr "संगठन विकल्प"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "संगठन सेटिंग्स"
 
@@ -12076,10 +12070,6 @@ msgstr "स्टॉक में नहीं"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Output"
 msgstr "आउटपुट"
-
-#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-msgid "Outward"
-msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Outward description"
@@ -13900,7 +13890,6 @@ msgstr "सत्र रद्द करें"
 msgid "Revoked"
 msgstr "रद्द किया गया"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Rich text"
 msgstr ""
@@ -14775,6 +14764,10 @@ msgstr "{0} की सेटिंग्स"
 msgid "Settings for this Space"
 msgstr "इस कार्यस्थान की सेटिंग्स"
 
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Settings sections"
+msgstr ""
+
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Settings updated"
@@ -15214,7 +15207,6 @@ msgstr "साइन आउट करने से बिना भेजे ग
 msgid "Silence notifications"
 msgstr "सूचनाएँ बंद करें"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Single select"
 msgstr ""
@@ -15681,7 +15673,6 @@ msgstr "स्थिति"
 msgid "Status saved"
 msgstr ""
 
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Statuses"
 msgstr ""
@@ -16012,7 +16003,6 @@ msgstr "शर्तें"
 msgid "Test connection"
 msgstr "कनेक्शन का परीक्षण करें"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Text"
 msgstr ""
@@ -16653,6 +16643,10 @@ msgstr "यह रूटीन किसी कनेक्टेड सेव�
 msgid "This routine no longer exists"
 msgstr "यह रूटीन अब मौजूद नहीं है"
 
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "This section is being built."
+msgstr ""
+
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "This server cannot be assigned without a bot."
 msgstr "बॉट के बिना यह सर्वर असाइन नहीं किया जा सकता।"
@@ -16759,7 +16753,6 @@ msgid "Ticket type"
 msgstr ""
 
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
-#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Ticket types"
 msgstr ""
 
@@ -16985,7 +16978,6 @@ msgstr "ट्रांसपोर्ट"
 msgid "Treat like a person"
 msgstr "व्यक्ति की तरह मानें"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Triage"
 msgstr ""
@@ -17254,7 +17246,6 @@ msgstr "स्नूज़ हटाएँ"
 msgid "Unsnooze {0}"
 msgstr "{0} का स्नूज़ हटाएँ"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Unstarted"
 msgstr ""
@@ -17428,7 +17419,6 @@ msgid "Urgent"
 msgstr "अत्यावश्यक"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
@@ -18112,6 +18102,26 @@ msgstr "नहीं करेंगे"
 #: apps/web/src/components/account/SignupSurvey.tsx
 msgid "Work"
 msgstr "काम"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that another ticket already covers."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that has been finished."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that is being pushed forward now."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that is ready but has not started."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that was closed without being finished."
+msgstr ""
 
 #: apps/mobile/components/bots/bot-avatar.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx

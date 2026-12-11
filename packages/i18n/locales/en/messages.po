@@ -1342,7 +1342,6 @@ msgstr "action"
 #: apps/web/src/pages/space/board-views.tsx
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Actions"
 msgstr "Actions"
 
@@ -1855,6 +1854,10 @@ msgstr "All public sites"
 #: apps/web/src/components/account/OnboardingChecklist.tsx
 msgid "All set"
 msgstr "All set"
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "All settings"
+msgstr "All settings"
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -2700,7 +2703,6 @@ msgstr "Back to meetings"
 msgid "Back to sign in"
 msgstr "Back to sign in"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Backlog"
 msgstr "Backlog"
@@ -2814,7 +2816,6 @@ msgstr "Board"
 msgid "Board view"
 msgstr "Board view"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Boolean"
 msgstr "Boolean"
@@ -3308,7 +3309,6 @@ msgid "Cancel reply"
 msgstr "Cancel reply"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
@@ -4060,7 +4060,6 @@ msgstr "Complete reminder?"
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
@@ -4152,10 +4151,6 @@ msgstr "Computers are available. Reload or open a bot to continue."
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "Computers are off on this server."
-
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
-msgid "Configuration sections"
-msgstr "Configuration sections"
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -6719,7 +6714,6 @@ msgstr "Data"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/collection-dialogs.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "Date"
@@ -7503,7 +7497,6 @@ msgstr "Draw"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "Duplicate"
@@ -8108,7 +8101,6 @@ msgid "Field saved"
 msgstr "Field saved"
 
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Fields"
 msgstr "Fields"
@@ -8816,6 +8808,10 @@ msgstr "Icon set"
 msgid "Ideal"
 msgstr "Ideal"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ideas and deferred work before active planning."
+msgstr "Ideas and deferred work before active planning."
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "If something goes wrong"
@@ -8954,7 +8950,6 @@ msgstr "In call · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/collection-dialogs.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
 #: apps/web/src/pages/space/TicketPlans.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
@@ -9191,10 +9186,6 @@ msgstr "Invited"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "invoice, past due"
 msgstr "invoice, past due"
-
-#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-msgid "Inward"
-msgstr "Inward"
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Inward description"
@@ -9589,7 +9580,6 @@ msgid "Link type saved"
 msgstr "Link type saved"
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Link types"
 msgstr "Link types"
 
@@ -10163,7 +10153,6 @@ msgstr "Meetings"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketCrewEvaluation.tsx
 #: apps/web/src/pages/space/TicketDialog.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
@@ -10594,7 +10583,6 @@ msgstr "Moved from {0} to {1}"
 msgid "Moved the ticket"
 msgstr "Moved the ticket"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Multiple select"
 msgstr "Multiple select"
@@ -10971,6 +10959,10 @@ msgstr "New ticket"
 msgid "New variable"
 msgstr "New variable"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "New work waiting for review before it enters the regular views."
+msgstr "New work waiting for review before it enters the regular views."
+
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "Newest comments"
 msgstr "Newest comments"
@@ -11335,6 +11327,10 @@ msgid "No skills yet"
 msgstr "No skills yet"
 
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses in this category"
+msgstr "No statuses in this category"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "No statuses yet"
 msgstr "No statuses yet"
 
@@ -11605,7 +11601,6 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "Notify me when \"{title}\" is back in stock: {url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "Number"
@@ -12017,7 +12012,6 @@ msgstr "Organization options"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "Organization settings"
 
@@ -12076,10 +12070,6 @@ msgstr "Out of stock"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Output"
 msgstr "Output"
-
-#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
-msgid "Outward"
-msgstr "Outward"
 
 #: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Outward description"
@@ -13900,7 +13890,6 @@ msgstr "Revoke session"
 msgid "Revoked"
 msgstr "Revoked"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Rich text"
 msgstr "Rich text"
@@ -14775,6 +14764,10 @@ msgstr "Settings for {0}"
 msgid "Settings for this Space"
 msgstr "Settings for this Space"
 
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Settings sections"
+msgstr "Settings sections"
+
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Settings updated"
@@ -15214,7 +15207,6 @@ msgstr "Signing out deletes unsent messages."
 msgid "Silence notifications"
 msgstr "Silence notifications"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Single select"
 msgstr "Single select"
@@ -15681,7 +15673,6 @@ msgstr "Status"
 msgid "Status saved"
 msgstr "Status saved"
 
-#: apps/web/src/pages/space/OrgTaskSettings.tsx
 #: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Statuses"
 msgstr "Statuses"
@@ -16012,7 +16003,6 @@ msgstr "Terms"
 msgid "Test connection"
 msgstr "Test connection"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Text"
 msgstr "Text"
@@ -16653,6 +16643,10 @@ msgstr "This routine checks a connected service for new events and runs when it 
 msgid "This routine no longer exists"
 msgstr "This routine no longer exists"
 
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "This section is being built."
+msgstr "This section is being built."
+
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "This server cannot be assigned without a bot."
 msgstr "This server cannot be assigned without a bot."
@@ -16759,7 +16753,6 @@ msgid "Ticket type"
 msgstr "Ticket type"
 
 #: apps/web/src/pages/space/OrgTaskFieldTab.tsx
-#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Ticket types"
 msgstr "Ticket types"
 
@@ -16985,7 +16978,6 @@ msgstr "Transport"
 msgid "Treat like a person"
 msgstr "Treat like a person"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Triage"
 msgstr "Triage"
@@ -17254,7 +17246,6 @@ msgstr "Unsnooze"
 msgid "Unsnooze {0}"
 msgstr "Unsnooze {0}"
 
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Unstarted"
 msgstr "Unstarted"
@@ -17428,7 +17419,6 @@ msgid "Urgent"
 msgstr "Urgent"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
-#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
@@ -18112,6 +18102,26 @@ msgstr "Won't do"
 #: apps/web/src/components/account/SignupSurvey.tsx
 msgid "Work"
 msgstr "Work"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that another ticket already covers."
+msgstr "Work that another ticket already covers."
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that has been finished."
+msgstr "Work that has been finished."
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that is being pushed forward now."
+msgstr "Work that is being pushed forward now."
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that is ready but has not started."
+msgstr "Work that is ready but has not started."
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Work that was closed without being finished."
+msgstr "Work that was closed without being finished."
 
 #: apps/mobile/components/bots/bot-avatar.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
