@@ -27,6 +27,9 @@ type GroupRecord = {
   spaceId: string;
   userId: string;
   name: string;
+  description: string;
+  instructions: string;
+  sharedTaskDirectory: boolean;
   pinned: boolean;
   sectionId: string | null;
   archivedAt: Date | null;
@@ -80,6 +83,9 @@ function mapGroup(group: GroupRecord): Group {
     id: group.id,
     spaceId: group.spaceId,
     name: group.name,
+    description: group.description,
+    instructions: group.instructions,
+    sharedTaskDirectory: group.sharedTaskDirectory,
     pinned: group.pinned,
     sectionId: group.sectionId,
     archivedAt: group.archivedAt?.toISOString() ?? null,
@@ -444,6 +450,9 @@ export function createGroupRepos(prisma: PrismaClient) {
       input: {
         groupId: string;
         name?: string;
+        description?: string;
+        instructions?: string;
+        sharedTaskDirectory?: boolean;
         botIds?: string[];
         expectedBotIds?: string[];
         pinned?: boolean;
@@ -529,6 +538,9 @@ export function createGroupRepos(prisma: PrismaClient) {
             updatedAt: new Date(),
             pinned: input.pinned,
             sectionId: input.sectionId,
+            description: input.description,
+            instructions: input.instructions,
+            sharedTaskDirectory: input.sharedTaskDirectory,
           },
         });
         const loaded = await tx.chatGroup.findFirstOrThrow({

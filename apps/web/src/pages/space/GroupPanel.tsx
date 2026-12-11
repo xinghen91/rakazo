@@ -1,7 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Group } from "@rakazo/contracts";
 import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, GROUP_NAME_MAX_LENGTH } from "@rakazo/contracts";
-import { BotAvatar, Button, Checkbox, Input, SectionHeading } from "@rakazo/ui-web";
+import {
+  BotAvatar,
+  Button,
+  Checkbox,
+  Input,
+  SectionHeading,
+  Switch,
+  Textarea,
+} from "@rakazo/ui-web";
 import { Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -239,7 +247,13 @@ export function GroupSettings({
 }: {
   group: Group;
   bots: Bot[];
-  onSave: (input: { name?: string; botIds?: string[] }) => Promise<void>;
+  onSave: (input: {
+    name?: string;
+    description?: string;
+    instructions?: string;
+    sharedTaskDirectory?: boolean;
+    botIds?: string[];
+  }) => Promise<void>;
   onRemove: () => Promise<void>;
   onClose: () => void;
   onOpenBot?: (botId: string) => void;
@@ -250,6 +264,9 @@ export function GroupSettings({
   const { t } = useLingui();
   const nameId = useId();
   const [name, setName] = useState(group.name);
+  const [description, setDescription] = useState(group.description ?? "");
+  const [instructions, setInstructions] = useState(group.instructions ?? "");
+  const [sharedTaskDirectory, setSharedTaskDirectory] = useState(group.sharedTaskDirectory ?? true);
   const [selected, setSelected] = useState(group.members.map((member) => member.botId));
   // The panel can open on a cached group. A refreshed one replaces whatever was not edited, so a
   // save does not send the cached name or members back as a change.
@@ -296,6 +313,14 @@ export function GroupSettings({
     try {
       await onSave({
         name: name.trim() !== group.name ? name.trim() : undefined,
+        description:
+          description.trim() !== (group.description ?? "") ? description.trim() : undefined,
+        instructions:
+          instructions.trim() !== (group.instructions ?? "") ? instructions.trim() : undefined,
+        sharedTaskDirectory:
+          sharedTaskDirectory !== (group.sharedTaskDirectory ?? true)
+            ? sharedTaskDirectory
+            : undefined,
         botIds: sameMembers(
           selected,
           group.members.map((member) => member.botId),
@@ -346,12 +371,54 @@ export function GroupSettings({
             className="mt-2"
           />
         </label>
+        <label
+          htmlFor={`${nameId}-description`}
+          className="mt-4 block text-body text-muted-foreground"
+        >
+          <Trans>Description</Trans>
+          <Input
+            id={`${nameId}-description`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={400}
+            className="mt-2"
+          />
+        </label>
+        <label
+          htmlFor={`${nameId}-instructions`}
+          className="mt-4 block text-body text-muted-foreground"
+        >
+          <Trans>Crew instructions</Trans>
+          <Textarea
+            id={`${nameId}-instructions`}
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            maxLength={4000}
+            rows={4}
+            className="mt-2"
+          />
+        </label>
         <MemberPicker
           bots={bots}
           selected={selected}
           onChange={setSelected}
           onOpenBot={onOpenBot}
         />
+        <label className="mt-4 flex items-center justify-between gap-3 text-body">
+          <span>
+            <Trans>Share the task directory</Trans>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              <Trans>
+                Members on one machine share the task's directory and its local changes.
+              </Trans>
+            </span>
+          </span>
+          <Switch
+            aria-label={t`Share the task directory`}
+            checked={sharedTaskDirectory}
+            onCheckedChange={setSharedTaskDirectory}
+          />
+        </label>
         <Button
           className="mt-5 w-full"
           disabled={saving || !validSelection(name, selected)}

@@ -1528,6 +1528,11 @@ model ChatGroup {
   space      Space             @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   userId     String
   name       String
+  description String           @default("")
+  /// How the crew works together on a task, injected into every member's context.
+  instructions String          @default("")
+  /// Members on one machine share the task's directory and its local changes.
+  sharedTaskDirectory Boolean  @default(true)
   pinned     Boolean           @default(false)
   sectionId  String?
   section    BotSection?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)

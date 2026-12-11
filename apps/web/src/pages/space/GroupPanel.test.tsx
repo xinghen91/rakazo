@@ -19,6 +19,8 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
     BotAvatar: () => <span />,
     Button: (props: ComponentProps<"button">) => <button {...props} />,
     Input: (props: ComponentProps<"input">) => <input {...props} />,
+    Textarea: (props: ComponentProps<"textarea">) => <textarea {...props} />,
+    Switch: (props: ComponentProps<"button">) => <button type="button" {...props} />,
     AlertDialog: ({
       children,
       onOpenChange,
@@ -53,6 +55,9 @@ const group: Group = {
   id: "group-1",
   spaceId: "space-1",
   name: "Review team",
+  description: "",
+  instructions: "",
+  sharedTaskDirectory: true,
   pinned: false,
   sectionId: null,
   archivedAt: null,

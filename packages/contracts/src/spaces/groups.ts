@@ -27,6 +27,9 @@ export const GroupSchema = z.object({
   id: Id,
   spaceId: Id,
   name: z.string(),
+  description: z.string().default(""),
+  instructions: z.string().default(""),
+  sharedTaskDirectory: z.boolean().default(true),
   pinned: z.boolean(),
   sectionId: Id.nullable(),
   archivedAt: z.string().nullable(),
@@ -56,6 +59,9 @@ export type CreateGroupInput = z.infer<typeof CreateGroupInput>;
 export const UpdateGroupInput = z.object({
   groupId: Id,
   name: z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH).optional(),
+  description: z.string().trim().max(400).optional(),
+  instructions: z.string().trim().max(4000).optional(),
+  sharedTaskDirectory: z.boolean().optional(),
   botIds: GroupBotIds.optional(),
   /** Reject a membership replacement when another client changed the active roster. */
   expectedBotIds: z.array(Id).max(GROUP_MEMBER_MAX).optional(),
