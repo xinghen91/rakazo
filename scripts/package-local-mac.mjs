@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { runPnpm } from "./pnpm.mjs";
 
@@ -12,6 +13,12 @@ const desktop = path.join(repo, "apps/desktop");
 const stage = path.join(desktop, "build", "local-package");
 const output = path.join(desktop, "out", "local");
 const manifest = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
+const desktopRequire = createRequire(path.join(desktop, "package.json"));
+const koffiRequire = createRequire(desktopRequire.resolve("koffi"));
+const koffiNativeDir = path.join(
+  path.dirname(koffiRequire.resolve("@koromix/koffi-darwin-arm64")),
+  "darwin_arm64",
+);
 
 mkdirSync(stage, { recursive: true });
 runPnpm(["db:generate"], { cwd: repo, stdio: "inherit" });
@@ -42,6 +49,7 @@ const config = {
     target: ["dmg"],
     extraResources: [
       ...manifest.build.mac.extraResources.filter(({ to }) => to !== "server-bundle.json"),
+      { from: koffiNativeDir, to: "koffi/darwin_arm64" },
       { from: path.join(stage, "server-bundle.json"), to: "server-bundle.json" },
       {
         from: path.join(stage, `rakazo-server-darwin-arm64-${manifest.version}.tar.xz`),
