@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Jc8y2SQ8lJshNokjQPsxAMGDCOI6fHgHPak8BkmNs30QKVeSe68kwZPn8IFbjNW
+\restrict l9d51jbzkxkpxhDYU2DqsqOrFRke6HUn3hyBBY9LhCwcGUURqXGj9JR8MyJjY8k
 
 -- Dumped from database version 16.14 (Homebrew)
 -- Dumped by pg_dump version 16.14 (Homebrew)
@@ -4617,6 +4617,9 @@ CREATE TABLE public.tickets (
     "fieldValues" jsonb DEFAULT '{}'::jsonb NOT NULL,
     "statusId" text,
     "assigneeGroupId" text,
+    "estimateHours" double precision,
+    "dueDate" timestamp with time zone,
+    "labelIds" text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT tickets_single_executor CHECK ((NOT (("assigneeBotId" IS NOT NULL) AND ("assigneeGroupId" IS NOT NULL)))),
     CONSTRAINT tickets_workflow_stage CHECK ((("workflowId" IS NULL) = ("stageKey" IS NULL)))
 );
@@ -15809,5 +15812,5 @@ CREATE POLICY work_activity_tokens_system ON public.work_activity_tokens USING (
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Jc8y2SQ8lJshNokjQPsxAMGDCOI6fHgHPak8BkmNs30QKVeSe68kwZPn8IFbjNW
+\unrestrict l9d51jbzkxkpxhDYU2DqsqOrFRke6HUn3hyBBY9LhCwcGUURqXGj9JR8MyJjY8k
 
