@@ -1436,6 +1436,14 @@ model Bot {
   dailyCheckIns Boolean @default(true)
   fleetManagement        Boolean @default(true)
   replyMode              String  @default("chat")
+  /// How many of the bot's assigned tasks may run at once.
+  maxTaskConcurrency     Int     @default(50)
+  /// How many of the bot's chats may run at once.
+  maxChatConcurrency     Int     @default(10)
+  /// The longest a single run may take, in minutes.
+  maxRunMinutes          Int     @default(60)
+  /// How long a queued run waits before it is dropped, in hours.
+  queueTimeoutHours      Int     @default(24)
   /// "shared": one chat every member sees. "private": each member gets their own chat and memory.
   conversationMode       String  @default("shared")
   memberThreads     Thread[]          @relation("BotMemberThreads")

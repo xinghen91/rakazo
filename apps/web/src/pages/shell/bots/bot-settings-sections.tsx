@@ -11,6 +11,7 @@ import {
   Button,
   Field,
   FieldLabel,
+  Input,
   OptionSelect,
   SectionHeading,
   Switch,
@@ -330,6 +331,103 @@ export function ToolsGroup({
           ))}
         </div>
       </section>
+    </PanelSection>
+  );
+}
+
+/** HiFox's machine limits: how much this Agent may run at once, and for how long. */
+export function RunLimitsGroup({
+  ids,
+  limits,
+  disabled,
+  onChange,
+}: {
+  ids: string;
+  limits: {
+    maxTaskConcurrency: number;
+    maxChatConcurrency: number;
+    maxRunMinutes: number;
+    queueTimeoutHours: number;
+  };
+  disabled?: boolean;
+  onChange: (limits: {
+    maxTaskConcurrency: number;
+    maxChatConcurrency: number;
+    maxRunMinutes: number;
+    queueTimeoutHours: number;
+  }) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <PanelSection label={t`Run limits`}>
+      <SettingsCard>
+        <Field className="py-2">
+          <FieldLabel htmlFor={`${ids}-max-task-concurrency`} className="font-normal">
+            <Trans>Max concurrent tasks</Trans>
+          </FieldLabel>
+          <Input
+            id={`${ids}-max-task-concurrency`}
+            type="number"
+            min={1}
+            max={200}
+            className="mt-1 w-32"
+            value={limits.maxTaskConcurrency}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange({ ...limits, maxTaskConcurrency: Number(event.target.value) })
+            }
+          />
+        </Field>
+        <Field className="py-2">
+          <FieldLabel htmlFor={`${ids}-max-chat-concurrency`} className="font-normal">
+            <Trans>Max concurrent chats</Trans>
+          </FieldLabel>
+          <Input
+            id={`${ids}-max-chat-concurrency`}
+            type="number"
+            min={1}
+            max={100}
+            className="mt-1 w-32"
+            value={limits.maxChatConcurrency}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange({ ...limits, maxChatConcurrency: Number(event.target.value) })
+            }
+          />
+        </Field>
+        <Field className="py-2">
+          <FieldLabel htmlFor={`${ids}-max-run-minutes`} className="font-normal">
+            <Trans>Max run time (minutes)</Trans>
+          </FieldLabel>
+          <Input
+            id={`${ids}-max-run-minutes`}
+            type="number"
+            min={1}
+            max={1440}
+            className="mt-1 w-32"
+            value={limits.maxRunMinutes}
+            disabled={disabled}
+            onChange={(event) => onChange({ ...limits, maxRunMinutes: Number(event.target.value) })}
+          />
+        </Field>
+        <Field className="py-2">
+          <FieldLabel htmlFor={`${ids}-queue-timeout`} className="font-normal">
+            <Trans>Queue timeout (hours)</Trans>
+          </FieldLabel>
+          <Input
+            id={`${ids}-queue-timeout`}
+            type="number"
+            min={1}
+            max={720}
+            className="mt-1 w-32"
+            value={limits.queueTimeoutHours}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange({ ...limits, queueTimeoutHours: Number(event.target.value) })
+            }
+          />
+        </Field>
+      </SettingsCard>
     </PanelSection>
   );
 }

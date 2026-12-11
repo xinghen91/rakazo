@@ -43,6 +43,7 @@ import {
   DescriptionGroup,
   ModelRow,
   PanelSection,
+  RunLimitsGroup,
   SettingsCard,
   SwitchRow,
   ToolsGroup,
@@ -121,6 +122,10 @@ export function BotSettings({
     modelId?: string | null;
     thinkingLevel?: ThinkingLevel | null;
     disabledBuiltinTools?: string[];
+    maxTaskConcurrency?: number;
+    maxChatConcurrency?: number;
+    maxRunMinutes?: number;
+    queueTimeoutHours?: number;
   }) => Promise<void>;
   onExport: () => Promise<void>;
   onClear: () => void;
@@ -168,6 +173,22 @@ export function BotSettings({
   const [fleetManagement, setFleetManagement] = useState(bot.fleetManagement);
   useEffect(() => setFleetManagement(bot.fleetManagement), [bot.fleetManagement]);
   const briefUpdatesLab = useLab("brief_updates");
+  const [runLimits, setRunLimits] = useState({
+    maxTaskConcurrency: bot.maxTaskConcurrency,
+    maxChatConcurrency: bot.maxChatConcurrency,
+    maxRunMinutes: bot.maxRunMinutes,
+    queueTimeoutHours: bot.queueTimeoutHours,
+  });
+  useEffect(
+    () =>
+      setRunLimits({
+        maxTaskConcurrency: bot.maxTaskConcurrency,
+        maxChatConcurrency: bot.maxChatConcurrency,
+        maxRunMinutes: bot.maxRunMinutes,
+        queueTimeoutHours: bot.queueTimeoutHours,
+      }),
+    [bot.maxTaskConcurrency, bot.maxChatConcurrency, bot.maxRunMinutes, bot.queueTimeoutHours],
+  );
   const [replyMode, setReplyMode] = useState(bot.replyMode);
   useEffect(() => setReplyMode(bot.replyMode), [bot.replyMode]);
   const [conversationMode, setConversationMode] = useState(bot.conversationMode);
@@ -337,6 +358,10 @@ export function BotSettings({
       conversationMode?: ConversationMode;
       disabledBuiltinTools?: string[];
       baseDisabledBuiltinTools?: string[];
+      maxTaskConcurrency?: number;
+      maxChatConcurrency?: number;
+      maxRunMinutes?: number;
+      queueTimeoutHours?: number;
     },
     revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
   ) {
@@ -361,6 +386,15 @@ export function BotSettings({
       }
       if (patchOverrides?.conversationMode !== undefined) {
         await onSave({ conversationMode: patchOverrides.conversationMode });
+        return;
+      }
+      if (patchOverrides?.maxTaskConcurrency !== undefined) {
+        await onSave({
+          maxTaskConcurrency: patchOverrides.maxTaskConcurrency,
+          maxChatConcurrency: patchOverrides.maxChatConcurrency,
+          maxRunMinutes: patchOverrides.maxRunMinutes,
+          queueTimeoutHours: patchOverrides.queueTimeoutHours,
+        });
         return;
       }
       const selected = selectedModel;
@@ -520,6 +554,10 @@ export function BotSettings({
     replyMode?: ReplyMode;
     conversationMode?: ConversationMode;
     disabledBuiltinTools?: string[];
+    maxTaskConcurrency?: number;
+    maxChatConcurrency?: number;
+    maxRunMinutes?: number;
+    queueTimeoutHours?: number;
   }) {
     // Serialize full-object auto-saves so an older in-flight request cannot
     // finish after a newer one and clobber fields. Always call through a ref so
@@ -871,6 +909,15 @@ export function BotSettings({
                 }}
               />
             ) : null}
+            <RunLimitsGroup
+              ids={ids}
+              limits={runLimits}
+              disabled={saving}
+              onChange={(limits) => {
+                setRunLimits(limits);
+                void enqueueSave(limits);
+              }}
+            />
           </div>
         </div>
         {error ? <p className="mt-2 text-body-sm text-destructive">{error}</p> : null}

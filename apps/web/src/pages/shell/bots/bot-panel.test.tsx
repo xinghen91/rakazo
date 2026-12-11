@@ -217,6 +217,10 @@ function bot(description = "Billing", overrides: Partial<Bot> = {}): Bot {
     replyMode: "chat",
     conversationMode: "shared",
     disabledBuiltinTools: [],
+    maxTaskConcurrency: 50,
+    maxChatConcurrency: 10,
+    maxRunMinutes: 60,
+    queueTimeoutHours: 24,
     webhookConfigured: false,
     spawnKey: null,
     ...overrides,
@@ -388,6 +392,18 @@ it("asks once before switching who sees the bot's chats", async () => {
   );
   await act(async () => confirm?.click());
   expect(onSave).toHaveBeenCalledWith({ conversationMode: "private" });
+});
+
+it("saves the run limits from the settings card", async () => {
+  await render();
+  await openSettings();
+  const input = container.querySelector<HTMLInputElement>('input[id$="-max-run-minutes"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "45");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(flush);
+  expect(onSave.mock.lastCall?.[0]).toMatchObject({ maxRunMinutes: 45 });
 });
 
 describe("BotSettings model choices", () => {

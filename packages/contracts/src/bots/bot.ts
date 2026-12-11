@@ -85,6 +85,11 @@ export const BotSchema = z.object({
   /** The viewer may switch conversationMode: the bot's creator or a Space owner. */
   canChangeConversationMode: z.boolean().optional(),
   disabledBuiltinTools: z.array(z.string()).default([]),
+  /** HiFox-style run limits. Defaults match a fresh bot. */
+  maxTaskConcurrency: z.number().int().min(1).max(200).default(50),
+  maxChatConcurrency: z.number().int().min(1).max(100).default(10),
+  maxRunMinutes: z.number().int().min(1).max(1440).default(60),
+  queueTimeoutHours: z.number().int().min(1).max(720).default(24),
   webhookConfigured: z.boolean(),
   /** Present when created with an idempotency key (e.g. onboarding:first). */
   spawnKey: z.string().nullable(),
@@ -202,6 +207,10 @@ export const UpdateBotInput = z
     replyMode: ReplyModeSchema.optional(),
     conversationMode: ConversationModeSchema.optional(),
     disabledBuiltinTools: DisabledBuiltinToolsSchema.optional(),
+    maxTaskConcurrency: z.number().int().min(1).max(200).optional(),
+    maxChatConcurrency: z.number().int().min(1).max(100).optional(),
+    maxRunMinutes: z.number().int().min(1).max(1440).optional(),
+    queueTimeoutHours: z.number().int().min(1).max(720).optional(),
     /** Replace the disabled tools only while this set still holds. */
     expectedDisabledBuiltinTools: DisabledBuiltinToolsSchema.optional(),
     /** Write only while these settings still hold, as an undo does. */

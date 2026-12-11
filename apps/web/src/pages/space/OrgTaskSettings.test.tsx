@@ -13,7 +13,7 @@ const { api, queriesStub } = vi.hoisted(() => {
       taskStatuses: vi.fn(),
       customFields: vi.fn(async () => ({ canManage: true, fields: [] })),
       linkTypes: vi.fn(async () => ({ canManage: true, linkTypes: [] })),
-      workflows: vi.fn(async () => ({ canManage: true, workflows: [] })),
+      workflows: vi.fn(),
     },
     spaces: {
       list: vi.fn(async () => ({
@@ -116,6 +116,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
   api.boards.taskStatuses.mockResolvedValue({ canManage: true, statuses: [] });
+  api.boards.workflows.mockResolvedValue({
+    canManage: true,
+    workflows: [] as {
+      id: string;
+      name: string;
+      description: string;
+      active: boolean;
+      isDefault: boolean;
+      defaultStage: string;
+      stages: { key: string; name: string; category: string }[];
+      fields: { key: string; name: string; kind: string; required: boolean }[];
+    }[],
+  });
   api.spaceTaskSettings.get.mockResolvedValue({
     identifier: null,
     purpose: "",

@@ -490,6 +490,16 @@ export function botsRoutes(ctx: RouterContext) {
             ...(input.disabledBuiltinTools !== undefined
               ? { disabledBuiltinTools: input.disabledBuiltinTools }
               : {}),
+            ...(input.maxTaskConcurrency !== undefined
+              ? { maxTaskConcurrency: input.maxTaskConcurrency }
+              : {}),
+            ...(input.maxChatConcurrency !== undefined
+              ? { maxChatConcurrency: input.maxChatConcurrency }
+              : {}),
+            ...(input.maxRunMinutes !== undefined ? { maxRunMinutes: input.maxRunMinutes } : {}),
+            ...(input.queueTimeoutHours !== undefined
+              ? { queueTimeoutHours: input.queueTimeoutHours }
+              : {}),
           },
         }).catch((error) => {
           if (expectedTools && isRecordNotFound(error))

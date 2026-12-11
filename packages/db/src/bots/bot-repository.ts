@@ -123,6 +123,10 @@ function mapBot(
     fleetManagement?: boolean;
     replyMode?: string;
     disabledBuiltinTools?: string[];
+    maxTaskConcurrency?: number;
+    maxChatConcurrency?: number;
+    maxRunMinutes?: number;
+    queueTimeoutHours?: number;
     webhookSecretId?: string | null;
     spawnKey?: string | null;
     conversationMode?: string;
@@ -175,6 +179,10 @@ function mapBot(
     replyMode: bot.replyMode === "messages" ? "messages" : "chat",
     // Stored lists may name a tool that no longer exists; settings resend what they read.
     disabledBuiltinTools: [...disabledBuiltinToolSet(bot.disabledBuiltinTools)],
+    maxTaskConcurrency: bot.maxTaskConcurrency ?? 50,
+    maxChatConcurrency: bot.maxChatConcurrency ?? 10,
+    maxRunMinutes: bot.maxRunMinutes ?? 60,
+    queueTimeoutHours: bot.queueTimeoutHours ?? 24,
     webhookConfigured: Boolean(bot.webhookSecretId),
     spawnKey: bot.spawnKey ?? null,
     conversationMode: conversationModeOf(bot),
