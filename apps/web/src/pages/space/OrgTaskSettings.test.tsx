@@ -16,6 +16,10 @@ const { api, queriesStub } = vi.hoisted(() => {
       workflows: vi.fn(async () => ({ canManage: true, workflows: [] })),
     },
     spaces: { list: vi.fn(async () => ({ spaces: [] })) },
+    spaceTaskSettings: {
+      get: vi.fn(),
+      save: vi.fn(),
+    },
   };
   const queriesStub = {
     spaces: {
@@ -51,6 +55,15 @@ const { api, queriesStub } = vi.hoisted(() => {
       },
     },
     tickets: { list: { queryOptions: () => ({ queryKey: ["tickets"] }), key: () => ["tickets"] } },
+    spaceTaskSettings: {
+      get: {
+        queryOptions: () => ({
+          queryKey: ["spaceTaskSettings"],
+          queryFn: () => api.spaceTaskSettings.get(),
+        }),
+        key: () => ["spaceTaskSettings"],
+      },
+    },
   };
   return { api, queriesStub };
 });
@@ -98,6 +111,21 @@ beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
   api.boards.taskStatuses.mockResolvedValue({ canManage: true, statuses: [] });
+  api.spaceTaskSettings.get.mockResolvedValue({
+    identifier: null,
+    purpose: "",
+    isPublic: true,
+    triageEnabled: false,
+    allowMultipleAssignees: false,
+    estimateUnit: "hour",
+    sprintEnabled: false,
+    sprintMode: "manual",
+    sprintLengthDays: 14,
+    sprintCooldownDays: 14,
+    sprintAutoCreate: 2,
+    sprintStartWeekday: 1,
+    canManage: true,
+  });
 });
 
 it("groups the settings sections the way HiFox does", async () => {
@@ -132,6 +160,30 @@ it("renders the link types section on its own route", async () => {
   await settle();
   expect(api.boards.linkTypes).toHaveBeenCalled();
   expect(api.boards.taskStatuses).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it("lists every Space on the Spaces section", async () => {
+  api.spaces.list.mockResolvedValue({
+    spaces: [
+      { id: "s1", name: "Marketing", isDefault: false },
+      { id: "s2", name: "Engineering", isDefault: true },
+    ],
+    current: { id: "s1", name: "Marketing" },
+  });
+  const view = render("/app/board/settings/spaces");
+  await settle();
+  const links = [...view.host.querySelectorAll("a")].map((node) => node.textContent);
+  expect(links.some((text) => text?.includes("Marketing"))).toBe(true);
+  expect(links.some((text) => text?.includes("Engineering"))).toBe(true);
+  view.unmount();
+});
+
+it("opens a Space's task settings from its route", async () => {
+  const view = render("/app/board/settings/spaces/s1/general");
+  await settle();
+  expect(view.host.textContent).toContain("Identifier");
+  expect(view.host.textContent).toContain("Estimate unit");
   view.unmount();
 });
 

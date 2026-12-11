@@ -21,6 +21,8 @@ import { useAppRail } from "../shell/app-rail";
 import { OrgTaskFieldTab } from "./OrgTaskFieldTab";
 import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
 import { OrgTaskStatusTab } from "./OrgTaskStatusTab";
+import { SpaceSettingsPage } from "./SpaceSettingsPage";
+import { SpacesSettingsTab } from "./SpacesSettingsTab";
 import "./org-task-settings.css";
 
 /**
@@ -119,6 +121,8 @@ export function OrgTaskSettingsPage() {
         </nav>
         <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
           <Routes>
+            <Route path={`${SETTINGS_ROOT}/spaces/:spaceId/*`} element={<SpaceSettingsPage />} />
+            <Route path={`${SETTINGS_ROOT}/spaces`} element={<SpacesSettingsTab />} />
             <Route path={`${SETTINGS_ROOT}/statuses`} element={<OrgTaskStatusTab />} />
             <Route path={`${SETTINGS_ROOT}/fields`} element={<OrgTaskFieldTab />} />
             <Route path={`${SETTINGS_ROOT}/links`} element={<OrgTaskLinkTab />} />

@@ -1040,6 +1040,7 @@ model Space {
   actionAutoReviewPreferences ActionAutoReviewPreference[]
   memoryConfig                SpaceMemoryConfig?
   policy                      SpacePolicy?
+  taskSettings                SpaceTaskSettings?
   secrets                     Secret[]
   chatGroups                  ChatGroup[]
   botSecrets                  BotSecret[]
@@ -1071,6 +1072,33 @@ model Space {
   @@map("spaces")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+}
+
+/// A Space's task configuration. No row means every default applies.
+model SpaceTaskSettings {
+  spaceId                String   @id
+  space                  Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  /// Short 2-7 character key shown in ticket references, as HiFox spaces have.
+  identifier             String?
+  /// What the Space is for, in one line.
+  purpose                String   @default("")
+  /// Whether everyone in the organization can see the Space.
+  isPublic               Boolean  @default(true)
+  triageEnabled          Boolean  @default(false)
+  allowMultipleAssignees Boolean  @default(false)
+  /// week | day | hour | minute
+  estimateUnit           String   @default("hour")
+  sprintEnabled          Boolean  @default(false)
+  /// manual | auto
+  sprintMode             String   @default("manual")
+  sprintLengthDays       Int      @default(14)
+  sprintCooldownDays     Int      @default(14)
+  sprintAutoCreate       Int      @default(2)
+  /// 0 = Sunday through 6 = Saturday.
+  sprintStartWeekday     Int      @default(1)
+  updatedAt              DateTime @updatedAt
+
+  @@map("space_task_settings")
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.

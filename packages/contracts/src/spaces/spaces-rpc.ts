@@ -19,6 +19,7 @@ import {
   SpaceSchema,
 } from "./space.js";
 import { SpacePolicySchema, SpacePolicyViewSchema } from "./space-policy.js";
+import { SaveSpaceTaskSettingsSchema, SpaceTaskSettingsSchema } from "./space-task-settings.js";
 
 const spaceName = z.string().trim().min(1).max(60);
 const organizationName = spaceName;
@@ -142,5 +143,11 @@ export const spacesRpc = {
     get: oc.output(SpacePolicyViewSchema),
     /** Owner only. Replaces the whole policy. */
     save: oc.input(SpacePolicySchema).output(SpacePolicyViewSchema),
+  },
+  /** The bound Space's task configuration: identifier, triage, estimates and sprints. */
+  spaceTaskSettings: {
+    get: oc.output(SpaceTaskSettingsSchema),
+    /** Owner only. Replaces the whole configuration. */
+    save: oc.input(SaveSpaceTaskSettingsSchema).output(SpaceTaskSettingsSchema),
   },
 };

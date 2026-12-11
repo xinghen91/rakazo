@@ -27,8 +27,10 @@ import {
   SPACE_DELETION_CLAIM_TIMEOUT_MS,
   SpaceNotFoundError,
   saveSpacePolicy,
+  saveSpaceTaskSettings,
   setSpaceSettingOverride,
   spaceSettingOverrides,
+  spaceTaskSettingsView,
 } from "@rakazo/db";
 import { hasChatHistory } from "../account/first-bot.js";
 import { rosterAvatarFile } from "../bots/bot-avatar-file.js";
@@ -105,6 +107,14 @@ export function spacesRoutes(ctx: RouterContext) {
         await deps.events.publishSpaceChange?.(actor.spaceId, "capabilities");
         return spacePolicyView(deps.prisma, context.actor);
       }),
+    },
+    spaceTaskSettings: {
+      get: authed.spaceTaskSettings.get.handler(({ context }) =>
+        spaceTaskSettingsView(deps.prisma, context.actor),
+      ),
+      save: authed.spaceTaskSettings.save.handler(async ({ context, input }) =>
+        saveSpaceTaskSettings(deps.prisma, context.actor, input),
+      ),
     },
     spaces: {
       list: authed.spaces.list.handler(async ({ context, input }) =>

@@ -90,6 +90,7 @@ export * from "./spaces/space-invites.js";
 export * from "./spaces/space-members.js";
 export * from "./spaces/space-pause.js";
 export * from "./spaces/space-policy.js";
+export * from "./spaces/space-task-settings.js";
 export * from "./spaces/space-settings.js";
 export * from "./spaces/spaces.js";
 export * from "./speech/costs.js";
