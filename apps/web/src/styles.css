@@ -162,3 +162,48 @@ body,
     transform: scale(1.12);
   }
 }
+
+/* Workspace theme variants selected in Preferences (pages/settings/center/PreferencesSettings.tsx). */
+[data-theme="dark"][data-theme-variant="magic-blue"] {
+  --background: #0c1222;
+  --card: #121a30;
+  --dialog: #121a30;
+  --popover: #121a30;
+  --sidebar: #090e1c;
+  --sidebar-border: #1d2845;
+  --sidebar-accent: #1c2c58;
+  --border: #233052;
+  --input: #26355c;
+  --primary: #6382ff;
+  --primary-hover: #7d98ff;
+  --accent: #1c284a;
+}
+
+[data-theme="dark"][data-theme-variant="classic-dark"] {
+  --background: #0a0a0b;
+  --card: #141416;
+  --dialog: #141416;
+  --popover: #141416;
+  --sidebar: #0e0e10;
+  --sidebar-border: #222226;
+  --sidebar-accent: #222533;
+  --border: #2a2a30;
+  --input: #303038;
+}
+
+/* Workspace UI density scaling driven by user workspace settings. */
+:root {
+  --workspace-row-py: 0.625rem;
+  --workspace-card-p: 1rem;
+}
+
+[data-density="compact"] {
+  --workspace-row-py: 0.375rem;
+  --workspace-card-p: 0.75rem;
+  font-size: 15px;
+}
+
+[data-density="comfortable"] {
+  --workspace-row-py: 0.875rem;
+  --workspace-card-p: 1.25rem;
+}

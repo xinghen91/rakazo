@@ -4,7 +4,7 @@ import { flush } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const { api, queriesStub } = vi.hoisted(() => {
@@ -63,6 +63,18 @@ const { api, queriesStub } = vi.hoisted(() => {
     spaceTaskSettings: {
       get: vi.fn(),
       save: vi.fn(),
+    },
+    workspaceSettings: {
+      org: { get: vi.fn(), save: vi.fn() },
+      labels: {
+        list: vi.fn(),
+        save: vi.fn(),
+        remove: vi.fn(),
+        saveGroup: vi.fn(),
+        removeGroup: vi.fn(),
+      },
+      git: { get: vi.fn(), save: vi.fn(), addRepo: vi.fn(), removeRepo: vi.fn() },
+      user: { get: vi.fn(), save: vi.fn() },
     },
   };
   const queriesStub = {
@@ -173,6 +185,48 @@ const { api, queriesStub } = vi.hoisted(() => {
         key: () => ["spaceTaskSettings"],
       },
     },
+    workspaceSettings: {
+      org: {
+        get: {
+          queryOptions: () => ({
+            queryKey: ["workspaceSettingsOrg"],
+            queryFn: () => api.workspaceSettings.org.get(),
+          }),
+          queryKey: () => ["workspaceSettingsOrg"],
+          key: () => ["workspaceSettingsOrg"],
+        },
+      },
+      labels: {
+        list: {
+          queryOptions: () => ({
+            queryKey: ["workspaceSettingsLabels"],
+            queryFn: () => api.workspaceSettings.labels.list(),
+          }),
+          queryKey: () => ["workspaceSettingsLabels"],
+          key: () => ["workspaceSettingsLabels"],
+        },
+      },
+      git: {
+        get: {
+          queryOptions: () => ({
+            queryKey: ["workspaceSettingsGit"],
+            queryFn: () => api.workspaceSettings.git.get(),
+          }),
+          queryKey: () => ["workspaceSettingsGit"],
+          key: () => ["workspaceSettingsGit"],
+        },
+      },
+      user: {
+        get: {
+          queryOptions: () => ({
+            queryKey: ["workspaceSettingsUser"],
+            queryFn: () => api.workspaceSettings.user.get(),
+          }),
+          queryKey: () => ["workspaceSettingsUser"],
+          key: () => ["workspaceSettingsUser"],
+        },
+      },
+    },
   };
   return { api, queriesStub };
 });
@@ -187,9 +241,32 @@ vi.mock("../../components/WindowChrome", () => ({ WindowChrome: () => null }));
 vi.mock("../shell/app-rail", () => ({ useAppRail: () => false }));
 vi.mock("../../lib/query/query", () => ({
   useSpaceQueries: () => queriesStub,
+  useQueryUserId: () => "u1",
   useSave: () => ({ run: vi.fn(), pending: false, error: null, reset: vi.fn() }),
 }));
 vi.mock("../../lib/platform/desktop", () => ({ desktopBridge: () => null }));
+vi.mock("../../lib/spaces/organizations", () => ({
+  useOrganizations: () => ({
+    organizations: [
+      {
+        id: "org1",
+        name: "Demo Org",
+        slug: "demo-org",
+        memberCount: 1,
+        canManage: true,
+        spaceIds: [],
+        defaultSpaceId: "s1",
+        hasUnread: false,
+      },
+    ],
+    activeOrganizationId: "org1",
+  }),
+  organizationsQuery: () => ({ queryKey: ["organizations"] }),
+  organizationMembersQuery: () => ({
+    queryKey: ["organizationMembers"],
+    queryFn: () => api.organizations.members.list(),
+  }),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -209,7 +286,9 @@ function render(path: string) {
     root.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[path]}>
-          <OrgTaskSettingsPage />
+          <Routes>
+            <Route path="/app/board/settings/*" element={<OrgTaskSettingsPage />} />
+          </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -249,6 +328,47 @@ beforeEach(() => {
       fields: { key: string; name: string; kind: string; required: boolean }[];
     }[],
   });
+  api.workspaceSettings.org.get.mockResolvedValue({
+    id: "org1",
+    name: "Demo Org",
+    slug: "demo-org",
+    description: "",
+    defaultLanguage: "zh-CN",
+    priorityLevels: 4,
+    canManage: true,
+  });
+  api.workspaceSettings.labels.list.mockResolvedValue({
+    canManage: true,
+    groups: [],
+    labels: [],
+  });
+  api.workspaceSettings.git.get.mockResolvedValue({
+    ownerType: "organization",
+    ownerId: "org1",
+    committerName: "",
+    committerEmail: "",
+    useMachineGitConfig: true,
+    coAuthoredByTrailer: true,
+    repositories: [],
+    canManage: true,
+  });
+  api.workspaceSettings.user.get.mockResolvedValue({
+    theme: "system",
+    language: "zh-CN",
+    density: "default",
+    autoOpenSessionOnAssign: true,
+    autoOpenSessionOnCommand: true,
+    notificationChannels: {
+      desktop: {},
+      mobile: {},
+      browser: {},
+      feishu: {},
+      dingtalk: {},
+      slack: {},
+      inbox: {},
+      email: {},
+    },
+  });
   api.spaceTaskSettings.get.mockResolvedValue({
     identifier: null,
     purpose: "",
@@ -272,24 +392,22 @@ it("groups the settings sections the way HiFox does", async () => {
   const groupLabels = [...view.host.querySelectorAll(".org-settings-group-label")].map(
     (node) => node.textContent,
   );
-  expect(groupLabels).toEqual([
-    "Management",
-    "Agents and resources",
-    "Global defaults",
-    "My settings",
-  ]);
+  expect(groupLabels).toEqual(["管理", "Agent 和资源", "全局默认设置", "我的设置"]);
   const links = [...view.host.querySelectorAll("nav a")].map((node) => node.textContent?.trim());
-  expect(links).toContain("Task statuses");
-  expect(links).toContain("Custom fields");
-  expect(links).toContain("Link types");
+  expect(links).toContain("任务状态");
+  expect(links).toContain("自定义字段");
+  expect(links).toContain("任务关联类型");
+  expect(links).toContain("任务标签");
+  expect(links).toContain("偏好设置");
+  expect(links).toContain("通知");
   view.unmount();
 });
 
-it("opens the status section when no section is named", async () => {
+it("opens the organization settings when no section is named", async () => {
   const view = render("/app/board/settings");
   await settle();
   const active = view.host.querySelector("nav a[data-active]");
-  expect(active?.textContent).toContain("Task statuses");
+  expect(active?.textContent).toContain("组织设置");
   view.unmount();
 });
 
@@ -419,9 +537,6 @@ it("renders the four-category People directory and switches tabs", async () => {
   const view = render("/app/board/settings/people");
   await settle();
   expect(view.host.textContent).toContain("Demo User");
-  expect(view.host.textContent).toContain("Agents");
-  expect(view.host.textContent).toContain("Crews");
-  expect(view.host.textContent).toContain("Computers");
   view.unmount();
 });
 

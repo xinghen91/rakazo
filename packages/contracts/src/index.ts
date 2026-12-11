@@ -111,6 +111,7 @@ export * from "./spaces/organization.js";
 export * from "./spaces/space.js";
 export * from "./spaces/space-policy.js";
 export * from "./spaces/space-task-settings.js";
+export * from "./spaces/workspace-settings.js";
 export * from "./text/link-label.js";
 export * from "./text/markdown-text.js";
 export * from "./text/trim-chars.js";

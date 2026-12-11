@@ -18,6 +18,7 @@ export async function readSpaceTaskSettings(
     purpose: row.purpose,
     isPublic: row.isPublic,
     triageEnabled: row.triageEnabled,
+    triageOwnerUserId: row.triageOwnerUserId,
     allowMultipleAssignees: row.allowMultipleAssignees,
     estimateUnit: row.estimateUnit as SaveSpaceTaskSettings["estimateUnit"],
     sprintEnabled: row.sprintEnabled,
@@ -26,6 +27,9 @@ export async function readSpaceTaskSettings(
     sprintCooldownDays: row.sprintCooldownDays,
     sprintAutoCreate: row.sprintAutoCreate,
     sprintStartWeekday: row.sprintStartWeekday,
+    sprintAutoIncludeActive: row.sprintAutoIncludeActive,
+    sprintAutoIncludeCompleted: row.sprintAutoIncludeCompleted,
+    sprintAutoMatchDueDate: row.sprintAutoMatchDueDate,
   };
 }
 

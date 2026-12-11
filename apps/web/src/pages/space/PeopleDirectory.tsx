@@ -68,7 +68,10 @@ export function PeopleDirectory({
   const skillsQuery = useQuery(queries.agentSkills.list.queryOptions());
   const mcpQuery = useQuery(queries.mcp.servers.list.queryOptions());
   const meQuery = useQuery(queries.me.queryOptions());
-  const computerProviderQuery = useQuery(queries.computerProvider.get.queryOptions());
+  const computerProviderQuery = useQuery({
+    ...queries.computerProvider.get.queryOptions(),
+    enabled: Boolean(meQuery.data?.isAdmin),
+  });
 
   const activeOrgId = orgsQuery.data?.activeOrganizationId ?? "";
   const orgMembersQuery = useQuery({

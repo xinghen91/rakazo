@@ -20,6 +20,7 @@ export const SpaceTaskSettingsSchema = z.object({
   purpose: z.string().trim().max(200),
   isPublic: z.boolean(),
   triageEnabled: z.boolean(),
+  triageOwnerUserId: z.string().nullable().default(null),
   allowMultipleAssignees: z.boolean(),
   estimateUnit: SpaceEstimateUnitSchema,
   sprintEnabled: z.boolean(),
@@ -28,6 +29,9 @@ export const SpaceTaskSettingsSchema = z.object({
   sprintCooldownDays: z.number().int().min(0).max(90),
   sprintAutoCreate: z.number().int().min(0).max(10),
   sprintStartWeekday: z.number().int().min(0).max(6),
+  sprintAutoIncludeActive: z.boolean().default(true),
+  sprintAutoIncludeCompleted: z.boolean().default(false),
+  sprintAutoMatchDueDate: z.boolean().default(false),
   /** True when this member owns the Space and may change these settings. */
   canManage: z.boolean(),
 });
@@ -41,6 +45,7 @@ export const DEFAULT_SPACE_TASK_SETTINGS: SaveSpaceTaskSettings = {
   purpose: "",
   isPublic: true,
   triageEnabled: false,
+  triageOwnerUserId: null,
   allowMultipleAssignees: false,
   estimateUnit: "hour",
   sprintEnabled: false,
@@ -49,4 +54,7 @@ export const DEFAULT_SPACE_TASK_SETTINGS: SaveSpaceTaskSettings = {
   sprintCooldownDays: 14,
   sprintAutoCreate: 2,
   sprintStartWeekday: 1,
+  sprintAutoIncludeActive: true,
+  sprintAutoIncludeCompleted: false,
+  sprintAutoMatchDueDate: false,
 };

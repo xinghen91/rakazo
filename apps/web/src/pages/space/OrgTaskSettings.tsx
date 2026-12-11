@@ -1,22 +1,43 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { SectionHeading } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Bell,
   Blocks,
+  Bot,
   ChevronLeft,
   CircleDot,
   Cpu,
+  FolderKanban,
+  GitBranch,
+  Keyboard,
+  KeyRound,
   Link2,
+  Monitor,
+  Palette,
   Settings2,
   SlidersHorizontal,
   Tag,
+  Tags,
+  UserCircle2,
   Users,
   Wrench,
 } from "lucide-react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { OrganizationMembersSettings } from "../../components/spaces/OrganizationMembersSettings";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
+import { useOrganizations } from "../../lib/spaces/organizations";
+import { ComputersSettings } from "../settings/center/ComputersSettings";
+import { GitSettingsPage } from "../settings/center/GitSettingsPage";
+import { NotificationsSettings } from "../settings/center/NotificationsSettings";
+import { OrgGeneralSettings } from "../settings/center/OrgGeneralSettings";
+import { PersonalTokensSettings } from "../settings/center/PersonalTokensSettings";
+import { PreferencesSettings } from "../settings/center/PreferencesSettings";
+import { ProfileSettings } from "../settings/center/ProfileSettings";
+import { ShortcutsSettings } from "../settings/center/ShortcutsSettings";
+import { TaskLabelsSettings } from "../settings/center/TaskLabelsSettings";
+import { OrganizationModelsSettings } from "../settings/OrganizationModelsSettings";
 import { useAppRail } from "../shell/app-rail";
 import { OrgTaskFieldTab } from "./OrgTaskFieldTab";
 import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
@@ -36,40 +57,45 @@ import "./org-task-settings.css";
 const GROUPS = [
   {
     id: "management",
-    label: "Management",
+    label: "管理",
     items: [
-      { id: "general", label: "Organization settings", icon: Settings2 },
-      { id: "spaces", label: "Spaces", icon: Blocks },
-      { id: "people", label: "People", icon: Users },
+      { id: "general", label: "组织设置", icon: Settings2 },
+      { id: "spaces", label: "空间", icon: Blocks },
+      { id: "people", label: "成员", icon: Users },
+      { id: "models", label: "模型与连接", icon: Cpu },
     ],
   },
   {
     id: "agents",
-    label: "Agents and resources",
+    label: "Agent 和资源",
     items: [
-      { id: "agents", label: "Agents", icon: CircleDot },
-      { id: "crews", label: "Crews", icon: Users },
-      { id: "computers", label: "Computers", icon: Cpu },
-      { id: "skills", label: "Skills & Connectors", icon: Wrench },
+      { id: "agents", label: "Agents", icon: Bot },
+      { id: "crews", label: "小队", icon: Users },
+      { id: "computers", label: "机器", icon: Monitor },
+      { id: "skills", label: "技能与连接器", icon: Wrench },
     ],
   },
   {
     id: "defaults",
-    label: "Global defaults",
+    label: "全局默认设置",
     items: [
-      { id: "types", label: "Task types", icon: Tag },
-      { id: "statuses", label: "Task statuses", icon: Tag },
-      { id: "fields", label: "Custom fields", icon: SlidersHorizontal },
-      { id: "links", label: "Link types", icon: Link2 },
-      { id: "git", label: "Git settings", icon: Wrench },
+      { id: "labels", label: "任务标签", icon: Tags },
+      { id: "types", label: "任务类型", icon: Tag },
+      { id: "statuses", label: "任务状态", icon: CircleDot },
+      { id: "fields", label: "自定义字段", icon: SlidersHorizontal },
+      { id: "links", label: "任务关联类型", icon: Link2 },
+      { id: "git", label: "Git 仓库 & Git 设置", icon: GitBranch },
     ],
   },
   {
     id: "personal",
-    label: "My settings",
+    label: "我的设置",
     items: [
-      { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
-      { id: "notifications", label: "Notifications", icon: CircleDot },
+      { id: "profile", label: "个人资料", icon: UserCircle2 },
+      { id: "preferences", label: "偏好设置", icon: Palette },
+      { id: "notifications", label: "通知", icon: Bell },
+      { id: "tokens", label: "个人访问令牌", icon: KeyRound },
+      { id: "shortcuts", label: "快捷键", icon: Keyboard },
     ],
   },
 ] as const;
@@ -82,31 +108,16 @@ export function OrgTaskSettingsPage() {
   const queries = useSpaceQueries();
   const location = useLocation();
   const navigation = useQuery(queries.spaces.list.queryOptions());
-  const spaceName =
-    navigation.data?.spaces.length === 1 ? navigation.data.spaces[0]?.name : undefined;
+  const spaces = navigation.data?.spaces ?? [];
+  const spaceName = navigation.data?.current?.name || spaces[0]?.name;
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
-        {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
-        <Link
-          to="/app/board"
-          aria-label={t`Back to board`}
-          className="app-no-drag inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ChevronLeft />
-        </Link>
-        <SectionHeading as="h1" className="mr-auto flex items-center gap-2">
-          <Settings2 className="size-5" />
-          <Trans>All settings</Trans>
-        </SectionHeading>
-        {spaceName ? (
-          <span className="text-xs text-muted-foreground">
-            <Trans>Space</Trans> <span className="font-medium text-foreground">{spaceName}</span>
-          </span>
-        ) : null}
-      </header>
-      <div className="flex min-h-0 flex-1">
+    <div className="org-settings-shell" data-testid="org-settings-shell">
+      <aside className="org-settings-sidebar app-drag">
+        <div className="org-settings-brand">
+          <span className="org-settings-brand-mark">R</span>
+          <span className="org-settings-brand-name">{spaceName ?? t`工作空间`}</span>
+        </div>
         <nav className="org-settings-nav" aria-label={t`Settings sections`}>
           {GROUPS.map((group) => (
             <div key={group.id} className="org-settings-group">
@@ -116,52 +127,102 @@ export function OrgTaskSettingsPage() {
                   key={id}
                   to={`${SETTINGS_ROOT}/${id}`}
                   className="org-settings-tab"
-                  data-active={location.pathname === `${SETTINGS_ROOT}/${id}` || undefined}
+                  data-active={location.pathname === `${SETTINGS_ROOT}/${id}` ? true : undefined}
                 >
                   <Icon className="size-4" />
                   {label}
                 </NavLink>
               ))}
+              {group.id === "agents" && spaces.length > 0 ? (
+                <div className="org-settings-group org-settings-spaces-group">
+                  <p className="org-settings-group-label">
+                    <Trans>我的空间</Trans>
+                  </p>
+                  {spaces.map((space) => (
+                    <NavLink
+                      key={space.id}
+                      to={`${SETTINGS_ROOT}/spaces/${space.id}/general`}
+                      className="org-settings-tab"
+                      data-active={
+                        location.pathname.startsWith(`${SETTINGS_ROOT}/spaces/${space.id}`)
+                          ? true
+                          : undefined
+                      }
+                    >
+                      <FolderKanban className="size-4 shrink-0" />
+                      <span className="truncate">{space.name}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ))}
         </nav>
-        <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+        <div className="org-settings-sidebar-footer">
+          <Link
+            to="/app/board"
+            className="org-settings-tab org-settings-back"
+            aria-label={t`Back to board`}
+          >
+            <ChevronLeft className="size-4" />
+            <Trans>返回工作空间</Trans>
+          </Link>
+        </div>
+      </aside>
+      <div className="org-settings-main app-no-drag">
+        <header className="org-settings-topbar">
+          <div>
+            <h1 className="text-heading font-semibold">
+              <Trans>全部设置</Trans>
+            </h1>
+            <p className="mt-0.5 text-caption text-muted-foreground">
+              <Trans>管理组织、空间、Agent 与个人偏好。</Trans>
+            </p>
+          </div>
+          {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
+        </header>
+        <main className="org-settings-content">
           <Routes>
-            <Route path={`${SETTINGS_ROOT}/spaces/:spaceId/*`} element={<SpaceSettingsPage />} />
-            <Route path={`${SETTINGS_ROOT}/spaces`} element={<SpacesSettingsTab />} />
-            <Route
-              path={`${SETTINGS_ROOT}/people`}
-              element={<PeopleDirectory embedded initialCategory="people" />}
-            />
-            <Route path={`${SETTINGS_ROOT}/agents`} element={<SpaceAgentsDirectory embedded />} />
-            <Route
-              path={`${SETTINGS_ROOT}/crews`}
-              element={<PeopleDirectory embedded initialCategory="crews" />}
-            />
-            <Route
-              path={`${SETTINGS_ROOT}/computers`}
-              element={<PeopleDirectory embedded initialCategory="computers" />}
-            />
-            <Route
-              path={`${SETTINGS_ROOT}/skills`}
-              element={<SkillsAndConnectorsDirectory embedded />}
-            />
-            <Route path={`${SETTINGS_ROOT}/types`} element={<TaskTypesSettingsPage />} />
-            <Route path={`${SETTINGS_ROOT}/statuses`} element={<OrgTaskStatusTab />} />
-            <Route path={`${SETTINGS_ROOT}/fields`} element={<OrgTaskFieldTab />} />
-            <Route path={`${SETTINGS_ROOT}/links`} element={<OrgTaskLinkTab />} />
-            <Route
-              path={`${SETTINGS_ROOT}/:section`}
-              element={
-                <p className="py-10 text-body-sm text-muted-foreground">
-                  <Trans>This section is being built.</Trans>
-                </p>
-              }
-            />
-            <Route path="*" element={<Navigate to={`${SETTINGS_ROOT}/statuses`} replace />} />
+            <Route path="spaces/:spaceId/*" element={<SpaceSettingsPage />} />
+            <Route path="spaces" element={<SpacesSettingsTab />} />
+            <Route path="models" element={<ModelsSettingsSection />} />
+            <Route path="agents" element={<SpaceAgentsDirectory embedded />} />
+            <Route path="crews" element={<PeopleDirectory embedded initialCategory="crews" />} />
+            <Route path="skills" element={<SkillsAndConnectorsDirectory embedded />} />
+            <Route path="general" element={<OrgGeneralSettings />} />
+            <Route path="people" element={<PeopleSettingsSection />} />
+            <Route path="computers" element={<ComputersSettings />} />
+            <Route path="labels" element={<TaskLabelsSettings />} />
+            <Route path="git" element={<GitSettingsPage />} />
+            <Route path="profile" element={<ProfileSettings />} />
+            <Route path="preferences" element={<PreferencesSettings />} />
+            <Route path="notifications" element={<NotificationsSettings />} />
+            <Route path="tokens" element={<PersonalTokensSettings />} />
+            <Route path="shortcuts" element={<ShortcutsSettings />} />
+            <Route path="types" element={<TaskTypesSettingsPage />} />
+            <Route path="statuses" element={<OrgTaskStatusTab />} />
+            <Route path="fields" element={<OrgTaskFieldTab />} />
+            <Route path="links" element={<OrgTaskLinkTab />} />
+            <Route path="*" element={<Navigate to={`${SETTINGS_ROOT}/general`} replace />} />
           </Routes>
         </main>
       </div>
+    </div>
+  );
+}
+
+function PeopleSettingsSection() {
+  const { organizations, activeOrganizationId } = useOrganizations();
+  const organization = organizations.find((candidate) => candidate.id === activeOrganizationId);
+  if (!organization) return null;
+  return <OrganizationMembersSettings organization={organization} onBack={() => undefined} />;
+}
+
+function ModelsSettingsSection() {
+  const navigate = useNavigate();
+  return (
+    <div className="mx-auto max-w-3xl">
+      <OrganizationModelsSettings onBack={() => navigate(`${SETTINGS_ROOT}/general`)} />
     </div>
   );
 }

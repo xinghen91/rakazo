@@ -5,6 +5,7 @@ import type { createGroupRepos, createRepos, PrismaClient } from "@rakazo/db";
 import {
   acceptSpaceInvite,
   accountPreferencesChangesScope,
+  addGitRepository,
   addSpaceMember,
   assertSpaceNotPaused,
   cancelSpaceInvites,
@@ -13,24 +14,36 @@ import {
   createSpaceInvite,
   fallbackSpaceForMember,
   GUEST_ROLE,
+  gitSettingsView,
   homeOrganizationId,
   IsolationError,
   isOwnerRole,
   leaveSpace,
   listSpaceMembers,
+  orgProfileSettings,
   previewSpaceInvite,
   recordAuditEvent,
+  removeGitRepository,
+  removeLabelGroup,
   removeSpaceMember,
+  removeTaskLabel,
   renameSpaceForMember,
   runAsSystem,
   runAsTenant,
   SPACE_DELETION_CLAIM_TIMEOUT_MS,
   SpaceNotFoundError,
+  saveGitSettings,
+  saveLabelGroup,
+  saveOrgProfileSettings,
   saveSpacePolicy,
   saveSpaceTaskSettings,
+  saveTaskLabel,
+  saveUserWorkspaceSettings,
   setSpaceSettingOverride,
   spaceSettingOverrides,
   spaceTaskSettingsView,
+  taskLabelsView,
+  userWorkspaceSettings,
 } from "@rakazo/db";
 import { hasChatHistory } from "../account/first-bot.js";
 import { rosterAvatarFile } from "../bots/bot-avatar-file.js";
@@ -109,12 +122,79 @@ export function spacesRoutes(ctx: RouterContext) {
       }),
     },
     spaceTaskSettings: {
-      get: authed.spaceTaskSettings.get.handler(({ context }) =>
-        spaceTaskSettingsView(deps.prisma, context.actor),
-      ),
-      save: authed.spaceTaskSettings.save.handler(async ({ context, input }) =>
-        saveSpaceTaskSettings(deps.prisma, context.actor, input),
-      ),
+      get: authed.spaceTaskSettings.get.handler(({ context, input }) => {
+        const spaceId = input?.spaceId ?? context.actor.spaceId;
+        const ref = { spaceId, userId: context.actor.userId };
+        // A settings page may name another of this member's Spaces; membership is
+        // checked before the read, so the id alone opens nothing.
+        return spaceId === context.actor.spaceId
+          ? spaceTaskSettingsView(deps.prisma, ref)
+          : asMemberOf(deps.prisma, context.actor, spaceId, () =>
+              spaceTaskSettingsView(deps.prisma, ref),
+            );
+      }),
+      save: authed.spaceTaskSettings.save.handler(async ({ context, input }) => {
+        const spaceId = input.spaceId ?? context.actor.spaceId;
+        const ref = { spaceId, userId: context.actor.userId };
+        const save = () => saveSpaceTaskSettings(deps.prisma, ref, input);
+        return spaceId === context.actor.spaceId
+          ? save()
+          : asMemberOf(deps.prisma, context.actor, spaceId, save);
+      }),
+    },
+    workspaceSettings: {
+      org: {
+        get: authed.workspaceSettings.org.get.handler(({ context }) =>
+          orgProfileSettings(deps.prisma, context.actor),
+        ),
+        save: authed.workspaceSettings.org.save.handler(async ({ context, input }) =>
+          saveOrgProfileSettings(deps.prisma, context.actor, input),
+        ),
+      },
+      labels: {
+        list: authed.workspaceSettings.labels.list.handler(({ context }) =>
+          taskLabelsView(deps.prisma, context.actor),
+        ),
+        save: authed.workspaceSettings.labels.save.handler(async ({ context, input }) =>
+          saveTaskLabel(deps.prisma, context.actor, input),
+        ),
+        remove: authed.workspaceSettings.labels.remove.handler(async ({ context, input }) => {
+          await removeTaskLabel(deps.prisma, context.actor, input.id);
+          return { ok: true as const };
+        }),
+        saveGroup: authed.workspaceSettings.labels.saveGroup.handler(async ({ context, input }) =>
+          saveLabelGroup(deps.prisma, context.actor, input),
+        ),
+        removeGroup: authed.workspaceSettings.labels.removeGroup.handler(
+          async ({ context, input }) => {
+            await removeLabelGroup(deps.prisma, context.actor, input.id);
+            return { ok: true as const };
+          },
+        ),
+      },
+      git: {
+        get: authed.workspaceSettings.git.get.handler(({ context, input }) =>
+          gitSettingsView(deps.prisma, context.actor, input),
+        ),
+        save: authed.workspaceSettings.git.save.handler(async ({ context, input }) =>
+          saveGitSettings(deps.prisma, context.actor, input),
+        ),
+        addRepo: authed.workspaceSettings.git.addRepo.handler(async ({ context, input }) =>
+          addGitRepository(deps.prisma, context.actor, input),
+        ),
+        removeRepo: authed.workspaceSettings.git.removeRepo.handler(async ({ context, input }) => {
+          await removeGitRepository(deps.prisma, context.actor, input.id);
+          return { ok: true as const };
+        }),
+      },
+      user: {
+        get: authed.workspaceSettings.user.get.handler(({ context }) =>
+          userWorkspaceSettings(deps.prisma, context.actor),
+        ),
+        save: authed.workspaceSettings.user.save.handler(async ({ context, input }) =>
+          saveUserWorkspaceSettings(deps.prisma, context.actor, input),
+        ),
+      },
     },
     spaces: {
       list: authed.spaces.list.handler(async ({ context, input }) =>

@@ -92,6 +92,7 @@ export * from "./spaces/space-pause.js";
 export * from "./spaces/space-policy.js";
 export * from "./spaces/space-task-settings.js";
 export * from "./spaces/space-settings.js";
+export * from "./spaces/workspace-settings.js";
 export * from "./spaces/spaces.js";
 export * from "./speech/costs.js";
 export * from "./threads/chat-alerts.js";

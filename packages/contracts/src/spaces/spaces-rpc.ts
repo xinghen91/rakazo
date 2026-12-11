@@ -20,6 +20,21 @@ import {
 } from "./space.js";
 import { SpacePolicySchema, SpacePolicyViewSchema } from "./space-policy.js";
 import { SaveSpaceTaskSettingsSchema, SpaceTaskSettingsSchema } from "./space-task-settings.js";
+import {
+  AddGitRepositoryInputSchema,
+  GitOwnerTypeSchema,
+  GitRepositorySchema,
+  GitSettingsViewSchema,
+  LabelGroupSchema,
+  OrgProfileSettingsSchema,
+  SaveGitSettingsInputSchema,
+  SaveLabelGroupInputSchema,
+  SaveOrgProfileSettingsSchema,
+  SaveTaskLabelInputSchema,
+  TaskLabelSchema,
+  TaskLabelsResponseSchema,
+  UserWorkspaceSettingsSchema,
+} from "./workspace-settings.js";
 
 const spaceName = z.string().trim().min(1).max(60);
 const organizationName = spaceName;
@@ -146,8 +161,44 @@ export const spacesRpc = {
   },
   /** The bound Space's task configuration: identifier, triage, estimates and sprints. */
   spaceTaskSettings: {
-    get: oc.output(SpaceTaskSettingsSchema),
+    get: oc
+      .input(z.object({ spaceId: Id.optional() }).optional())
+      .output(SpaceTaskSettingsSchema),
     /** Owner only. Replaces the whole configuration. */
-    save: oc.input(SaveSpaceTaskSettingsSchema).output(SpaceTaskSettingsSchema),
+    save: oc
+      .input(SaveSpaceTaskSettingsSchema.extend({ spaceId: Id.optional() }))
+      .output(SpaceTaskSettingsSchema),
+  },
+  workspaceSettings: {
+    org: {
+      get: oc.output(OrgProfileSettingsSchema),
+      save: oc.input(SaveOrgProfileSettingsSchema).output(OrgProfileSettingsSchema),
+    },
+    labels: {
+      list: oc.output(TaskLabelsResponseSchema),
+      save: oc.input(SaveTaskLabelInputSchema).output(TaskLabelSchema),
+      remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+      saveGroup: oc.input(SaveLabelGroupInputSchema).output(LabelGroupSchema),
+      removeGroup: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    },
+    git: {
+      get: oc
+        .input(
+          z
+            .object({
+              ownerType: GitOwnerTypeSchema.optional(),
+              ownerId: z.string().optional(),
+            })
+            .optional(),
+        )
+        .output(GitSettingsViewSchema),
+      save: oc.input(SaveGitSettingsInputSchema).output(GitSettingsViewSchema),
+      addRepo: oc.input(AddGitRepositoryInputSchema).output(GitRepositorySchema),
+      removeRepo: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    },
+    user: {
+      get: oc.output(UserWorkspaceSettingsSchema),
+      save: oc.input(UserWorkspaceSettingsSchema).output(UserWorkspaceSettingsSchema),
+    },
   },
 };

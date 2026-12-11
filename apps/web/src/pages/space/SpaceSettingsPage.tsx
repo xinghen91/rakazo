@@ -3,11 +3,12 @@ import { Button } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { Settings2 } from "lucide-react";
 import { useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { SettingsGroup, SettingsRow } from "../../components/settings/SettingsRows";
-import { useSpaceQueries } from "../../lib/query/query";
+import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
+import { GitSettingsPage } from "../settings/center/GitSettingsPage";
 import { SpaceTaskSettingsSection } from "./SpaceTaskSettingsSection";
 
 const ROOT = "/app/board/settings/spaces";
@@ -143,22 +144,24 @@ function SpaceTasksSection() {
 }
 
 function SpaceGitSection() {
-  return (
-    <section className="space-y-4">
-      <p className="text-body-sm text-muted-foreground">
-        <Trans>Git repositories and commit authors are configured in Git settings.</Trans>
-      </p>
-    </section>
-  );
+  const { spaceId } = useParams();
+  return <GitSettingsPage fixedSpaceId={spaceId} />;
 }
 
 function SpaceDangerSection() {
   const { t } = useLingui();
   const { spaceId } = useParams();
+  const navigate = useNavigate();
   const queries = useSpaceQueries();
   const navigation = useQuery(queries.spaces.list.queryOptions());
   const space = navigation.data?.spaces.find((row) => row.id === spaceId);
   const [confirming, setConfirming] = useState(false);
+  const remove = useSave({
+    save: (id: string, rpc) => rpc.spaces.delete({ spaceId: id }),
+    stale: [queries.spaces.list.key()],
+    onSaved: () => navigate("/app/board/settings/spaces"),
+    failed: t`Could not delete Space.`,
+  });
   if (!space) return null;
   return (
     <section className="space-y-4">
@@ -175,13 +178,18 @@ function SpaceDangerSection() {
           }
         />
       </SettingsGroup>
+      {remove.error ? <Notice tone="error">{errorText(remove.error)}</Notice> : null}
       {confirming ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4">
           <p className="text-body">
             <Trans>Delete {space.name} and everything in it?</Trans>
           </p>
           <div className="mt-3 flex gap-2">
-            <Button variant="destructive" onClick={() => setConfirming(false)}>
+            <Button
+              variant="destructive"
+              disabled={remove.pending}
+              onClick={() => void remove.run(space.id)}
+            >
               <Trans>Confirm deletion</Trans>
             </Button>
             <Button variant="ghost" onClick={() => setConfirming(false)}>

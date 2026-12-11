@@ -727,6 +727,9 @@ model Organization {
   name         String
   slug         String
   logo         String?
+  description  String              @default("")
+  defaultLanguage String           @default("zh-CN")
+  priorityLevels Int               @default(4)
   createdAt    DateTime
   metadata     String?
   /// Email domains new members must be on; empty lets anyone in.
@@ -749,6 +752,8 @@ model Organization {
   taskStatuses TaskStatus[]
   customFields CustomField[]
   taskLinkTypes TaskLinkType[]
+  labelGroups  LabelGroup[]
+  taskLabels   TaskLabel[]
   inboxItems   InboxItem[]
 
   @@unique([slug])
@@ -1085,6 +1090,7 @@ model SpaceTaskSettings {
   /// Whether everyone in the organization can see the Space.
   isPublic               Boolean  @default(true)
   triageEnabled          Boolean  @default(false)
+  triageOwnerUserId      String?
   allowMultipleAssignees Boolean  @default(false)
   /// week | day | hour | minute
   estimateUnit           String   @default("hour")
@@ -1096,9 +1102,93 @@ model SpaceTaskSettings {
   sprintAutoCreate       Int      @default(2)
   /// 0 = Sunday through 6 = Saturday.
   sprintStartWeekday     Int      @default(1)
+  sprintAutoIncludeActive Boolean @default(true)
+  sprintAutoIncludeCompleted Boolean @default(false)
+  sprintAutoMatchDueDate Boolean  @default(false)
   updatedAt              DateTime @updatedAt
 
   @@map("space_task_settings")
+}
+
+model LabelGroup {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  position       Int          @default(0)
+  labels         TaskLabel[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, name])
+  @@map("label_groups")
+}
+
+model TaskLabel {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  spaceId        String?
+  groupId        String?
+  group          LabelGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  name           String
+  color          String       @default("#3b82f6")
+  description    String       @default("")
+  position       Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([spaceId])
+  @@map("task_labels")
+}
+
+model GitSettings {
+  id                  String   @id @default(cuid())
+  /// organization | space | bot
+  ownerType           String
+  ownerId             String
+  committerName       String   @default("")
+  committerEmail      String   @default("")
+  useMachineGitConfig Boolean  @default(true)
+  coAuthoredByTrailer Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+
+  @@unique([ownerType, ownerId])
+  @@map("git_settings")
+}
+
+model GitRepository {
+  id            String   @id @default(cuid())
+  /// organization | space | bot
+  ownerType     String
+  ownerId       String
+  name          String
+  url           String
+  description   String   @default("")
+  defaultBranch String   @default("main")
+  position      Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([ownerType, ownerId])
+  @@map("git_repositories")
+}
+
+model UserWorkspaceSettings {
+  userId                   String   @id
+  /// system | light | dark | magic-blue | classic-dark
+  theme                    String   @default("system")
+  /// zh-CN | en
+  language                 String   @default("zh-CN")
+  /// compact | default | comfortable
+  density                  String   @default("default")
+  autoOpenSessionOnAssign  Boolean  @default(true)
+  autoOpenSessionOnCommand Boolean  @default(true)
+  notificationChannels     Json     @default("{}")
+  updatedAt                DateTime @updatedAt
+
+  @@map("user_workspace_settings")
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.
