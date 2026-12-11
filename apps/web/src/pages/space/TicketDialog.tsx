@@ -93,7 +93,13 @@ export function TicketDialog({
   const [newCrew, setCrew] = useState<string | null>(null);
   const [newAssignee, setAssignee] = useState<string | null>(null);
   const [newTriage, setTriage] = useState(false);
+  const [newStatus, setStatus] = useState<TicketStatus>("todo");
   const [newPriority, setPriority] = useState<TicketPriority>("normal");
+  const [newProjectId, setProjectId] = useState<string | null>(null);
+  const [newSprintId, setSprintId] = useState<string | null>(null);
+  const [estimateDraft, setEstimateDraft] = useState<string | null>(null);
+  const [newDueDate, setDueDate] = useState<string>("");
+  const [newLabelIds, setNewLabelIds] = useState<string[]>([]);
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft>({});
   const savedTitle = ticket?.title ?? "";
   const savedDescription = ticket?.description ?? "";
@@ -103,6 +109,14 @@ export function TicketDialog({
   const crew = ticket ? ticket.assigneeGroupId : newCrew;
   const assignee = ticket ? ticket.assigneeUserId : newAssignee;
   const priority = ticket?.priority ?? newPriority;
+  const estimateText =
+    estimateDraft !== null
+      ? estimateDraft
+      : ticket?.estimateHours != null
+        ? String(ticket.estimateHours)
+        : "";
+  const dueDateValue = ticket ? (ticket.dueDate ? ticket.dueDate.slice(0, 10) : "") : newDueDate;
+  const activeLabelIds = ticket ? (ticket.labelIds ?? []) : newLabelIds;
   const titleChanged = title !== savedTitle;
   const descriptionChanged = description !== savedDescription;
   const textChanged = titleChanged || descriptionChanged;
@@ -113,6 +127,26 @@ export function TicketDialog({
   const membersQuery = useQuery(
     queries.spaces.members.list.queryOptions({ input: spaceId ? { spaceId } : skipToken }),
   );
+  const plansQuery = useQuery({
+    ...queries.boards.plans.queryOptions(),
+    enabled: !ticket,
+  });
+  const labelsQueryOptions = queries.workspaceSettings?.labels?.list?.queryOptions
+    ? queries.workspaceSettings.labels.list.queryOptions({
+        input: spaceId ? { spaceId } : undefined,
+      })
+    : { queryKey: ["ticket-dialog-labels-disabled"] as const, queryFn: async () => null };
+  const labelsQuery = useQuery({
+    ...labelsQueryOptions,
+    enabled: Boolean(queries.workspaceSettings?.labels?.list),
+  });
+  const projectOptions = (plansQuery.data ?? []).filter(
+    (plan) => plan.kind === "project" && !plan.archivedAt,
+  );
+  const sprintOptions = (plansQuery.data ?? []).filter(
+    (plan) => plan.kind === "sprint" && !plan.archivedAt,
+  );
+  const taskLabels = labelsQuery.data?.labels ?? [];
   const queryClient = useQueryClient();
   const commentsOptions = queries.tickets.comments.queryOptions({
     input: ticket ? { ticketId: ticket.id } : skipToken,
@@ -129,17 +163,32 @@ export function TicketDialog({
           ...(titleChanged ? { title } : {}),
           ...(descriptionChanged ? { description } : {}),
         });
-      else
+      else {
+        const parsedEstimate = estimateText.trim() === "" ? null : Number(estimateText.trim());
+        const estimateHours =
+          parsedEstimate !== null && Number.isFinite(parsedEstimate) && parsedEstimate >= 0
+            ? parsedEstimate
+            : undefined;
+        const dueDate = newDueDate
+          ? new Date(`${newDueDate}T00:00:00.000Z`).toISOString()
+          : undefined;
         await rpc.tickets.create({
           ...workflowDraft,
           title,
           description,
+          ...(workflowDraft.workflowId || newStatus === "todo" ? {} : { status: newStatus }),
           assigneeBotId: newCrew ? null : newOwner,
           assigneeGroupId: newOwner ? null : newCrew,
           ...(newAssignee ? { assigneeUserId: newAssignee } : {}),
           ...(newTriage ? { triagePending: true } : {}),
+          ...(newProjectId ? { projectId: newProjectId } : {}),
+          ...(newSprintId ? { sprintId: newSprintId } : {}),
+          ...(estimateHours !== undefined ? { estimateHours } : {}),
+          ...(dueDate ? { dueDate } : {}),
+          ...(newLabelIds.length > 0 ? { labelIds: newLabelIds } : {}),
           priority: newPriority,
         });
+      }
     },
     stale: [queries.tickets.list.key(), queries.tickets.get.key()],
     closesScreen: true,
@@ -290,16 +339,17 @@ export function TicketDialog({
           </Link>
         ) : null}
       </Field>
-      {ticket && !ticket.workflowId ? (
+      {(!ticket && !workflowDraft.workflowId) || (ticket && !ticket.workflowId) ? (
         <Field>
           <FieldLabel htmlFor={`${formId}-status`}>
             <Trans>Status</Trans>
           </FieldLabel>
           <OptionSelect<TicketStatus>
             id={`${formId}-status`}
-            value={ticket.status}
+            value={ticket ? ticket.status : newStatus}
             onValueChange={(status) => {
-              if (status !== ticket.status) changeField({ id: ticket.id, status });
+              if (!ticket) setStatus(status);
+              else if (status !== ticket.status) changeField({ id: ticket.id, status });
             }}
             disabled={busy}
             options={TICKET_STATUSES.map((value) => ({ value, label: statuses[value] }))}
@@ -321,6 +371,123 @@ export function TicketDialog({
           options={TICKET_PRIORITIES.map((value) => ({ value, label: priorities[value] }))}
         />
       </Field>
+      {!ticket && projectOptions.length > 0 ? (
+        <Field>
+          <FieldLabel htmlFor={`${formId}-new-project`}>
+            <Trans>专项</Trans>
+          </FieldLabel>
+          <OptionSelect
+            id={`${formId}-new-project`}
+            value={newProjectId ?? UNASSIGNED_OWNER}
+            onValueChange={(value) => setProjectId(value || null)}
+            disabled={busy}
+            options={[
+              { value: UNASSIGNED_OWNER, label: t`不关联专项` },
+              ...projectOptions.map((plan) => ({ value: plan.id, label: plan.name })),
+            ]}
+          />
+        </Field>
+      ) : null}
+      {!ticket && sprintOptions.length > 0 ? (
+        <Field>
+          <FieldLabel htmlFor={`${formId}-new-sprint`}>
+            <Trans>迭代</Trans>
+          </FieldLabel>
+          <OptionSelect
+            id={`${formId}-new-sprint`}
+            value={newSprintId ?? UNASSIGNED_OWNER}
+            onValueChange={(value) => setSprintId(value || null)}
+            disabled={busy}
+            options={[
+              { value: UNASSIGNED_OWNER, label: t`不加入迭代` },
+              ...sprintOptions.map((plan) => ({ value: plan.id, label: plan.name })),
+            ]}
+          />
+        </Field>
+      ) : null}
+      <Field>
+        <FieldLabel htmlFor={`${formId}-estimate`}>
+          <Trans>估时（小时）</Trans>
+        </FieldLabel>
+        <Input
+          id={`${formId}-estimate`}
+          type="number"
+          min={0}
+          max={10000}
+          step="0.5"
+          placeholder={t`例如 2`}
+          value={estimateText}
+          disabled={busy}
+          onChange={(event) => setEstimateDraft(event.currentTarget.value)}
+          onBlur={() => {
+            if (!ticket || estimateDraft === null) return;
+            const trimmed = estimateDraft.trim();
+            const nextValue = trimmed === "" ? null : Number(trimmed);
+            setEstimateDraft(null);
+            if (nextValue !== null && (!Number.isFinite(nextValue) || nextValue < 0)) return;
+            if (nextValue !== (ticket.estimateHours ?? null)) {
+              changeField({ id: ticket.id, estimateHours: nextValue });
+            }
+          }}
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${formId}-due`}>
+          <Trans>截止日期</Trans>
+        </FieldLabel>
+        <Input
+          id={`${formId}-due`}
+          type="date"
+          value={dueDateValue}
+          disabled={busy}
+          onChange={(event) => {
+            const raw = event.currentTarget.value;
+            if (!ticket) {
+              setDueDate(raw);
+              return;
+            }
+            const nextIso = raw ? new Date(`${raw}T00:00:00.000Z`).toISOString() : null;
+            changeField({ id: ticket.id, dueDate: nextIso });
+          }}
+        />
+      </Field>
+      {taskLabels.length > 0 ? (
+        <Field className={ticket ? undefined : "sm:col-span-2"}>
+          <FieldLabel>
+            <Trans>标签</Trans>
+          </FieldLabel>
+          <div className="flex flex-wrap gap-1.5">
+            {taskLabels.map((label) => {
+              const selected = activeLabelIds.includes(label.id);
+              return (
+                <button
+                  key={label.id}
+                  type="button"
+                  disabled={busy}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-caption transition-colors ${
+                    selected
+                      ? "border-primary bg-primary/10 font-medium text-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted/60"
+                  }`}
+                  onClick={() => {
+                    const nextIds = selected
+                      ? activeLabelIds.filter((id) => id !== label.id)
+                      : [...activeLabelIds, label.id];
+                    if (!ticket) setNewLabelIds(nextIds);
+                    else changeField({ id: ticket.id, labelIds: nextIds });
+                  }}
+                >
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: label.color }}
+                  />
+                  <span>{label.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+      ) : null}
     </div>
   );
 

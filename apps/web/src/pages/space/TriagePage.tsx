@@ -1,9 +1,34 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Ticket, UpdateTicketInput } from "@rakazo/contracts";
-import { Badge, Button, Input, OptionSelect, Spinner, toast } from "@rakazo/ui-web";
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldLabel,
+  Input,
+  OptionSelect,
+  Spinner,
+  Textarea,
+  toast,
+} from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, Clock, Filter, Plus, RotateCcw, Settings2 } from "lucide-react";
-import { useState } from "react";
+import {
+  Archive,
+  Bot,
+  Check,
+  Clock,
+  Filter,
+  Plus,
+  RotateCcw,
+  Settings2,
+  Sparkles,
+} from "lucide-react";
+import { useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
@@ -18,6 +43,7 @@ type TriageTab = "ready" | "snoozed";
 
 export function TriagePage() {
   const { t } = useLingui();
+  const formId = useId();
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
   const priorities = useTicketPriorityLabels();
@@ -27,6 +53,10 @@ export function TriagePage() {
   const tab: TriageTab = rawTab === "snoozed" ? "snoozed" : "ready";
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [agentModalOpen, setAgentModalOpen] = useState(false);
+  const [agentBotId, setAgentBotId] = useState("");
+  const [agentTitle, setAgentTitle] = useState("");
+  const [agentBrief, setAgentBrief] = useState("");
 
   const listInput = {
     triage: tab,
@@ -51,6 +81,32 @@ export function TriagePage() {
     onSaved: () => {
       void queryClient.invalidateQueries({ queryKey: queries.tickets.list.key() });
       toast.success(t`已更新任务分拣状态`);
+    },
+  });
+
+  const createWithAgent = useSave({
+    save: async (input: { botId: string; title: string; brief: string }, rpc) => {
+      const created = await rpc.tickets.create({
+        title: input.title,
+        description: input.brief,
+        triagePending: true,
+      });
+      const summoned = await rpc.tickets.summon({
+        ticketId: created.id,
+        botId: input.botId,
+        message: `请结合以下需求描述协助梳理分拣任务，补充背景要点、验收标准与建议执行人：\n\n${input.brief}`,
+      });
+      return { ticketId: created.id, botId: summoned.botId };
+    },
+    stale: [queries.tickets.list.key()],
+    failed: t`用 Agent 创建分拣任务失败`,
+    onSaved: (res) => {
+      setAgentModalOpen(false);
+      setAgentTitle("");
+      setAgentBrief("");
+      void queryClient.invalidateQueries({ queryKey: queries.tickets.list.key() });
+      toast.success(t`已创建分拣任务并唤醒 Agent 处理`);
+      setSelectedId(res.ticketId);
     },
   });
 
@@ -127,6 +183,19 @@ export function TriagePage() {
               <Settings2 className="size-3.5" />
               <Trans>分拣规则</Trans>
             </Link>
+          ) : null}
+          {bots.length > 0 ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setAgentBotId((prev) => prev || bots[0]?.id || "");
+                setAgentModalOpen(true);
+              }}
+            >
+              <Sparkles className="size-3.5" />
+              <Trans>用 Agent 创建</Trans>
+            </Button>
           ) : null}
           <Button size="sm" onClick={() => setSelectedId("new")}>
             <Plus className="size-4" />
@@ -256,6 +325,94 @@ export function TriagePage() {
           onClose={() => setSelectedId(null)}
           onOpen={setSelectedId}
         />
+      ) : null}
+      {agentModalOpen ? (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && !createWithAgent.pending && setAgentModalOpen(false)}
+        >
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Bot className="size-4 text-primary" />
+                <Trans>用 Agent 创建分拣任务</Trans>
+              </DialogTitle>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const botId = agentBotId || bots[0]?.id;
+                if (!botId || !agentTitle.trim() || !agentBrief.trim()) return;
+                createWithAgent.run({
+                  botId,
+                  title: agentTitle.trim(),
+                  brief: agentBrief.trim(),
+                });
+              }}
+            >
+              {createWithAgent.error ? (
+                <Notice tone="error">{errorText(createWithAgent.error)}</Notice>
+              ) : null}
+              <Field>
+                <FieldLabel htmlFor={`${formId}-agent-bot`}>
+                  <Trans>协办 Agent</Trans>
+                </FieldLabel>
+                <OptionSelect
+                  id={`${formId}-agent-bot`}
+                  value={agentBotId || bots[0]?.id || ""}
+                  options={bots.map((bot) => ({ value: bot.id, label: bot.name }))}
+                  onValueChange={setAgentBotId}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-agent-title`}>
+                  <Trans>任务主题</Trans>
+                </FieldLabel>
+                <Input
+                  id={`${formId}-agent-title`}
+                  value={agentTitle}
+                  required
+                  placeholder={t`例如：梳理下周发布前的接口安全检查清单`}
+                  onChange={(event) => setAgentTitle(event.currentTarget.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-agent-brief`}>
+                  <Trans>自然语言需求说明</Trans>
+                </FieldLabel>
+                <Textarea
+                  id={`${formId}-agent-brief`}
+                  className="min-h-28"
+                  value={agentBrief}
+                  required
+                  placeholder={t`描述背景、目标或约束，提交后将自动进入分拣台并唤醒所选 Agent 补充结构化任务信息...`}
+                  onChange={(event) => setAgentBrief(event.currentTarget.value)}
+                />
+              </Field>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={createWithAgent.pending}
+                  onClick={() => setAgentModalOpen(false)}
+                >
+                  <Trans>取消</Trans>
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={createWithAgent.pending || !agentTitle.trim() || !agentBrief.trim()}
+                >
+                  {createWithAgent.pending ? (
+                    <Trans>创建并唤醒中…</Trans>
+                  ) : (
+                    <Trans>创建并唤醒 Agent</Trans>
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );

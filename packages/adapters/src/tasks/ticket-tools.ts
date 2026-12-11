@@ -10,7 +10,6 @@ import { sliceWellFormed } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
   allocateTicketNumber,
-  deliverInbox,
   ensureBoard,
   findTicket,
   listTicketComments,
@@ -250,8 +249,15 @@ export async function createTicket(
     userId: string;
     title: string;
     description?: string;
+    status?: string;
     priority?: string;
+    projectId?: string | null;
+    sprintId?: string | null;
+    estimateHours?: number | null;
+    dueDate?: string | null;
+    labelIds?: string[];
     ownerBotId?: string | null;
+    assigneeGroupId?: string | null;
     assigneeUserId?: string | null;
     triagePending?: boolean;
   },
@@ -290,7 +296,15 @@ export async function createTicket(
         number,
         title: data.title,
         description: data.description ?? null,
+        ...(data.status && !workflow.data.status ? { status: data.status } : {}),
         priority: data.priority,
+        ...(data.projectId ? { projectId: data.projectId } : {}),
+        ...(data.sprintId ? { sprintId: data.sprintId } : {}),
+        ...(data.estimateHours !== undefined ? { estimateHours: data.estimateHours } : {}),
+        ...(data.dueDate !== undefined
+          ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
+          : {}),
+        ...(data.labelIds ? { labelIds: data.labelIds } : {}),
         assigneeBotId: data.assigneeBotId ?? null,
         ...(data.assigneeGroupId ? { assigneeGroupId: data.assigneeGroupId } : {}),
         ...(data.assigneeUserId ? { assigneeUserId: data.assigneeUserId } : {}),
@@ -333,9 +347,13 @@ export async function updateTicket(
     description?: string | null;
     priority?: string | null;
     status?: string;
+    estimateHours?: number | null;
+    dueDate?: string | null;
+    labelIds?: string[];
     archived?: boolean;
     ownerBotId?: string | null;
     ownerGroupId?: string | null;
+    assigneeGroupId?: string | null;
     assigneeUserId?: string | null;
     triage?: UpdateTicketInput["triage"];
   },
@@ -343,7 +361,7 @@ export async function updateTicket(
   const parsed = UpdateTicketInput.safeParse({
     ...input,
     assigneeBotId: input.ownerBotId,
-    assigneeGroupId: input.ownerGroupId,
+    assigneeGroupId: input.ownerGroupId === undefined ? input.assigneeGroupId : input.ownerGroupId,
   });
   if (!parsed.success) return { error: ticketInputError(parsed.error) };
   const data = parsed.data;
@@ -381,6 +399,11 @@ export async function updateTicket(
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(data.priority !== undefined ? { priority: data.priority ?? "normal" } : {}),
+        ...(data.estimateHours !== undefined ? { estimateHours: data.estimateHours } : {}),
+        ...(data.dueDate !== undefined
+          ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
+          : {}),
+        ...(data.labelIds !== undefined ? { labelIds: data.labelIds } : {}),
         ...(data.assigneeBotId !== undefined ? { assigneeBotId: data.assigneeBotId } : {}),
         ...(data.assigneeGroupId !== undefined ? { assigneeGroupId: data.assigneeGroupId } : {}),
         ...(data.assigneeUserId !== undefined ? { assigneeUserId: data.assigneeUserId } : {}),
@@ -398,7 +421,9 @@ export async function updateTicket(
     });
     const reassigned = row.assigneeBotId !== current.assigneeBotId;
     const restored = current.archivedAt !== null && row.archivedAt === null;
-    const actor = input.botId ? { type: "bot" as const, id: input.botId } : { type: "user" as const, id: input.userId };
+    const actor = input.botId
+      ? { type: "bot" as const, id: input.botId }
+      : { type: "user" as const, id: input.userId };
     if (row.status !== current.status || row.stageKey !== current.stageKey) {
       await recordTicketEvent(tx, {
         spaceId: input.spaceId,

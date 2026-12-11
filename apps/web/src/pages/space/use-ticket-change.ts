@@ -12,7 +12,17 @@ import { errorText } from "../../lib/query/user-error";
 
 export type TicketChange = Pick<Ticket, "id"> &
   Partial<
-    Pick<Ticket, "priority" | "status" | "assigneeBotId" | "assigneeGroupId" | "assigneeUserId">
+    Pick<
+      Ticket,
+      | "priority"
+      | "status"
+      | "estimateHours"
+      | "dueDate"
+      | "labelIds"
+      | "assigneeBotId"
+      | "assigneeGroupId"
+      | "assigneeUserId"
+    >
   > & {
     stageKey?: string;
     archived?: boolean;

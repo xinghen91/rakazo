@@ -3923,6 +3923,9 @@ model Ticket {
   description     String?
   status          String    @default("todo")
   priority        String?
+  estimateHours   Float?
+  dueDate         DateTime?
+  labelIds        String[]  @default([])
   assigneeBotId   String?
   assigneeBot     Bot?      @relation("TicketAssigneeBot", fields: [assigneeBotId], references: [id], onDelete: SetNull)
   assigneeGroupId String?

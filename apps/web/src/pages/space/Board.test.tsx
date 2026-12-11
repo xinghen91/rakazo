@@ -139,6 +139,7 @@ beforeEach(() => {
   // Retry and reconnect waits are jittered; pin them to their unjittered values.
   vi.spyOn(Math, "random").mockReturnValue(0);
   api.boards.workflows.mockReset().mockResolvedValue({ workflows: [], canManage: false });
+  api.boards.plans.mockReset().mockResolvedValue([]);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
@@ -367,7 +368,7 @@ it("moves a ticket between two workflow stages in the same status category", asy
   }
 });
 
-it("creates an unassigned ticket without configured bots or a status picker", async () => {
+it("creates an unassigned ticket without configured bots and exposes the status picker", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   api.bots.list.mockResolvedValue([]);
   api.tickets.list.mockResolvedValue({ tickets: [] });
@@ -382,7 +383,7 @@ it("creates an unassigned ticket without configured bots or a status picker", as
     );
     expect(
       Array.from(page.container.querySelectorAll("label")).map((label) => label.textContent),
-    ).not.toContain("Status");
+    ).toContain("Status");
     const input = page.container.querySelector<HTMLInputElement>('input[id$="-title"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(

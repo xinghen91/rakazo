@@ -17,11 +17,20 @@ import {
   Textarea,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Archive, CalendarRange, ExternalLink, IterationCcw, Pencil, Plus } from "lucide-react";
+import {
+  Archive,
+  CalendarRange,
+  ExternalLink,
+  IterationCcw,
+  Pencil,
+  Plus,
+  Settings2,
+} from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { selectedSpaceId } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { TicketDialog } from "./TicketDialog";
 import { SprintBurnupChart } from "./TicketPlans";
@@ -46,6 +55,14 @@ export function SprintsPage() {
   const plansQuery = useQuery(queries.boards.plans.queryOptions());
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
+  const spacesQuery = useQuery(queries.spaces.list.queryOptions());
+  const activeSpaceId = selectedSpaceId() ?? spacesQuery.data?.current?.id ?? "";
+  const taskSettingsQuery = useQuery({
+    ...queries.spaceTaskSettings.get.queryOptions({
+      input: activeSpaceId ? { spaceId: activeSpaceId } : undefined,
+    }),
+    enabled: Boolean(activeSpaceId),
+  });
 
   const sprints = useMemo(
     () => (plansQuery.data ?? []).filter((plan) => plan.kind === "sprint"),
@@ -155,6 +172,22 @@ export function SprintsPage() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
+          {taskSettingsQuery.data ? (
+            <Badge variant="outline" className="hidden sm:inline-flex">
+              {taskSettingsQuery.data.sprintMode === "auto"
+                ? t`自动周期 · ${taskSettingsQuery.data.sprintLengthDays}天`
+                : t`手动迭代模式`}
+            </Badge>
+          ) : null}
+          {activeSpaceId ? (
+            <Link
+              to={`/app/board/settings/spaces/${activeSpaceId}/task`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-caption font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Settings2 className="size-3.5" />
+              <Trans>迭代配置</Trans>
+            </Link>
+          ) : null}
           <Button size="sm" onClick={() => openEditor()}>
             <Plus className="size-4" />
             <Trans>新建迭代</Trans>

@@ -92,7 +92,12 @@ export const TicketCommentSchema = z.object({
 });
 export type TicketComment = z.infer<typeof TicketCommentSchema>;
 
-export const TicketSettingName = z.string().trim().min(1).max(80).refine(hasNoNulByte, NO_NUL_MESSAGE);
+export const TicketSettingName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine(hasNoNulByte, NO_NUL_MESSAGE);
 export const TicketSettingKey = z
   .string()
   .min(1)
@@ -195,6 +200,9 @@ export const TicketSchema = z.object({
   description: z.string().nullable(),
   status: TicketStatusSchema,
   priority: TicketPrioritySchema,
+  estimateHours: z.number().min(0).max(10000).nullish(),
+  dueDate: IsoDate.nullish(),
+  labelIds: z.array(Id).max(20).optional(),
   assigneeBotId: Id.nullable(),
   assigneeGroupId: Id.nullable(),
   assigneeUserId: Id.nullish(),
@@ -294,7 +302,13 @@ export const CreateTicketInput = z.object({
   boardId: Id.optional(),
   title: z.string().trim().min(1).max(TICKET_TITLE_MAX_LENGTH),
   description: z.string().max(TICKET_DESCRIPTION_MAX_LENGTH).optional(),
+  status: TicketStatusSchema.optional(),
   priority: TicketPrioritySchema.default(DEFAULT_TICKET_PRIORITY),
+  projectId: Id.nullish(),
+  sprintId: Id.nullish(),
+  estimateHours: z.number().min(0).max(10000).nullish(),
+  dueDate: IsoDate.nullish(),
+  labelIds: z.array(Id).max(20).optional(),
   assigneeBotId: Id.nullish(),
   assigneeGroupId: Id.nullish(),
   assigneeUserId: Id.nullish(),
@@ -309,6 +323,9 @@ export const UpdateTicketInput = z.object({
   description: z.string().max(TICKET_DESCRIPTION_MAX_LENGTH).nullable().optional(),
   priority: TicketPrioritySchema.nullable().optional(),
   status: TicketStatusSchema.optional(),
+  estimateHours: z.number().min(0).max(10000).nullish(),
+  dueDate: IsoDate.nullish(),
+  labelIds: z.array(Id).max(20).optional(),
   archived: z.boolean().optional(),
   assigneeBotId: Id.nullish(),
   assigneeGroupId: Id.nullish(),
