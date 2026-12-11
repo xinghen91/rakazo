@@ -77,6 +77,7 @@ import { contentRoutes } from "./routes/content.js";
 import { createRouterContext } from "./routes/context.js";
 import { credentialProviderRoutes } from "./routes/credential-providers.js";
 import { devicesRoutes } from "./routes/devices.js";
+import { documentsRoutes } from "./routes/documents.js";
 import { mailRoutes } from "./routes/mail.js";
 import { mcpRoutes } from "./routes/mcp.js";
 import { memoryRoutes } from "./routes/memory.js";
@@ -268,6 +269,7 @@ export function createRouter(deps: RouterDeps) {
     ...messagingRoutes(ctx),
     ...contentRoutes(ctx),
     ...pagesRoutes(ctx),
+    ...documentsRoutes(ctx),
     ...pinsRoutes(ctx),
     ...collectionsRoutes(ctx),
     ...calendarRoutes(ctx),

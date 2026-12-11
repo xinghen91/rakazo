@@ -19,7 +19,10 @@ const state = vi.hoisted(() => ({
 }));
 const { rpc, header, alert } = state;
 vi.mock("../api/api", () => ({
-  rpc: state.rpc,
+  rpc: (procedure: string, ...args: unknown[]) =>
+    procedure === "boards/sharedViews"
+      ? Promise.resolve({ canManage: false, views: [] })
+      : state.rpc(procedure, ...args),
   currentApiBase: () => "http://api.test",
   selectedSpaceId: () => "space-1",
   captureApiRequestContext: async (spaceId: string | null = "space-1") => ({
@@ -159,6 +162,7 @@ it("keeps an older server's board tickets out of the archive view", async () => 
     { id: "board", label: "All tickets", selected: true },
     { id: "open", label: "Open tickets", selected: false },
     { id: "archived", label: "Archived", selected: false },
+    { id: "organization-mine", label: "My tickets across spaces" },
   ]);
   await act(async () => filterMenu.onSelect("archived"));
 

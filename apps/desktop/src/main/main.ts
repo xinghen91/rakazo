@@ -147,6 +147,7 @@ import { isMcpOAuthServerId, mcpOAuthPartition } from "./windows/window-open.js"
 process.setSourceMapsEnabled(true);
 installDesktopEarlyErrorReporting();
 const PERFORMANCE_USER_DATA = process.env.RAKAZO_PERFORMANCE_USER_DATA;
+const localBuild = process.env.RAKAZO_DESKTOP_LOCAL_BUILD === "1";
 /** Test hook: where the app-managed stack answers. Mode `new` still requires loopback. */
 const LOCAL_WEB_URL = process.env.RAKAZO_LOCAL_WEB_URL?.trim() || DEFAULT_LOCAL_WEB_URL;
 const DESKTOP_STACK_PROBE_PATH = "/.well-known/rakazo-desktop-stack";
@@ -160,7 +161,7 @@ const updaterEnvironment = {
   // A `--dir` build has no update feed to read.
   packaged: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml")),
   version: app.getVersion(),
-  disabled: process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1",
+  disabled: localBuild || process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1",
   installedVersion: process.platform === "darwin" ? installedBundleVersion : undefined,
 };
 let hostScreen: HostScreen | undefined;
@@ -576,7 +577,7 @@ const deepLinks = hasSingleInstanceLock
 if (!hasSingleInstanceLock) app.quit();
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
-  if (app.isPackaged) app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
+  if (app.isPackaged && !localBuild) app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
   installSessionPermissions(session.defaultSession, permissionTarget);
   const userDataDir = app.getPath("userData");
   startDesktopLocale(

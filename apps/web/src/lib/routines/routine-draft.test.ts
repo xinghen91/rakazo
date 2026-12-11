@@ -154,6 +154,7 @@ it("reads each trigger's words as a comma list, keeping only the triggers it sti
       githubEnabled: false,
       messageProvider: null,
       emailSenders: null,
+      taskEvents: false,
       watch: null,
     });
   expect(read(" invoice, past due ,, invoice")).toEqual({
@@ -190,6 +191,7 @@ it("keeps a trigger's field conditions with its words, and sends the change when
       githubEnabled: false,
       messageProvider: null,
       emailSenders: null,
+      taskEvents: false,
       watch: null,
     });
   expect(read({})).toEqual({ filters: savedEventFilters, edited: false });

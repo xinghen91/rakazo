@@ -59,6 +59,7 @@ import {
   notifyRun,
   runSendsFinishNotification,
 } from "./run-notifications.js";
+import { recordRunTicketEvent } from "./run-ticket-events.js";
 import {
   flushPendingTools,
   flushProgress,
@@ -203,6 +204,7 @@ export async function completeRun(ctx: RunContext) {
   });
   if (!completed) return;
   ctx.stopHeartbeatAfterCompletion();
+  await recordRunTicketEvent(deps.prisma, run, { kind: "run_completed" });
   if (run.trigger === "routine" && run.routineId) {
     await clearRoutineBackoff(deps, { routineId: run.routineId, userId: run.userId });
     await deleteSpentRoutine(deps, {

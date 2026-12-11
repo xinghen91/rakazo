@@ -60,3 +60,65 @@ export async function wakeTicketAssignee(
   if (!run) return;
   await wakeRun(deps.jobs, run.id);
 }
+
+/**
+ * Assigning a crew wakes its leader. HiFox runs crew-delegated work through the
+ * leader, who then splits it across the crew's members.
+ */
+export async function wakeTicketCrewLeader(
+  deps: { prisma: PrismaClient; jobs: JobPublisher; deploymentLabs?: readonly LabFeature[] },
+  input: { spaceId: string; ticketId: string; groupId: string },
+): Promise<void> {
+  const run = await deps.prisma.$transaction(async (tx) => {
+    const ticket = await tx.ticket.findFirst({
+      where: {
+        id: input.ticketId,
+        spaceId: input.spaceId,
+        assigneeGroupId: input.groupId,
+        archivedAt: null,
+      },
+      include: { board: { select: { ticketPrefix: true } } },
+    });
+    if (!ticket) return null;
+    const status = TicketStatusSchema.safeParse(ticket.status);
+    if (!status.success || isTicketCompletedStatus(status.data)) return null;
+    // The leader is the crew member the owner first added, which is how the group
+    // UI presents it; every member is an agent in the same space.
+    const group = await tx.chatGroup.findFirst({
+      where: { id: input.groupId, spaceId: input.spaceId, archivedAt: null },
+      select: { thread: { select: { id: true } }, members: { select: { botId: true } } },
+    });
+    const leaderBotId = group?.members[0]?.botId;
+    if (!group?.thread || !leaderBotId) return null;
+    const bot = await tx.bot.findFirst({
+      where: { id: leaderBotId, spaceId: input.spaceId, archivedAt: null },
+      select: { id: true, userId: true, thread: { select: { id: true } } },
+    });
+    if (!bot?.thread) return null;
+    const owner = await tx.user.findUnique({ where: { id: bot.userId }, select: { labs: true } });
+    if (!hasLab(resolveLabs(owner?.labs, deps.deploymentLabs), "board")) return null;
+    const task = await tx.task.create({
+      data: {
+        spaceId: input.spaceId,
+        botId: bot.id,
+        threadId: bot.thread.id,
+        userId: bot.userId,
+        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
+        status: "queued",
+      },
+    });
+    return tx.run.create({
+      data: {
+        spaceId: input.spaceId,
+        botId: bot.id,
+        threadId: bot.thread.id,
+        userId: bot.userId,
+        taskId: task.id,
+        trigger: "tickets",
+        status: "queued",
+      },
+    });
+  });
+  if (!run) return;
+  await wakeRun(deps.jobs, run.id);
+}

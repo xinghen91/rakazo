@@ -179,6 +179,18 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     ownerRelation: "collection",
     searchTokens: "prefix",
   },
+  DocItem: {
+    table: "doc_items",
+    fields: { body: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "library",
+  },
+  TicketConversation: {
+    table: "ticket_conversations",
+    fields: { body: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "ticket",
+  },
   /** A bot's inbox. Recipients and file names stay plaintext; `key` and `messageId` are lookups. */
   BotEmailMessage: {
     table: "bot_email_messages",

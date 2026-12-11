@@ -13,12 +13,22 @@ import {
   CommentTicketInput,
   CreateTicketInput,
   GetTicketInput,
+  ImportTicketsInput,
+  ImportTicketsOutput,
   ListTicketsInput,
   ListTicketsOutput,
   MoveTicketInput,
+  MoveTicketSpaceInput,
+  MyTicketsInput,
+  MyTicketsPage,
   RenameBoardInput,
+  SaveBoardViewInput,
+  SavedBoardView,
+  SaveTicketWorkflow,
   TicketCommentSchema,
+  TicketFieldValues,
   TicketSchema,
+  TicketWorkflow,
   UpdateTicketInput,
 } from "./board.js";
 import {
@@ -39,6 +49,19 @@ import {
   SaveCollectionRecordInput,
   UpdateCollectionInput,
 } from "./collections.js";
+import {
+  CreateDocumentItemInput,
+  CreateDocumentLibraryInput,
+  DocumentItemDetail,
+  DocumentItemKey,
+  DocumentItemSummary,
+  DocumentLibrarySummary,
+  ImportDocumentItemsInput,
+  ListDocumentItemsInput,
+  ListDocumentItemsOutput,
+  UpdateDocumentItemInput,
+  UpdateDocumentLibraryInput,
+} from "./document-library.js";
 import { ImageMarksSchema } from "./image-markup.js";
 import {
   CreateMailLabelInput,
@@ -82,21 +105,153 @@ import {
   PageVisibilitySchema,
 } from "./pages.js";
 import { SidebarPinSchema, SidebarPinTargetInput } from "./sidebar-pins.js";
+import {
+  CrewEvaluationSchema,
+  CustomFieldSchema,
+  OrgTaskLinkTypeSchema,
+  OrgTaskStatusSchema,
+  ReorderTaskStatusesInput,
+  SaveCrewEvaluationInput,
+  SaveCustomFieldInput,
+  SaveTaskLinkTypeInput,
+  SaveTaskStatusInput,
+  SaveTicketTypeFieldsInput,
+  SaveTicketTypeStatusesInput,
+  SummonTicketInput,
+  SummonTicketResult,
+} from "./task-config.js";
+import {
+  InboxStatsSchema,
+  ListInboxInput,
+  ListInboxOutput,
+  TicketEventSchema,
+} from "./ticket-activity.js";
+import { TicketAttachment, TicketAttachmentContent } from "./ticket-attachment.js";
+import {
+  LinkTicketConversation,
+  TicketConversationArchive,
+  TicketConversationKey,
+  TicketConversationSummary,
+} from "./ticket-conversation.js";
+import { ChangeTicketLink, TicketLinkResult } from "./ticket-link.js";
+import {
+  AssignTicketPlanInput,
+  SaveProjectSpacesInput,
+  SaveTicketPlanInput,
+  SprintBurnup,
+  TicketPlan,
+} from "./ticket-plan.js";
 
 export const artifactsRpc = {
+  documents: {
+    libraries: oc.output(z.array(DocumentLibrarySummary)),
+    createLibrary: oc.input(CreateDocumentLibraryInput).output(DocumentLibrarySummary),
+    updateLibrary: oc.input(UpdateDocumentLibraryInput).output(DocumentLibrarySummary),
+    removeLibrary: oc
+      .input(z.object({ libraryId: Id }))
+      .output(z.object({ removed: z.literal(true) })),
+    list: oc.input(ListDocumentItemsInput).output(ListDocumentItemsOutput),
+    get: oc.input(DocumentItemKey).output(DocumentItemDetail),
+    create: oc.input(CreateDocumentItemInput).output(DocumentItemSummary),
+    update: oc.input(UpdateDocumentItemInput).output(DocumentItemSummary),
+    remove: oc.input(DocumentItemKey).output(z.object({ removed: z.boolean() })),
+    import: oc.input(ImportDocumentItemsInput).output(
+      z.object({
+        added: z.number().int().nonnegative(),
+        skipped: z.number().int().nonnegative(),
+      }),
+    ),
+  },
   boards: {
     list: oc.output(z.array(BoardSchema)),
     get: oc.output(BoardSchema),
     rename: oc.input(RenameBoardInput).output(BoardSchema),
+    plans: oc.output(z.array(TicketPlan)),
+    workflows: oc.output(z.object({ canManage: z.boolean(), workflows: z.array(TicketWorkflow) })),
+    saveWorkflow: oc.input(SaveTicketWorkflow).output(TicketWorkflow),
+    savePlan: oc.input(SaveTicketPlanInput).output(z.object({ id: Id })),
+    saveProjectSpaces: oc
+      .input(SaveProjectSpacesInput)
+      .output(z.object({ saved: z.literal(true) })),
+    assignPlan: oc.input(AssignTicketPlanInput).output(z.object({ assigned: z.literal(true) })),
+    sprintBurnup: oc.input(z.object({ sprintId: Id })).output(SprintBurnup),
+    views: oc.output(z.array(SavedBoardView)),
+    saveView: oc.input(SaveBoardViewInput).output(SavedBoardView),
+    sharedViews: oc.output(z.object({ canManage: z.boolean(), views: z.array(SavedBoardView) })),
+    saveSharedView: oc.input(SaveBoardViewInput).output(SavedBoardView),
+    removeSharedView: oc.input(z.object({ id: Id })).output(z.object({ removed: z.boolean() })),
+    removeView: oc.input(z.object({ id: Id })).output(z.object({ removed: z.boolean() })),
+    taskStatuses: oc.output(
+      z.object({ canManage: z.boolean(), statuses: z.array(OrgTaskStatusSchema) }),
+    ),
+    saveTaskStatus: oc.input(SaveTaskStatusInput).output(OrgTaskStatusSchema),
+    archiveTaskStatus: oc
+      .input(z.object({ id: Id }))
+      .output(z.object({ archived: z.boolean(), affected: z.number().int().nonnegative() })),
+    reorderTaskStatuses: oc
+      .input(ReorderTaskStatusesInput)
+      .output(z.object({ reordered: z.literal(true) })),
+    customFields: oc.output(
+      z.object({ canManage: z.boolean(), fields: z.array(CustomFieldSchema) }),
+    ),
+    saveCustomField: oc.input(SaveCustomFieldInput).output(CustomFieldSchema),
+    archiveCustomField: oc
+      .input(z.object({ id: Id }))
+      .output(z.object({ archived: z.boolean(), affected: z.number().int().nonnegative() })),
+    linkTypes: oc.output(
+      z.object({ canManage: z.boolean(), linkTypes: z.array(OrgTaskLinkTypeSchema) }),
+    ),
+    saveLinkType: oc.input(SaveTaskLinkTypeInput).output(OrgTaskLinkTypeSchema),
+    archiveLinkType: oc
+      .input(z.object({ id: Id }))
+      .output(z.object({ archived: z.boolean(), affected: z.number().int().nonnegative() })),
+    saveTypeStatuses: oc
+      .input(SaveTicketTypeStatusesInput)
+      .output(z.object({ saved: z.literal(true) })),
+    saveTypeFields: oc
+      .input(SaveTicketTypeFieldsInput)
+      .output(z.object({ saved: z.literal(true) })),
+  },
+  inbox: {
+    list: oc.input(ListInboxInput).output(ListInboxOutput),
+    stats: oc.output(InboxStatsSchema),
+    read: oc.input(z.object({ id: Id })).output(z.object({ read: z.literal(true) })),
+    unread: oc.input(z.object({ id: Id })).output(z.object({ read: z.literal(false) })),
+    snooze: oc
+      .input(z.object({ id: Id, until: z.string().datetime() }))
+      .output(z.object({ snoozed: z.literal(true) })),
+    clear: oc.input(z.object({ id: Id })).output(z.object({ cleared: z.literal(true) })),
+    restore: oc.input(z.object({ id: Id })).output(z.object({ cleared: z.literal(false) })),
+    readAll: oc.output(z.object({ read: z.literal(true) })),
   },
   tickets: {
     list: oc.input(ListTicketsInput).output(ListTicketsOutput),
+    mine: oc.input(MyTicketsInput).output(MyTicketsPage),
+    fields: oc.input(z.object({ ticketId: Id })).output(TicketFieldValues),
+    mineChanges: oc.output(eventIterator(z.enum(["changed", "heartbeat"]))),
     get: oc.input(GetTicketInput).output(TicketSchema),
     create: oc.input(CreateTicketInput).output(TicketSchema),
+    import: oc.input(ImportTicketsInput).output(ImportTicketsOutput),
     update: oc.input(UpdateTicketInput).output(TicketSchema),
     move: oc.input(MoveTicketInput).output(TicketSchema),
+    moveSpace: oc.input(MoveTicketSpaceInput).output(TicketSchema),
     comment: oc.input(CommentTicketInput).output(TicketCommentSchema),
     comments: oc.input(z.object({ ticketId: Id })).output(z.array(TicketCommentSchema)),
+    timeline: oc.input(z.object({ ticketId: Id })).output(z.array(TicketEventSchema)),
+    saveCrewEvaluation: oc.input(SaveCrewEvaluationInput).output(CrewEvaluationSchema),
+    crewEvaluations: oc.input(z.object({ ticketId: Id })).output(z.array(CrewEvaluationSchema)),
+    summon: oc.input(SummonTicketInput).output(SummonTicketResult),
+    links: oc.input(z.object({ ticketId: Id })).output(z.array(TicketLinkResult)),
+    changeLink: oc.input(ChangeTicketLink).output(z.object({ changed: z.boolean() })),
+    conversations: oc.input(z.object({ ticketId: Id })).output(z.array(TicketConversationSummary)),
+    conversationArchive: oc.input(TicketConversationKey).output(TicketConversationArchive),
+    linkConversation: oc.input(LinkTicketConversation).output(z.object({ changed: z.boolean() })),
+    unlinkConversation: oc.input(TicketConversationKey).output(z.object({ changed: z.boolean() })),
+    attachments: oc.input(z.object({ ticketId: Id })).output(z.array(TicketAttachment)),
+    attachment: oc
+      .input(z.object({ ticketId: Id, attachmentId: Id }))
+      .output(TicketAttachmentContent),
+    attach: oc.input(TicketAttachmentContent.extend({ ticketId: Id })).output(TicketAttachment),
   },
   artifacts: {
     list: oc.input(botId).output(z.array(ArtifactSchema)),

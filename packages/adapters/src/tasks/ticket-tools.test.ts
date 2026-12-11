@@ -321,6 +321,7 @@ function mutationDeps(initial = ticket()) {
   let current = initial;
   const changes = vi.fn(async (_change: { wakeAssignee: boolean }) => {});
   const tx = {
+    ticketWorkflow: { findFirst: vi.fn().mockResolvedValue(null) },
     board: { update: vi.fn(async () => ({ nextNumber: 2 })) },
     ticket: {
       findFirst: vi.fn(async () => current),
@@ -481,7 +482,7 @@ describe("ticket mutations", () => {
   it("uses public parameter names and keeps blank comments rejected", async () => {
     const s = mutationDeps();
     await expect(
-      createTicket(s.deps, { spaceId: "ws", userId: "user-1", title: "Ship" }),
+      createTicket(s.deps, { spaceId: "ws", userId: "user-1", title: "Ship", ownerBotId: "" }),
     ).resolves.toHaveProperty("error", expect.stringContaining("ownerBotId"));
     const result = await commentTicket(s.deps, { spaceId: "ws", id: "", body: " " });
     expect(result).toHaveProperty("error", expect.stringContaining("id:"));
@@ -490,6 +491,33 @@ describe("ticket mutations", () => {
     expect(s.prisma.board.findUnique).not.toHaveBeenCalled();
     expect(s.prisma.$transaction).not.toHaveBeenCalled();
     expect(s.changes).not.toHaveBeenCalled();
+  });
+
+  it("does not look up or wake a bot for an unassigned ticket", async () => {
+    const { deps, changes, prisma } = mutationDeps();
+    const result = await createTicket(deps, { spaceId: "ws", userId: "user-1", title: "Triage" });
+    expect(result).toHaveProperty("ticket.assigneeBotId", null);
+    expect(prisma.bot.findFirst).not.toHaveBeenCalled();
+    expect(changes).toHaveBeenCalledOnce();
+    expect(changes).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeBotId: null, wakeAssignee: false }),
+    );
+  });
+
+  it("clears an existing assignee without waking a bot", async () => {
+    const { deps, changes, prisma } = mutationDeps(ticket({ assigneeBotId: "bot-2" }));
+    const result = await updateTicket(deps, {
+      spaceId: "ws",
+      userId: "user-1",
+      id: "t1",
+      ownerBotId: null,
+    });
+    expect(result).toHaveProperty("ticket.assigneeBotId", null);
+    expect(prisma.bot.findFirst).not.toHaveBeenCalled();
+    expect(changes).toHaveBeenCalledOnce();
+    expect(changes).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeBotId: null, wakeAssignee: false }),
+    );
   });
 
   it("allocates a number and wakes the assigned bot once", async () => {

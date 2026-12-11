@@ -41,6 +41,7 @@ import {
   EventWhereList,
   InboundTriggerCard,
   MessageTriggerCard,
+  TaskEventsTriggerCard,
   WatchTriggerCard,
 } from "./routine-editor/trigger-cards";
 
@@ -128,6 +129,7 @@ export function RoutineEditor({
     draft.githubEnabled ||
     Boolean(draft.messageProvider) ||
     Boolean(draft.emailSenders) ||
+    draft.taskEvents ||
     Boolean(draft.watch);
   const condition = (trigger: RoutineEventTrigger) => {
     const where = draft.eventWhere[trigger] ?? draft.savedEventFilters[trigger]?.where ?? {};
@@ -345,6 +347,12 @@ export function RoutineEditor({
               >
                 {condition("chat")}
               </MessageTriggerCard>
+            ) : null}
+
+            {draft.taskEvents ? (
+              <TaskEventsTriggerCard onRemove={() => onChange({ ...draft, taskEvents: false })}>
+                {draftEventTriggers(draft).task ? condition("task") : null}
+              </TaskEventsTriggerCard>
             ) : null}
 
             {/* Shown without email too, so a server that stopped receiving mail still lets it go. */}

@@ -45,6 +45,8 @@ export { routineNeedsOneShotArm };
 export type RoutineDraftState = RoutineDraft & {
   webhookEnabled: boolean;
   githubEnabled: boolean;
+  /** Starts when a ticket in this Space changes. */
+  taskEvents: boolean;
   messageProvider: string | null;
   /** Each trigger's comma-separated words or phrases; see Routine.eventFilters. */
   eventContains: Partial<Record<RoutineEventTrigger, string>>;
@@ -72,7 +74,7 @@ export function routineDraftEventTriggered(draft: RoutineDraftState): boolean {
 export function draftEventTriggers(
   draft: Pick<
     RoutineDraftState,
-    "webhookEnabled" | "githubEnabled" | "messageProvider" | "emailSenders" | "watch"
+    "webhookEnabled" | "githubEnabled" | "messageProvider" | "emailSenders" | "watch" | "taskEvents"
   >,
 ) {
   const track = draft.watch?.track
@@ -96,6 +98,7 @@ export function eventFiltersFromDraft(
     | "messageProvider"
     | "emailSenders"
     | "watch"
+    | "taskEvents"
   >,
 ): { filters: RoutineEventFilters; edited: boolean } | { error: string } {
   const result = buildRoutineEventFilters({
@@ -261,6 +264,7 @@ export function emptyRoutineDraftState(): RoutineDraftState {
     ...emptyRoutineDraft(),
     webhookEnabled: false,
     githubEnabled: false,
+    taskEvents: false,
     messageProvider: null,
     eventContains: {},
     savedEventFilters: {},
@@ -279,6 +283,7 @@ export function draftStateFromRoutine(routine: Routine): RoutineDraftState {
     ...draftFromRoutine(routine),
     webhookEnabled: routine.webhookEnabled,
     githubEnabled: routine.githubEnabled,
+    taskEvents: routine.taskEvents ?? false,
     messageProvider: routine.messageProvider,
     eventContains: {},
     savedEventFilters: routine.eventFilters,

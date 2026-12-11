@@ -1,7 +1,7 @@
 // This computer without Docker: API, worker and web run locally, Postgres and bot computers run
 // as VMs through the `local-vm` sandbox provider, driving the same setup state as Docker.
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { connect } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import type {
@@ -51,12 +51,14 @@ import {
 import type { ServiceSpec, SpawnProcess } from "./native-stack-processes.js";
 import { Service, spawnProcess } from "./native-stack-processes.js";
 import { nativePhoneAccessMatches, resolveNativePhoneAccessEnv } from "./phone-access.js";
+import { postgresAnswers } from "./postgres-ready.js";
 
 /** Phases between `up-start` and a stop or failure, while the stack runs or restarts. */
 const ACTIVE_PHASES = new Set<DesktopLocalStackPhase>(["starting", "waiting-healthy", "ready"]);
 export const NATIVE_PORTS_FILE = ".native-ports";
 /** The database VM, its network and its volume; computers are `rakazo-<uuid>` with a bot label. */
-export const DATABASE_CONTAINER = "rakazo-postgres";
+export const DATABASE_CONTAINER =
+  process.env.RAKAZO_DESKTOP_LOCAL_BUILD === "1" ? "rakazo-local-postgres" : "rakazo-postgres";
 /** The image and digest Compose runs, so both stacks run the same database. */
 export const POSTGRES_IMAGE =
   "postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5";
@@ -73,33 +75,10 @@ const HEALTH_POLL_INTERVAL_MS = 1_000;
 const POSTGRES_READY_TIMEOUT_MS = 120_000;
 /** The VM logs ready before its published port reliably carries connections, so the host asks too. */
 const DATABASE_ANSWER_ATTEMPTS = 30;
-const DATABASE_ANSWER_TIMEOUT_MS = 1_000;
-/** Postgres's SSLRequest: a length of 8 and the code 80877103, answered with one byte, S or N. */
-const SSL_REQUEST = Buffer.from([0, 0, 0, 8, 4, 210, 22, 47]);
 const MIGRATE_TIMEOUT_MS = 10 * 60_000;
 const CLI_TIMEOUT_MS = 60_000;
 const IMAGE_PULL_TIMEOUT_MS = 60 * 60_000;
 const STOP_GRACE_MS = 10_000;
-
-/** Resolves once Postgres itself answers on the loopback port; a forwarder that only accepts is not enough. */
-export function postgresAnswers(port: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const socket = connect({ host: "127.0.0.1", port, signal });
-    const fail = (error: Error) => {
-      socket.destroy();
-      reject(error);
-    };
-    socket.setTimeout(DATABASE_ANSWER_TIMEOUT_MS, () => fail(new Error("Postgres did not answer")));
-    socket.once("connect", () => socket.write(SSL_REQUEST));
-    socket.once("data", (reply) => {
-      socket.destroy();
-      if (reply[0] === 0x4e || reply[0] === 0x53) resolve();
-      else reject(new Error("Postgres sent an unexpected reply"));
-    });
-    socket.once("error", fail);
-    socket.once("close", () => reject(new Error("Postgres closed the connection")));
-  });
-}
 
 interface NativePorts {
   postgres?: number;
@@ -240,9 +219,14 @@ export class NativeStackController extends StackLifecycle {
   private prefetch: { done: Promise<void>; abort: AbortController } | null = null;
   private pruning: Promise<void> = Promise.resolve();
   private appliedPhoneAccess: string | null = null;
+  private readonly databaseContainer: string;
 
   constructor(private readonly deps: NativeStackDeps) {
     super(deps.imageTag, deps.localWebUrl, deps.onState, deps);
+    // Test launches can override the profile while sharing the installed container runtime.
+    this.databaseContainer = deps.env.RAKAZO_PERFORMANCE_USER_DATA
+      ? `${DATABASE_CONTAINER}-${createHash("sha256").update(deps.stackDir).digest("hex").slice(0, 12)}`
+      : DATABASE_CONTAINER;
   }
 
   /** True while any server process of this app is running, so quitting must stop them first. */
@@ -446,7 +430,7 @@ export class NativeStackController extends StackLifecycle {
     const postgres = this.service({
       name: "postgres",
       command: runtime.cli,
-      args: ["start", "--attach", DATABASE_CONTAINER],
+      args: ["start", "--attach", this.databaseContainer],
       cwd: this.deps.stackDir,
       env: this.baseEnv(),
       stopSignal: "SIGINT",
@@ -482,7 +466,7 @@ export class NativeStackController extends StackLifecycle {
         );
         await this.deps.importFromDocker({
           cli: runtime.cli,
-          container: DATABASE_CONTAINER,
+          container: this.databaseContainer,
           env: this.baseEnv(),
           user,
           database,
@@ -657,16 +641,16 @@ export class NativeStackController extends StackLifecycle {
       await writePrivateFile(this.dir(NATIVE_PORTS_FILE), JSON.stringify(ports));
     }
     if (existing?.running)
-      await this.runtimeCommand(cli, ["stop", "--time", "30", DATABASE_CONTAINER], signal);
+      await this.runtimeCommand(cli, ["stop", "--time", "30", this.databaseContainer], signal);
     const port = await choosePort(existing?.port ?? ports.postgres, portFree, allocate);
     ports.postgres = port;
     if (existing && existing.port !== port) {
-      await this.runtimeCommand(cli, ["rm", DATABASE_CONTAINER], signal);
+      await this.runtimeCommand(cli, ["rm", this.databaseContainer], signal);
       existing = null;
     }
     if (existing === null) {
       for (const kind of ["network", "volume"]) {
-        await this.runtimeCommand(cli, [kind, "create", DATABASE_CONTAINER], signal, {
+        await this.runtimeCommand(cli, [kind, "create", this.databaseContainer], signal, {
           exists: true,
         });
       }
@@ -675,13 +659,13 @@ export class NativeStackController extends StackLifecycle {
         [
           "create",
           "--name",
-          DATABASE_CONTAINER,
+          this.databaseContainer,
           "--platform",
           POSTGRES_PLATFORM,
           "--network",
-          DATABASE_CONTAINER,
+          this.databaseContainer,
           "--volume",
-          `${DATABASE_CONTAINER}:/var/lib/postgresql/data`,
+          `${this.databaseContainer}:/var/lib/postgresql/data`,
           // The volume's root holds lost+found, which initdb refuses.
           "--env",
           "PGDATA=/var/lib/postgresql/data/pgdata",
@@ -710,7 +694,7 @@ export class NativeStackController extends StackLifecycle {
     cli: string,
     signal: AbortSignal,
   ): Promise<{ running: boolean; port: number | undefined } | null> {
-    const result = await this.deps.run(cli, ["inspect", DATABASE_CONTAINER], {
+    const result = await this.deps.run(cli, ["inspect", this.databaseContainer], {
       cwd: this.deps.stackDir,
       env: this.baseEnv(),
       timeoutMs: CLI_TIMEOUT_MS,
@@ -796,7 +780,7 @@ export class NativeStackController extends StackLifecycle {
       [
         "exec",
         "--interactive",
-        DATABASE_CONTAINER,
+        this.databaseContainer,
         "psql",
         "-v",
         "ON_ERROR_STOP=1",
@@ -976,6 +960,7 @@ export class NativeStackController extends StackLifecycle {
       ...this.nodeEnv(),
       ...(configuredPath === undefined ? {} : { PATH: configuredPath }),
       DATA_DIR: this.dir("data"),
+      RAKAZO_WORKER_HEALTH_FILE: this.dir("worker-health.json"),
       WAKEUP_DRIVER: "graphile",
       AGENT_RUNTIME: "pi",
       SANDBOX_PROVIDER: "local-vm",

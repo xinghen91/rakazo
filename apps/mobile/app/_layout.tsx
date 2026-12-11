@@ -712,6 +712,14 @@ function LayoutContent() {
                         options={glassHeaderOptions(t`Calendar`)}
                       />
                       <Stack.Screen name="board" options={glassHeaderOptions(t`Board`)} />
+                      <Stack.Screen
+                        name="my-tickets"
+                        options={glassHeaderOptions(t`My tickets across spaces`)}
+                      />
+                      <Stack.Screen
+                        name="ticket-conversations/index"
+                        options={glassHeaderOptions(t`Ticket conversations`)}
+                      />
                       <Stack.Screen name="collections/index" options={glassHeaderOptions(t`CRM`)} />
                       <Stack.Screen name="computer" options={{ title: t`Computer` }} />
                       <Stack.Screen

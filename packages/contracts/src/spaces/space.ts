@@ -150,6 +150,7 @@ export const SpaceChangeKind = z.enum([
   "routines",
   "meetings",
   "artifacts",
+  "documents",
   "board",
   "meetingCalendar",
   "pages",

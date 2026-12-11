@@ -120,6 +120,12 @@ msgstr "{0, plural, other {แสดงรูปภาพทั้งหมด #
 msgid "{0, plural, one {The code expires in about # minute.} other {The code expires in about # minutes.}}"
 msgstr "{0, plural, other {รหัสจะหมดอายุในอีกประมาณ # นาที}}"
 
+#. placeholder {0}: ticket.title
+#. placeholder {1}: ticket.ref
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "{0} ({1})"
+msgstr ""
+
 #. placeholder {0}: file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
 msgid "{0} (max {ATTACHMENT_MAX_COUNT} attachments)"
@@ -217,6 +223,18 @@ msgstr "{0} ครั้ง"
 msgid "{0} of {1} left"
 msgstr "เหลือ {0} จาก {1}"
 
+#. placeholder {0}: last.completed
+#. placeholder {1}: last.total
+#. placeholder {2}: last.date
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0} of {1} tickets complete on {2}."
+msgstr ""
+
+#. placeholder {0}: row.rating
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "{0} of 5 stars"
+msgstr ""
+
 #. placeholder {0}: entry.label
 #: apps/web/src/pages/settings/OrganizationModelsSettings.tsx
 msgid "{0} options"
@@ -240,10 +258,26 @@ msgstr "การตอบกลับใน {0}"
 msgid "{0} rollup hours"
 msgstr "รวมทุก {0} ชั่วโมง"
 
+#. placeholder {0}: stats.data.snoozed
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} snoozed"
+msgstr ""
+
 #. placeholder {0}: parts.amount
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} TB"
 msgstr "{0} TB"
+
+#. placeholder {0}: row.typeUsageCount
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{0} types"
+msgstr ""
+
+#. placeholder {0}: stats.data.unread
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} unread"
+msgstr ""
 
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -268,6 +302,12 @@ msgstr "{0}: {1}"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{0}: {1} tokens, {2}"
 msgstr "{0}: {1} token, {2}"
+
+#. placeholder {0}: plan.completed
+#. placeholder {1}: plan.tickets
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0}/{1} complete"
+msgstr ""
 
 #. placeholder {0}: Math.round(Math.max(0, 100 - used))
 #: apps/web/src/components/billing/PlanUsage.tsx
@@ -460,6 +500,11 @@ msgstr "{count} รายการที่ต้องดูแล"
 msgid "{count} on"
 msgstr "เปิดอยู่ {count} ตัว"
 
+#. placeholder {0}: count === 1 ? "" : "s"
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{count} ticket{0}"
+msgstr ""
+
 #: apps/mobile/components/inbox/unread-jump-overlay.tsx
 msgid "{count} unread"
 msgstr "ยังไม่อ่าน {count}"
@@ -598,6 +643,10 @@ msgstr "{name} (สำเนา)"
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "{name} (could not read)"
 msgstr "{name} (อ่านไม่สำเร็จ)"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "{name} (crew)"
+msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{name} (deleted)"
@@ -1279,6 +1328,13 @@ msgstr "บัญชี"
 msgid "action"
 msgstr "การดำเนินการ"
 
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Actions"
+msgstr ""
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: page.title
 #. placeholder {0}: section.name
@@ -1318,6 +1374,7 @@ msgstr "เปิดใช้งาน: {name}"
 #: apps/web/src/components/vault/VaultItemActivity.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "Activity"
 msgstr "กิจกรรม"
 
@@ -1498,6 +1555,7 @@ msgstr "เพิ่มโมเดลสำรอง"
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/web/src/components/vault/LoginFieldsInput.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 msgid "Add field"
 msgstr "เพิ่มช่อง"
 
@@ -1513,6 +1571,10 @@ msgstr "เพิ่มรายการ"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Add label"
 msgstr "เพิ่มป้ายกำกับ"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Add link type"
+msgstr ""
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Add login"
@@ -1535,6 +1597,10 @@ msgstr "เพิ่มโมเดล"
 msgid "Add open work"
 msgstr "เพิ่มงานที่ยังไม่เสร็จ"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Add option"
+msgstr ""
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Add other sites"
@@ -1547,11 +1613,19 @@ msgstr "เพิ่มไซต์อื่น"
 msgid "Add passkey"
 msgstr "เพิ่ม passkey"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Add plan"
+msgstr ""
+
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/model-providers.tsx
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Add provider"
 msgstr "เพิ่มผู้ให้บริการ"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Add relationship"
+msgstr ""
 
 #: apps/mobile/lib/personal-calendar/device-calendar.ts
 msgid "Add reminder?"
@@ -1581,9 +1655,17 @@ msgstr "เพิ่มเซิร์ฟเวอร์…"
 msgid "Add skills"
 msgstr "เพิ่มสกิล"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Add status"
+msgstr ""
+
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Add the OAuth client's authorization server."
 msgstr "เพิ่มเซิร์ฟเวอร์การให้สิทธิ์ของไคลเอนต์ OAuth"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Add ticket type"
+msgstr ""
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Add to routine"
@@ -1675,7 +1757,9 @@ msgstr "ขั้นสูง…"
 msgid "Agenda"
 msgstr "กำหนดการ"
 
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/thread/thread-list-controls.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
 msgid "Agent"
 msgstr "เอเจนต์"
 
@@ -1722,6 +1806,8 @@ msgstr "การใช้งาน AI เดือนนี้"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "All"
 msgstr "ทั้งหมด"
 
@@ -1773,7 +1859,9 @@ msgid "All statuses"
 msgstr "สถานะทั้งหมด"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "All tickets"
 msgstr "ตั๋วทั้งหมด"
 
@@ -2030,9 +2118,29 @@ msgstr "Anthropic Messages"
 msgid "Any"
 msgstr "ใดก็ได้"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any custom field"
+msgstr ""
+
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Any model, with your own key"
 msgstr "ใช้โมเดลใดก็ได้ ด้วย key ของคุณเอง"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any owner"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any stage"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any triage state"
+msgstr ""
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 msgid "Anyone at @{domain}"
@@ -2128,6 +2236,10 @@ msgstr "มีผลเมื่อเริ่มครั้งถัดไป
 msgid "Apply"
 msgstr "นำไปใช้"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Apply filter"
+msgstr ""
+
 #: apps/mobile/lib/cards/ask-action-label.ts
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Apply now"
@@ -2209,12 +2321,26 @@ msgstr "แอป"
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archive"
 msgstr "เก็บถาวร"
 
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Archive (e)"
 msgstr "เก็บถาวร (e)"
+
+#. placeholder {0}: archiving.name
+#. placeholder {0}: row.name
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive {0}?"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Archive field"
+msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record"
@@ -2223,6 +2349,10 @@ msgstr "เก็บระเบียนถาวร"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record?"
 msgstr "เก็บระเบียนถาวรไหม"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive status"
+msgstr ""
 
 #: apps/mobile/lib/board/board-list.ios.tsx
 #: apps/mobile/lib/board/board-list.tsx
@@ -2239,12 +2369,16 @@ msgstr "เก็บถาวรแล้ว"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/board.tsx
 #: apps/mobile/app/mail/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/components/inbox/inbox-rows.tsx
 #: apps/web/src/components/vault/VaultItemAccess.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/Mail.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archived"
 msgstr "เก็บถาวรแล้ว"
 
@@ -2318,6 +2452,14 @@ msgstr "กำลังพักเครื่อง"
 msgid "Assign an MCP server to this bot first"
 msgstr "กำหนดเซิร์ฟเวอร์ MCP ให้บอทนี้ก่อน"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Assign to a project or sprint"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Assignee"
+msgstr ""
+
 #: packages/i18n/src/phone-call.ts
 msgid "Assistant"
 msgstr "ผู้ช่วย"
@@ -2333,6 +2475,10 @@ msgstr "เวลา {times} และ {last}"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "at {timeSelect}"
 msgstr "เวลา {timeSelect}"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Attach a file"
+msgstr ""
 
 #: apps/web/src/pages/shell/composer/composer.tsx
 msgid "Attach as file"
@@ -2414,6 +2560,11 @@ msgstr "เข้าร่วมอัตโนมัติ"
 msgid "Automated senders"
 msgstr "ผู้ส่งอัตโนมัติ"
 
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Board.tsx
+msgid "Automations"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Available after saving"
 msgstr "ใช้ได้หลังจากบันทึก"
@@ -2423,10 +2574,18 @@ msgstr "ใช้ได้หลังจากบันทึก"
 msgid "Available credits"
 msgstr "เครดิตที่ใช้ได้"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available for new tickets"
+msgstr ""
+
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
 msgid "Available in"
 msgstr "ใช้ได้ใน"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available statuses"
+msgstr ""
 
 #: apps/mobile/components/integrations/connection-owner-picker.tsx
 #: apps/web/src/components/integrations/connection-owner-picker.tsx
@@ -2480,7 +2639,9 @@ msgstr "นอกบ้าน"
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Back"
 msgstr "ย้อนกลับ"
 
@@ -2495,6 +2656,11 @@ msgstr "ย้อนกลับหรือไปข้างหน้า"
 #: apps/mobile/app/sign-in.tsx
 msgid "Back to {email}"
 msgstr "กลับไปที่ {email}"
+
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Back to board"
+msgstr ""
 
 #: apps/web/src/components/pages/PageNotice.tsx
 msgid "Back to chat"
@@ -2531,6 +2697,11 @@ msgstr "กลับไปที่การประชุม"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Back to sign in"
 msgstr "กลับไปเข้าสู่ระบบ"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Backlog"
+msgstr ""
 
 #: apps/mobile/app/(settings)/organization/models.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -2609,12 +2780,30 @@ msgstr "บล็อก"
 msgid "Blocked"
 msgstr "ถูกบล็อก"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocked by"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocked by"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocks"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocks"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/board.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 #: packages/i18n/src/workspace-apps.ts
 msgid "Board"
 msgstr "บอร์ด"
@@ -2622,6 +2811,11 @@ msgstr "บอร์ด"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Board view"
 msgstr "มุมมองบอร์ด"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Boolean"
+msgstr ""
 
 #: apps/web/src/pages/shell/computers/use-computer-controls.tsx
 #: packages/i18n/src/computer-preview.ts
@@ -2684,6 +2878,10 @@ msgstr "ขอให้บอทร่างแล้ว"
 #: apps/web/src/components/vault/BotEmailAddresses.tsx
 msgid "Bot email addresses"
 msgstr "ที่อยู่อีเมลของบอท"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Bot executor"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Bot is watching, not acting"
@@ -2838,8 +3036,13 @@ msgstr "ส่งรายงานข้อบกพร่องแล้ว"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Built-in"
 msgstr "ในตัว"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Burn-up"
+msgstr ""
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -3059,8 +3262,17 @@ msgstr "อ่านรูปภาพไม่ได้"
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Cancel"
 msgstr "ยกเลิก"
 
@@ -3089,6 +3301,9 @@ msgid "Cancel reply"
 msgstr "ยกเลิกการตอบกลับ"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
 msgstr "ยกเลิกแล้ว"
 
@@ -3142,6 +3357,7 @@ msgid "Cards"
 msgstr "บัตร"
 
 #: apps/mobile/app/(settings)/integrations.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Category"
 msgstr "หมวดหมู่"
 
@@ -3191,11 +3407,23 @@ msgstr "เปลี่ยนแพ็กเกจ"
 msgid "Change server"
 msgstr "เปลี่ยนเซิร์ฟเวอร์"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Changed the assignee"
+msgstr ""
+
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Changelog"
 msgstr "บันทึกการเปลี่ยนแปลง"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Changes"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Changing the key or type affects every ticket type that binds this field."
+msgstr ""
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Changing…"
@@ -3255,7 +3483,7 @@ msgid "Chat Settings"
 msgstr "การตั้งค่าแชท"
 
 #. placeholder {0}: ownerBot.name
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Chat with {0}"
 msgstr "แชทกับ {0}"
 
@@ -3348,6 +3576,10 @@ msgstr "กำลังตรวจสอบ CLI ในเครื่อง…"
 msgid "Checking…"
 msgstr "กำลังตรวจสอบ…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Child ticket"
+msgstr ""
+
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
 msgstr "เลือก"
@@ -3359,6 +3591,30 @@ msgstr "เลือกไฟล์ .zip หรือไฟล์ส่งออ
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "เลือกรูปทรงหรือสีของบอท หรืออัปโหลดรูปภาพ"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Choose a conversation"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a document file."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a file between 1 byte and 1 MB."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Choose a file no larger than 256 KB."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Choose a JSON file under 2 MB."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a JSON file under 4 MB."
+msgstr ""
 
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
@@ -3394,6 +3650,14 @@ msgstr "เลือกผู้ให้บริการ"
 msgid "Choose a section"
 msgstr "เลือกส่วน"
 
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Choose a space"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Choose a ticket"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Choose a valid end date"
 msgstr "เลือกวันที่สิ้นสุดที่ถูกต้อง"
@@ -3405,6 +3669,10 @@ msgstr "เลือกวันที่เริ่มต้นที่ถู
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose a value"
 msgstr "เลือกค่า"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Choose an agent or crew"
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose an event"
@@ -3502,6 +3770,7 @@ msgstr "ทำความสะอาด"
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/components/messages/SecretAskCard.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Clear"
 msgstr "ล้าง"
 
@@ -3533,6 +3802,14 @@ msgstr "ล้างตัวกรอง {label}"
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Clear filters"
 msgstr "ล้างตัวกรอง"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Clear plan filter"
+msgstr ""
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Cleared"
+msgstr ""
 
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Clearing…"
@@ -3701,6 +3978,7 @@ msgstr "ยุบ {name}"
 
 #: apps/mobile/components/bots/bot-look-picker.tsx
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Color"
 msgstr "สี"
 
@@ -3733,7 +4011,7 @@ msgstr "เมนูคำสั่ง"
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 #: apps/web/src/components/pages/PageReviewComments.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Comment"
 msgstr "ความคิดเห็น"
 
@@ -3744,6 +4022,10 @@ msgstr "การทำงานของความคิดเห็น"
 #: apps/web/src/pages/shell/composer/composer-quotes.tsx
 msgid "Comment on: {excerpt}"
 msgstr "แสดงความคิดเห็นต่อ: {excerpt}"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Commented"
+msgstr ""
 
 #: apps/mobile/app/page-review.tsx
 #: apps/web/src/components/pages/PageReviewHost.tsx
@@ -3771,8 +4053,15 @@ msgstr "ทำเครื่องหมายการแจ้งเตือ
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
 msgstr "เสร็จสิ้นแล้ว"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Completed a run"
+msgstr ""
 
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Compose"
@@ -3856,6 +4145,10 @@ msgstr "คอมพิวเตอร์พร้อมใช้งานแล
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "คอมพิวเตอร์ปิดใช้งานอยู่บนเซิร์ฟเวอร์นี้"
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Configuration sections"
+msgstr ""
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -4400,14 +4693,30 @@ msgstr "อนุมัติเซิร์ฟเวอร์นี้ไม่
 msgid "Could not archive bot"
 msgstr "เก็บถาวรบอทไม่สำเร็จ"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not archive field"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not archive link type"
+msgstr ""
+
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Could not archive record"
 msgstr "เก็บระเบียนถาวรไม่ได้"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not archive status"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
 msgid "Could not archive the ticket"
 msgstr "เก็บตั๋วถาวรไม่สำเร็จ"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Could not attach file"
+msgstr ""
 
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Could not attach files"
@@ -4672,6 +4981,10 @@ msgstr "ลบบัญชีไม่สำเร็จ"
 msgid "Could not delete bot"
 msgstr "ลบบอทไม่สำเร็จ"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not delete document"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not delete entry"
 msgstr "ลบรายการไม่ได้"
@@ -4829,6 +5142,14 @@ msgstr "ไม่ได้ยินเสียง"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "Could not import"
 msgstr "นำเข้าไม่สำเร็จ"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not import documents"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Could not import tickets"
+msgstr ""
 
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
 msgid "Could not install connector"
@@ -5063,6 +5384,7 @@ msgstr "โหลดรูทีนไม่สำเร็จ"
 
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Could not load run history"
 msgstr "โหลดประวัติการรันไม่สำเร็จ"
 
@@ -5149,7 +5471,12 @@ msgstr "โหลดสกิลของคุณไม่สำเร็จ"
 msgid "Could not log out. Try again."
 msgstr "ออกจากระบบไม่สำเร็จ ลองอีกครั้ง"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not move document"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
 msgid "Could not move the ticket"
 msgstr "ย้ายตั๋วไม่สำเร็จ"
 
@@ -5345,6 +5672,10 @@ msgstr "นำรายการออกไม่สำเร็จ"
 msgid "Could not remove the server"
 msgstr "นำเซิร์ฟเวอร์ออกไม่สำเร็จ"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not remove view"
+msgstr ""
+
 #: apps/mobile/components/integrations/use-connection-actions.ts
 #: apps/web/src/pages/model-settings/providers-section.tsx
 #: apps/web/src/pages/plugins/use-plugin-connections.ts
@@ -5372,6 +5703,10 @@ msgstr "เปลี่ยนชื่อหน้านี้ไม่สำเ
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not render chart"
 msgstr "แสดงแผนภูมิไม่สำเร็จ"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not reorder statuses"
+msgstr ""
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Could not reset password"
@@ -5460,10 +5795,26 @@ msgstr "บันทึกเส้นทางเบราว์เซอร์
 msgid "Could not save computer settings"
 msgstr "บันทึกการตั้งค่าคอมพิวเตอร์ไม่สำเร็จ"
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document library"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not save field"
+msgstr ""
+
 #: apps/mobile/app/group-settings.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Could not save group"
 msgstr "บันทึกกลุ่มไม่สำเร็จ"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not save link type"
+msgstr ""
 
 #: apps/mobile/components/models/media-model-settings.tsx
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
@@ -5487,6 +5838,10 @@ msgstr "บันทึกโมเดลขององค์กรไม่ส
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 msgid "Could not save permission"
 msgstr "บันทึกสิทธิ์ไม่สำเร็จ"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not save plan"
+msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -5515,6 +5870,10 @@ msgstr "บันทึกสกิลไม่สำเร็จ"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Could not save spending limit"
 msgstr "บันทึกวงเงินใช้จ่ายไม่สำเร็จ"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not save status"
+msgstr ""
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Could not save that choice"
@@ -5554,6 +5913,10 @@ msgstr "บันทึกข้อมูลลับไม่สำเร็จ
 msgid "Could not save the default space"
 msgstr "บันทึกสเปซเริ่มต้นไม่สำเร็จ"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Could not save the evaluation"
+msgstr ""
+
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the previous server session"
 msgstr "บันทึกเซสชันก่อนหน้าของเซิร์ฟเวอร์ไม่สำเร็จ"
@@ -5565,6 +5928,18 @@ msgstr "บันทึก URL ของเซิร์ฟเวอร์ไม�
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "บันทึกตัวเลือกนี้ไม่สำเร็จ"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Could not save ticket fields"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Could not save ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not save view"
+msgstr ""
 
 #: apps/mobile/lib/api/user-error.ts
 #: apps/mobile/lib/auth/api-auth.ts
@@ -5728,6 +6103,10 @@ msgstr "ส่งคำตอบไม่สำเร็จ"
 msgid "Could not submit this answer"
 msgstr "ส่งคำตอบนี้ไม่สำเร็จ"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Could not summon an agent"
+msgstr ""
+
 #: apps/mobile/components/settings/space-bots-model.tsx
 #: apps/web/src/pages/model-settings/space-bots-model.tsx
 msgid "Could not switch {failedNames}. Try again."
@@ -5747,11 +6126,14 @@ msgstr "สลับเซิร์ฟเวอร์ไม่สำเร็จ
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/thread.tsx
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/mobile/lib/spaces/organizations.ts
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Could not switch spaces"
 msgstr "สลับสเปซไม่สำเร็จ"
 
@@ -5786,6 +6168,10 @@ msgstr "อัปเดตไม่สำเร็จ"
 msgid "Could not update allowed domains"
 msgstr "อัปเดตโดเมนที่อนุญาตไม่สำเร็จ"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Could not update automation"
+msgstr ""
+
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Could not update billing"
@@ -5819,6 +6205,10 @@ msgstr "อัปเดตการสนทนาไม่ได้"
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not update entry"
 msgstr "อัปเดตรายการไม่ได้"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Could not update linked conversations"
+msgstr ""
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -5858,6 +6248,18 @@ msgstr "อัปเดตรูทีนไม่สำเร็จ"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not update the default memory scope"
 msgstr "อัปเดตขอบเขตความจำเริ่มต้นไม่สำเร็จ"
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Could not update the notification"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Could not update ticket links"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not update ticket plan"
+msgstr ""
 
 #: apps/mobile/app/(settings)/wallet.tsx
 msgid "Could not update wallet"
@@ -6026,8 +6428,8 @@ msgstr "ประเทศ"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Create"
 msgstr "สร้าง"
 
@@ -6040,10 +6442,6 @@ msgstr "สร้างไคลเอนต์ OAuth ของ {0}"
 #: apps/mobile/components/integrations/mcp-oauth-client-setup.tsx
 msgid "Create {name} OAuth client"
 msgstr "สร้างไคลเอนต์ OAuth ของ {name}"
-
-#: apps/mobile/lib/board/new-ticket-sheet.tsx
-msgid "Create a bot first to assign tickets."
-msgstr "สร้างบอทก่อนเพื่อมอบหมายตั๋ว"
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -6128,6 +6526,10 @@ msgstr "สร้างแล้ว"
 msgid "Created routine \"{name}\""
 msgstr "สร้างรูทีน “{name}” แล้ว"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Created the ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-group.tsx
@@ -6173,6 +6575,18 @@ msgstr "เครดิต"
 msgid "Credits ($)"
 msgstr "เครดิต ($)"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Crew"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Crew evaluation"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Crew executor"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/collections/index.tsx
@@ -6190,6 +6604,14 @@ msgstr "Cron"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "Cron expression"
 msgstr "นิพจน์ Cron"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV content"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV table"
+msgstr ""
 
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
@@ -6214,6 +6636,10 @@ msgstr "แผนปัจจุบัน"
 #: apps/web/src/pages/shell/bots/custom-avatars-option.tsx
 msgid "Custom"
 msgstr "กำหนดเอง"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Custom color"
+msgstr ""
 
 #: apps/mobile/components/integrations/use-custom-source-form.ts
 msgid "Custom connector"
@@ -6281,6 +6707,8 @@ msgstr "ข้อมูล"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "วันที่"
 
@@ -6309,6 +6737,10 @@ msgstr "งานประจำวัน"
 #: packages/i18n/src/cron.ts
 msgid "days"
 msgstr "วัน"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Days left"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/components/bots/memory-suggestions.tsx
@@ -6339,6 +6771,8 @@ msgstr "ปฏิเสธแล้ว"
 #: apps/web/src/pages/model-settings/role-model-picker.tsx
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Default"
 msgstr "ค่าเริ่มต้น"
 
@@ -6362,6 +6796,18 @@ msgstr "โมเดลเริ่มต้น"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Default scope"
 msgstr "ขอบเขตเริ่มต้น"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default stage"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Define fields once, then bind them to ticket types. Each type sets its own required flag."
+msgstr ""
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/memory-note.tsx
@@ -6400,6 +6846,7 @@ msgstr "ขอบเขตเริ่มต้น"
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete"
@@ -6428,12 +6875,14 @@ msgstr "ลบ \"{name}\" ไหม?"
 msgid "Delete {0}"
 msgstr "ลบ {0}"
 
+#. placeholder {0}: archiving.name
 #. placeholder {0}: bot.name
-#. placeholder {0}: deleting.name
-#. placeholder {0}: item.name
+#. placeholder {0}: deleteItem.name
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Delete {0}?"
 msgstr "ลบ {0} ไหม?"
 
@@ -6485,6 +6934,14 @@ msgstr "ลบป้ายกำกับ {0}"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete label?"
 msgstr "ลบป้ายกำกับหรือไม่"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Delete library"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Delete link type"
+msgstr ""
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Delete login"
@@ -6601,7 +7058,11 @@ msgid "Deny"
 msgstr "ปฏิเสธ"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Description"
 msgstr "คำอธิบาย"
 
@@ -6625,6 +7086,14 @@ msgstr "ID เดสก์ท็อป"
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Desktop update"
 msgstr "อัปเดตเดสก์ท็อป"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Destination folder"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Destination space"
+msgstr ""
 
 #: apps/mobile/components/thread/thread-error-notice.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
@@ -6855,10 +7324,36 @@ msgstr "ชื่อที่แสดง"
 msgid "Docs"
 msgstr "เอกสาร"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document"
+msgstr ""
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document actions for {0}"
+msgstr ""
+
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Document changed. Reopen to edit the latest version."
 msgstr "เอกสารมีการเปลี่ยนแปลง เปิดใหม่เพื่อแก้ไขเวอร์ชันล่าสุด"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document file"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document import file"
+msgstr ""
+
+#: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document library"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document type"
+msgstr ""
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -6915,6 +7410,7 @@ msgstr "ดาวน์เกรดเมื่อต่ออายุ"
 #: apps/mobile/app/artifact.tsx
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Download"
 msgstr "ดาวน์โหลด"
@@ -6926,6 +7422,7 @@ msgstr "ดาวน์โหลด {0}"
 
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 msgid "Download {name}"
 msgstr "ดาวน์โหลด {name}"
 
@@ -6936,6 +7433,10 @@ msgstr "ดาวน์โหลด CSV"
 #: apps/web/src/components/pages/DownloadPdfButton.tsx
 msgid "Download PDF"
 msgstr "ดาวน์โหลด PDF"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Download the CSV for the full table."
+msgstr ""
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Downloading…"
@@ -6964,6 +7465,8 @@ msgstr "วาด"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "ทำสำเนา"
 
@@ -7002,6 +7505,8 @@ msgstr "ฉบับแก้ไขก่อนหน้า"
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Edit"
 msgstr "แก้ไข"
 
@@ -7014,9 +7519,22 @@ msgstr "แก้ไขอวตาร"
 msgid "Edit client for {0}"
 msgstr "แก้ไขไคลเอนต์สำหรับ {0}"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Edit document"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Edit entry"
 msgstr "แก้ไขรายการ"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Edit field"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Edit link type"
+msgstr ""
 
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/mobile/app/bot-settings.tsx
@@ -7044,6 +7562,10 @@ msgstr "แก้ไขระเบียน"
 msgid "Edit routine"
 msgstr "แก้ไขรูทีน"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Edit status"
+msgstr ""
+
 #: apps/mobile/components/bots/memory-suggestions.tsx
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 msgid "Edit suggestion"
@@ -7061,6 +7583,7 @@ msgstr "แก้ไขคำแนะนำ"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 #: apps/web/src/pages/auth/Auth.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Email"
 msgstr "อีเมล"
 
@@ -7133,8 +7656,13 @@ msgid "End call"
 msgstr "วางสาย"
 
 #: apps/mobile/components/routines/routine-end-date.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "End date"
 msgstr "วันที่สิ้นสุด"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "End date must be on or after the start date."
+msgstr ""
 
 #: apps/mobile/components/cards/PhoneCallCard.tsx
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
@@ -7258,6 +7786,7 @@ msgstr "ตัวแปรสภาพแวดล้อม: {names}"
 
 #: apps/web/src/lib/chat/roster-status.ts
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Error"
 msgstr "ข้อผิดพลาด"
 
@@ -7347,6 +7876,10 @@ msgstr "ทุกวันจันทร์"
 msgid "Every site"
 msgstr "ทุกไซต์"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Every ticket type that offers this status shows the change at once."
+msgstr ""
+
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
 msgstr "ทุกคนที่นี่เห็นแชท บอท และความจำได้"
@@ -7367,6 +7900,10 @@ msgstr "เช่น Project Falcon"
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 msgid "exact-model-id"
 msgstr "exact-model-id"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Existing links between tickets keep their key. This cannot be undone."
+msgstr ""
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Expand"
@@ -7528,6 +8065,16 @@ msgstr "ส่งความคิดเห็นแล้ว"
 msgid "Feet"
 msgstr "เท้า"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Field saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Fields"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Fields to compare (optional)"
 msgstr "ฟิลด์ที่จะเปรียบเทียบ (ไม่บังคับ)"
@@ -7536,6 +8083,7 @@ msgstr "ฟิลด์ที่จะเปรียบเทียบ (ไม�
 #: apps/mobile/components/thread/message-bubble.tsx
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: packages/i18n/src/search.ts
 msgid "File"
 msgstr "ไฟล์"
@@ -7565,9 +8113,25 @@ msgstr "กรองบอท"
 msgid "Filter by bot"
 msgstr "กรองตามบอท"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by custom field"
+msgstr ""
+
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by date"
 msgstr "กรองตามวันที่"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by owner"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by stage"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by ticket type"
+msgstr ""
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
@@ -7575,9 +8139,15 @@ msgid "Filter by who made it"
 msgstr "กรองตามผู้สร้าง"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Filter tickets"
 msgstr "กรองตั๋ว"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter triage"
+msgstr ""
 
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 msgid "Filters"
@@ -7626,6 +8196,10 @@ msgstr "ตั้งค่าให้เสร็จ"
 msgid "Finish signing in to {0} in the browser. If the connection stays pending, select Reconnect."
 msgstr "เข้าสู่ระบบ {0} ให้เสร็จในเบราว์เซอร์ หากการเชื่อมต่อยังรอดำเนินการ ให้เลือกเชื่อมต่อใหม่"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Finish triage"
+msgstr ""
+
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/CloudAgentCard.tsx
 msgid "finished"
@@ -7647,6 +8221,10 @@ msgstr "ดอกไม้"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Focus message"
 msgstr "ไปที่ช่องข้อความ"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Folder"
+msgstr ""
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -7739,6 +8317,10 @@ msgstr "token เกตเวย์"
 msgid "Gateway URL"
 msgstr "URL เกตเวย์"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Gather tickets from several spaces into one project. Only spaces in this organization can join."
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -7803,6 +8385,10 @@ msgstr "กำลังเตรียมพร้อม"
 msgid "Git event"
 msgstr "อีเวนต์ Git"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "GitHub"
+msgstr ""
+
 #: apps/mobile/lib/api/client-update.ts
 msgid "GitHub APK"
 msgstr "GitHub APK"
@@ -7816,6 +8402,10 @@ msgstr "เพิ่มที่อยู่อีเมลในการตั
 #: apps/web/src/components/spaces/InviteDialog.tsx
 msgid "Give a friend {weeks} weeks free"
 msgstr "มอบ {weeks} สัปดาห์ฟรีให้เพื่อน"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Give an agent a schedule or an event to react to, and it runs on its own."
+msgstr ""
 
 #: apps/web/src/pages/NotFound.tsx
 msgid "Go home"
@@ -8016,6 +8606,7 @@ msgid "Hidden from the bot"
 msgstr "ซ่อนจากบอท"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Hide"
 msgstr "ซ่อน"
 
@@ -8026,6 +8617,10 @@ msgstr "ซ่อน {field}"
 #: apps/mobile/components/thread/message-bubble.tsx
 msgid "Hide {label}"
 msgstr "ซ่อน {label}"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Hide burn-up"
+msgstr ""
 
 #: apps/mobile/components/inbox/inbox-header.tsx
 msgid "Hide chats"
@@ -8179,6 +8774,10 @@ msgstr "เสร็จแล้ว"
 msgid "Icon set"
 msgstr "ชุดไอคอน"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Ideal"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "หากเกิดปัญหา"
@@ -8228,6 +8827,7 @@ msgstr "รูปภาพและวิดีโอ"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/components/vault/VaultImport.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 msgid "Import"
 msgstr "นำเข้า"
 
@@ -8259,11 +8859,50 @@ msgstr "นำเข้า CSV"
 msgid "Import data"
 msgstr "นำเข้าข้อมูล"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Import documents"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Import tickets"
+msgstr ""
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
 msgid "Imported"
 msgstr "นำเข้าแล้ว"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Imported {added} documents and skipped {skipped} existing entries."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {attachmentsCreated} attachments."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {conversationsCreated} conversations."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {created} tickets and {plansCreated} plans. Already imported tickets: {skipped}."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {linksCreated} ticket relationships."
+msgstr ""
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Imported history"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported: {created}. Already imported: {skipped}."
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
@@ -8277,7 +8916,10 @@ msgstr "กำลังโทร · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "In progress"
 msgstr "กำลังดำเนินการ"
 
@@ -8317,10 +8959,13 @@ msgid "In your browser, sign in and paste this code when asked. Then return to R
 msgstr "เข้าสู่ระบบในเบราว์เซอร์ แล้ววางรหัสนี้เมื่อระบบขอ จากนั้นกลับมาที่ Rakazo"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Inactive"
 msgstr "ไม่ใช้งาน"
 
 #: apps/mobile/app/mail/index.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Inbox"
 msgstr "กล่องจดหมายเข้า"
@@ -8509,6 +9154,14 @@ msgstr "เชิญแล้ว"
 msgid "invoice, past due"
 msgstr "ใบแจ้งหนี้, เกินกำหนด"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward description"
+msgstr ""
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Isolated"
 msgstr "แยกส่วน"
@@ -8529,6 +9182,10 @@ msgstr "เปิดไม่สำเร็จ ลองอีกครั้�
 #: apps/web/src/pages/PageAppPage.tsx
 msgid "It may have been deleted, or it belongs to someone else."
 msgstr "อาจถูกลบไปแล้ว หรือเป็นของผู้อื่น"
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "It takes a new number there"
+msgstr ""
 
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
@@ -8653,6 +9310,11 @@ msgstr "เก็บความจำไว้"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Keep tool results whole"
 msgstr "เก็บผลลัพธ์เครื่องมือไว้ทั้งหมด"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Key"
+msgstr ""
 
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 msgid "Key name"
@@ -8808,6 +9470,31 @@ msgstr "อนุญาตให้บอทอ่านข้อมูลกา
 msgid "Let bots use this computer"
 msgstr "อนุญาตให้บอทใช้คอมพิวเตอร์เครื่องนี้"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Libraries"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library access"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library creator and space owners"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library name"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Library root"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library settings"
+msgstr ""
+
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
@@ -8841,6 +9528,10 @@ msgstr "เชื่อมต่อ {0}"
 msgid "Link {providerName}"
 msgstr "เชื่อมต่อ {providerName}"
 
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Link conversation"
+msgstr ""
+
 #: apps/web/src/components/pages/PublicPageShell.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Link copied"
@@ -8850,6 +9541,27 @@ msgstr "คัดลอกลิงก์แล้ว"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Link DMs"
 msgstr "เชื่อมต่อ DM"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Link ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link type saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Link types"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link types describe how two tickets relate, read in both directions."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Linked another ticket"
+msgstr ""
 
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Linked records"
@@ -8885,6 +9597,10 @@ msgstr "กำลังฟัง…"
 msgid "Live board updates are unavailable."
 msgstr "ไม่สามารถอัปเดตบอร์ดแบบสดได้"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Live document updates are unavailable."
+msgstr ""
+
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Live update settings"
 msgstr "การตั้งค่าอัปเดตแบบสด"
@@ -8898,8 +9614,10 @@ msgstr "แสดงการทำงานแบบสด"
 msgid "Load earlier messages"
 msgstr "โหลดข้อความก่อนหน้า"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/components/audit/AuditLog.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Load more"
 msgstr "โหลดเพิ่มเติม"
 
@@ -8915,6 +9633,9 @@ msgstr "โหลดรูปภาพจากเว็บโดยอัตโ
 
 #: apps/mobile/components/ui/loading-indicator.tsx
 #: apps/web/src/components/I18nBootstrap.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Loading"
 msgstr "กำลังโหลด"
 
@@ -9031,6 +9752,7 @@ msgstr "กำลังโหลดผู้ให้บริการเสี
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/chat/transcript.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/computer-usage.ts
 msgid "Loading…"
 msgstr "กำลังโหลด…"
@@ -9376,6 +10098,12 @@ msgstr "ลิงก์การประชุม"
 msgid "Meetings"
 msgstr "การประชุม"
 
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Member"
 msgstr "สมาชิก"
@@ -9456,6 +10184,7 @@ msgstr "เมนชัน: {mentions}"
 #: apps/web/src/pages/shell/chat/chat-shared.ts
 #: apps/web/src/pages/shell/chat/message-pins.tsx
 #: apps/web/src/pages/shell/composer/composer.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 #: packages/i18n/src/search.ts
 msgid "Message"
@@ -9737,8 +10466,19 @@ msgstr "ผู้ให้บริการเพิ่มเติม"
 msgid "Morning briefing"
 msgstr "บทสรุปประจำเช้า"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move"
+msgstr ""
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Move {0}"
+msgstr ""
+
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move down"
 msgstr "ย้ายลง"
 
@@ -9757,6 +10497,14 @@ msgstr "ย้ายไปยังความจำที่ใช้ร่ว
 msgid "Move to"
 msgstr "ย้ายไปยัง"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Move to {name}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move to another space"
+msgstr ""
+
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
@@ -9769,8 +10517,24 @@ msgstr "ย้ายไปกล่องจดหมายเข้า (e)"
 
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move up"
 msgstr "ย้ายขึ้น"
+
+#. placeholder {0}: String(meta.fromStatus ?? "")
+#. placeholder {1}: String(meta.toStatus ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved from {0} to {1}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved the ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Multiple select"
+msgstr ""
 
 #: apps/mobile/components/calls/CallCard.tsx
 #: apps/web/src/components/call/CallCard.tsx
@@ -9780,6 +10544,23 @@ msgstr "ปิดเสียง"
 #: apps/web/src/components/call/CallCard.tsx
 msgid "Muted"
 msgstr "ปิดเสียงแล้ว"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "My documents"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "My tickets"
+msgstr ""
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+msgid "My tickets across spaces"
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/(settings)/mcp-server.tsx
@@ -9818,7 +10599,12 @@ msgstr "ปิดเสียงแล้ว"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Name"
 msgstr "ชื่อ"
@@ -9912,6 +10698,11 @@ msgstr "ต้องเข้าสู่ระบบ"
 msgid "Needs takeover"
 msgstr "ต้องเข้าควบคุมแทน"
 
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Needs triage"
+msgstr ""
+
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
 #: apps/web/src/lib/chat/roster-status.ts
@@ -9921,6 +10712,10 @@ msgstr "รอคุณดำเนินการ"
 #: packages/i18n/src/import-need.ts
 msgid "Needs: {names}"
 msgstr "ต้องการ: {names}"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Never"
+msgstr ""
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -9942,6 +10737,10 @@ msgstr "ใหม่"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New API key"
 msgstr "API key ใหม่"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "New automation"
+msgstr ""
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 msgid "New bearer token"
@@ -9968,6 +10767,16 @@ msgstr "บัตรใหม่"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New contact"
 msgstr "ผู้ติดต่อใหม่"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document library"
+msgstr ""
 
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 msgid "New email"
@@ -10089,6 +10898,7 @@ msgstr "สเปซใหม่"
 #: apps/mobile/app/board.tsx
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "New ticket"
 msgstr "ตั๋วใหม่"
 
@@ -10154,7 +10964,10 @@ msgid "Next week"
 msgstr "สัปดาห์หน้า"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "No"
 msgstr "ไม่ใช่"
 
@@ -10193,6 +11006,14 @@ msgstr "ไม่มีการยืนยันตัวตน"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "No authentication"
 msgstr "ไม่มีการยืนยันตัวตน"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations match this filter"
+msgstr ""
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations yet"
+msgstr ""
 
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -10240,10 +11061,30 @@ msgstr "ไม่มีการสนทนา"
 msgid "No CRM lists yet"
 msgstr "ยังไม่มีรายการ CRM"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No documents found"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "No fields yet"
+msgstr ""
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
 msgid "No items yet."
 msgstr "ยังไม่มีรายการ"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No libraries yet"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "No link types yet"
+msgstr ""
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+msgid "No linked conversations"
+msgstr ""
 
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 msgid "No local network IP was found. Connect this computer to Wi-Fi or Ethernet."
@@ -10291,7 +11132,9 @@ msgid "No matching models"
 msgstr "ไม่มีโมเดลที่ตรงกัน"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "No matching tickets"
 msgstr "ไม่มีตั๋วที่ตรงกัน"
 
@@ -10315,9 +11158,21 @@ msgstr "ยังไม่มีข้อความ"
 msgid "No model catalog is available."
 msgstr "ไม่มีแคตตาล็อกโมเดลที่ใช้งานได้"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "No notifications"
+msgstr ""
+
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
 msgstr "ไม่พบเอกสาร OpenClaw, Hermes หรือเอเจนต์"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization fields yet."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization statuses yet."
+msgstr ""
 
 #: apps/web/src/components/pages/PagesList.tsx
 msgid "No pages match “{query}”."
@@ -10385,6 +11240,7 @@ msgstr "ไม่มีการรันที่ตรงกับตัวก
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "No runs yet"
 msgstr "ยังไม่มีการรัน"
 
@@ -10413,9 +11269,22 @@ msgstr "ไม่มีสกิลที่ตรงกับการค้น
 msgid "No skills yet"
 msgstr "ยังไม่มีสกิล"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses yet"
+msgstr ""
+
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "No submissions"
 msgstr "ไม่มีรายการที่ส่งมา"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "No ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "No tickets in this sprint yet."
+msgstr ""
 
 #: apps/web/src/pages/space/Board.tsx
 msgid "No tickets yet"
@@ -10448,10 +11317,12 @@ msgstr "ไม่พบคอลัมน์เว็บไซต์และร
 #: apps/mobile/components/cards/ToolQuestionCard.tsx
 #: apps/mobile/components/settings/spending-limit-row.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 #: apps/web/src/components/messages/ToolQuestionCard.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "None"
 msgstr "ไม่มี"
@@ -10665,6 +11536,8 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "แจ้งเตือนฉันเมื่อ \"{title}\" กลับมามีในสต็อก: {url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "หมายเลข"
 
@@ -10785,6 +11658,7 @@ msgstr "สำหรับ Rakazo ที่รันอยู่บนคอม�
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
 msgid "Only me"
 msgstr "เฉพาะฉัน"
 
@@ -10897,6 +11771,10 @@ msgstr "เปิดการตั้งค่าคอมพิวเตอร
 msgid "Open conversation"
 msgstr "เปิดบทสนทนา"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Open crew chat"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
 msgid "Open external link?"
@@ -10946,12 +11824,18 @@ msgstr "เปิด Rakazo"
 msgid "Open settings"
 msgstr "เปิดการตั้งค่า"
 
+#: apps/mobile/app/my-tickets.tsx
+msgid "Open space board"
+msgstr ""
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Open the setup link from your server."
 msgstr "เปิดลิงก์ตั้งค่าจากเซิร์ฟเวอร์ของคุณ"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Open tickets"
 msgstr "ตั๋วที่เปิดอยู่"
 
@@ -10983,6 +11867,10 @@ msgstr "OpenAPI JSON"
 msgid "Opens your browser's print dialog. Choose Save as PDF as the destination."
 msgstr "เปิดกล่องโต้ตอบการพิมพ์ของเบราว์เซอร์ ที่ปลายทาง ให้เลือกบันทึกเป็น PDF"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Option name"
+msgstr ""
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/mobile/app/(settings)/voice.tsx
@@ -10997,6 +11885,10 @@ msgstr "ไม่บังคับ"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Optional header value"
 msgstr "ค่า Header (ไม่บังคับ)"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Options"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
@@ -11013,6 +11905,10 @@ msgstr "หรือเชื่อมต่อ API key"
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
 msgid "Or paste an API key"
 msgstr "หรือวาง API key"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Order follows the organization statuses. Change it in organization settings."
+msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -11051,6 +11947,8 @@ msgid "Organization options"
 msgstr "ตัวเลือกองค์กร"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "การตั้งค่าองค์กร"
 
@@ -11110,6 +12008,18 @@ msgstr "สินค้าหมด"
 msgid "Output"
 msgstr "ผลลัพธ์"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward description"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward reads from the ticket that carries the link, inward from the ticket it points to."
+msgstr ""
+
 #: apps/mobile/app/bot-settings.tsx
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 msgid "Own computer"
@@ -11128,7 +12038,7 @@ msgstr "รูปทรงของตัวเอง"
 #: apps/web/src/components/spaces/OrganizationMembersSettings.tsx
 #: apps/web/src/components/spaces/SpaceMembersSettings.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Owner"
 msgstr "เจ้าของ"
@@ -11265,6 +12175,14 @@ msgstr "ไม่ได้รับเซสชันจากการจับ
 msgid "Pairing link"
 msgstr "ลิงก์จับคู่"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Parent folder"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Parent ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 msgid "Passkey"
@@ -11374,6 +12292,7 @@ msgstr "หยุด {name} ชั่วคราว"
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/import-need.ts
 #: packages/i18n/src/routine-approval.ts
 msgid "Paused"
@@ -11416,6 +12335,10 @@ msgstr "ส่วนตัว"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Personal access token"
 msgstr "Personal access token"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Personal views"
+msgstr ""
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -11537,6 +12460,7 @@ msgid "Plan"
 msgstr "แผน"
 
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Planned"
 msgstr "วางแผนไว้"
 
@@ -11692,7 +12616,8 @@ msgstr "ก่อนหน้านี้: {value}"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Priority"
 msgstr "ลำดับความสำคัญ"
 
@@ -11753,11 +12678,20 @@ msgstr "โปรไฟล์"
 msgid "Program: {name}"
 msgstr "โปรแกรม: {name}"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Project"
+msgstr ""
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
 #: apps/web/src/pages/onboarding/model-step.tsx
 msgid "Project ID"
 msgstr "ID โปรเจกต์"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Projects and sprints"
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 msgid "Prompt copied"
@@ -11887,11 +12821,25 @@ msgstr "rakazo-shared และ ID ที่ขึ้นต้นด้วย bo
 msgid "Rate Rakazo"
 msgstr "ให้คะแนน Rakazo"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rate this crew's work"
+msgstr ""
+
 #. placeholder {0}: number.format(rating)
 #: apps/mobile/components/thread/products-block.tsx
 #: apps/web/src/pages/shell/chat/products-block.tsx
 msgid "Rated {0} out of 5"
 msgstr "คะแนน {0} จาก 5"
+
+#. placeholder {0}: String(meta.memberName ?? "")
+#. placeholder {1}: String(meta.note ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Rated {stars} {0} {1}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rating"
+msgstr ""
 
 #: packages/i18n/src/phone-call.ts
 msgid "Reached the time limit"
@@ -11995,6 +12943,11 @@ msgstr "การประชุมล่าสุด"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Recent payments"
 msgstr "การชำระเงินล่าสุด"
+
+#. placeholder {0}: routine.name
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Recent runs of {0}"
+msgstr ""
 
 #: apps/mobile/app/server.tsx
 msgid "Recent servers"
@@ -12184,6 +13137,14 @@ msgstr "ปฏิเสธแล้ว"
 msgid "Rejecting…"
 msgstr "กำลังปฏิเสธ…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Related ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Relationship type"
+msgstr ""
+
 #: apps/web/src/lib/platform/client-update.ts
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
@@ -12368,6 +13329,10 @@ msgstr "นำส่วนหัวออก"
 msgid "Remove message trigger"
 msgstr "นำทริกเกอร์ข้อความออก"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Remove option"
+msgstr ""
+
 #: apps/mobile/app/bot-settings.tsx
 msgid "Remove photo"
 msgstr "นำรูปออก"
@@ -12404,8 +13369,21 @@ msgid "Remove this saved session?"
 msgstr "นำเซสชันที่บันทึกไว้นี้ออกไหม?"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove ticket trigger"
+msgstr ""
+
+#. placeholder {0}: view.name
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Remove view {0}"
+msgstr ""
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove webhook"
 msgstr "นำ webhook ออก"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Removed a ticket link"
+msgstr ""
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -12553,6 +13531,10 @@ msgstr "กำลังตอบกลับ {replyName}"
 msgid "Report unchanged checks"
 msgstr "รายงานการตรวจสอบที่ไม่มีการเปลี่ยนแปลง"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Reported a failed run"
+msgstr ""
+
 #: packages/i18n/src/routine-event-messages.ts
 msgid "repository"
 msgstr "repository"
@@ -12573,6 +13555,11 @@ msgstr "คำขอหมดเวลา"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Requests"
 msgstr "คำขอ"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Required"
+msgstr ""
 
 #. placeholder {0}: requiredInJson.join(", ")
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
@@ -12676,6 +13663,8 @@ msgstr "รีสตาร์ทเพื่ออัปเดต"
 #: apps/web/src/components/computers/ComputerMaintenanceActions.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Restore"
 msgstr "คืนค่า"
 
@@ -12792,6 +13781,10 @@ msgstr "กลับไปที่กล่องจดหมาย"
 msgid "Return to Rakazo"
 msgstr "กลับไปที่ Rakazo"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Return to triage"
+msgstr ""
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: row.name
 #: apps/mobile/app/(settings)/agent-import.tsx
@@ -12836,6 +13829,11 @@ msgstr "เพิกถอนเซสชัน"
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Revoked"
 msgstr "เพิกถอนแล้ว"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Rich text"
+msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Right"
@@ -12941,6 +13939,7 @@ msgstr "กำลังรัน"
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Running"
 msgstr "กำลังรัน"
 
@@ -12964,6 +13963,10 @@ msgstr "การรัน"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Runs on your {0} account."
 msgstr "ทำงานบนบัญชี {0} ของคุณ"
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Runs when a ticket in this Space is created, changes status or assignee, or is commented on."
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
@@ -13060,11 +14063,17 @@ msgstr "วันเสาร์"
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Save"
 msgstr "บันทึก"
 
@@ -13078,6 +14087,10 @@ msgstr "บันทึกสิทธิ์การเข้าถึง"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Save and sign in"
 msgstr "บันทึกและเข้าสู่ระบบ"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Save current view"
+msgstr ""
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 msgid "Save mine"
@@ -13098,6 +14111,10 @@ msgstr "บันทึกเซสชัน"
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Save skill"
 msgstr "บันทึกสกิล"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Save ticket fields"
+msgstr ""
 
 #: apps/mobile/components/cards/secret-ask-sheet.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
@@ -13133,6 +14150,11 @@ msgstr "บันทึกเมื่อ"
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 msgid "Saved to Photos"
 msgstr "บันทึกลงในรูปภาพแล้ว"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Saved views"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -13211,6 +14233,7 @@ msgstr "สแกนด้วยโทรศัพท์เพื่อเชื
 msgid "Scarf"
 msgstr "ผ้าพันคอ"
 
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Schedule"
 msgstr "ตารางเวลา"
@@ -13238,6 +14261,10 @@ msgstr "รูทีนที่ตั้งเวลาไว้"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Scheduled tasks"
 msgstr "งานที่ตั้งเวลาไว้"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Scope"
+msgstr ""
 
 #: apps/mobile/components/integrations/mcp-oauth-client-group.tsx
 #: apps/web/src/components/integrations/McpDefaultClientsSettings.tsx
@@ -13268,6 +14295,9 @@ msgstr "ยังไม่ได้เชื่อมต่อหน้าจอ
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Search"
 msgstr "ค้นหา"
 
@@ -13299,6 +14329,14 @@ msgstr "ค้นหาบอท การทำงาน และการต�
 #: apps/web/src/pages/plugins/domain-search.tsx
 msgid "Search by domain"
 msgstr "ค้นหาตามโดเมน"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search documents"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search folders"
+msgstr ""
 
 #: apps/web/src/components/integrations/IntegrationSetup.tsx
 msgid "Search integrations.sh"
@@ -13349,6 +14387,13 @@ msgstr "ค้นหา “{0}” ใน skills.sh"
 #: apps/mobile/app/(settings)/skills.tsx
 msgid "Search skills.sh for “{query}”"
 msgstr "ค้นหา “{query}” ใน skills.sh"
+
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Search tickets"
+msgstr ""
 
 #: apps/mobile/app/(settings)/approval-rule-add.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -13521,6 +14566,10 @@ msgstr "ส่งพรอมต์นี้ถึง {assistantName}"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Send this prompt to your assistant"
 msgstr "ส่งพรอมต์นี้ถึงผู้ช่วยของคุณ"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Send to triage"
+msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
@@ -13850,6 +14899,10 @@ msgstr "แสดงบอท"
 msgid "Show chats"
 msgstr "แสดงแชท"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Show in table by default"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Show key"
 msgstr "แสดงคีย์"
@@ -13872,6 +14925,7 @@ msgstr "แสดงรายการ"
 #: apps/web/src/components/pages/PagesList.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Show more"
@@ -14077,6 +15131,11 @@ msgstr "การออกจากระบบจะลบข้อความ
 msgid "Silence notifications"
 msgstr "ปิดเสียงการแจ้งเตือน"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Single select"
+msgstr ""
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -14185,10 +15244,27 @@ msgstr "เลื่อนขึ้นเพื่อล็อก"
 msgid "Snooze"
 msgstr "ปักเวลา"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Snooze 1 hour"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 24 hours"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 7 days"
+msgstr ""
+
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Snoozed"
 msgstr "ปักเวลาแล้ว"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Snoozed triage"
+msgstr ""
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
@@ -14285,6 +15361,11 @@ msgstr "เสียงสำหรับการแจ้งเตือนท
 msgid "Source"
 msgstr "แหล่งที่มา"
 
+#. placeholder {0}: ticket.sourceRef
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Source: {0}"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-section.tsx
@@ -14309,11 +15390,20 @@ msgstr "สร้างสเปซแล้ว"
 msgid "Space limit reached"
 msgstr "สเปซนี้ถึงขีดจำกัดแล้ว"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Space members"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Spaces"
 msgstr "สเปซ"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Spaces in this project"
+msgstr ""
 
 #: apps/mobile/app/(settings)/spaces.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -14359,6 +15449,14 @@ msgstr "วงเงินการใช้จ่าย"
 msgid "Split view"
 msgstr "มุมมองแบบแบ่งหน้าจอ"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint burn-up chart"
+msgstr ""
+
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
 msgstr "ต้นอ่อน"
@@ -14371,6 +15469,11 @@ msgstr "SSO"
 #: packages/i18n/src/user-error.ts
 msgid "SSO is temporarily unavailable. Try again."
 msgstr "SSO ไม่พร้อมใช้งานชั่วคราว ลองอีกครั้ง"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Stage"
+msgstr ""
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Standard"
@@ -14386,6 +15489,7 @@ msgid "Star on GitHub"
 msgstr "ให้ดาวบน GitHub"
 
 #: apps/web/src/pages/shell/computers/computer-overlay.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Start"
 msgstr "เริ่ม"
 
@@ -14393,6 +15497,10 @@ msgstr "เริ่ม"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Start {trialDays}-day free trial"
 msgstr "เริ่มทดลองใช้ฟรี {trialDays} วัน"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Start date"
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "Start free trial"
@@ -14444,6 +15552,10 @@ msgstr "เริ่มล่าช้า {count} ชั่วโมง"
 msgid "Started {count}m late"
 msgstr "เริ่มล่าช้า {count} นาที"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Started a run"
+msgstr ""
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-status.ts
 msgid "Starting"
@@ -14470,12 +15582,24 @@ msgstr "จังหวัดหรือภูมิภาค"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Status"
 msgstr "สถานะ"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Status saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Statuses"
+msgstr ""
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Steps"
@@ -14565,6 +15689,10 @@ msgstr "ส่ง"
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Submit a plugin"
 msgstr "เสนอปลั๊กอิน"
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Submit evaluation"
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/components/billing/CreditChoice.tsx
@@ -14704,6 +15832,7 @@ msgstr "กำลังสลับ…"
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "System"
 msgstr "ระบบ"
 
@@ -14720,6 +15849,10 @@ msgstr "Tab"
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Table"
 msgstr "ตาราง"
+
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+msgid "Table columns"
+msgstr ""
 
 #: apps/mobile/app/computer.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -14742,6 +15875,10 @@ msgstr "แตะเพื่อเปิด"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Target"
 msgstr "เป้าหมาย"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Target ticket"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Teach a task"
@@ -14781,6 +15918,11 @@ msgstr "ข้อกำหนด"
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "ทดสอบการเชื่อมต่อ"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Text"
+msgstr ""
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you <0>self-host</0>."
@@ -14995,6 +16137,14 @@ msgstr "ลิงก์ที่แชร์จะใช้ไม่ได้"
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "โทเค็นการเข้าสู่ระบบหมดอายุหรือถูกเพิกถอน เชื่อมต่อผู้ให้บริการโมเดลนั้นอีกครั้ง"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. Move the tickets below to another status before archiving."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. This cannot be undone."
+msgstr ""
+
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
 msgid "The transcript will be removed from Rakazo."
@@ -15177,6 +16327,14 @@ msgstr "ระบบจะลบเวอร์ชันทั้งหมด {0
 msgid "This deletes all {count} versions of this artifact. This can't be undone."
 msgstr "ระบบจะลบเวอร์ชันทั้งหมด {count} เวอร์ชันของอาร์ติแฟกต์นี้ การดำเนินการนี้ย้อนกลับไม่ได้"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the folder and everything inside it."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the library and all of its documents."
+msgstr ""
+
 #: apps/mobile/app/(settings)/voice.tsx
 msgid "This device"
 msgstr "อุปกรณ์นี้"
@@ -15203,6 +16361,19 @@ msgstr "ไฟล์ส่งออกนี้มีขนาดใหญ่เ
 #: packages/i18n/src/vault.ts
 msgid "This file can't be read as CSV."
 msgstr "อ่านไฟล์นี้เป็น CSV ไม่ได้"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file does not contain valid JSON."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "This file is not a valid document import."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file is not a valid ticket import."
+msgstr ""
 
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "This file is not valid UTF-8 text."
@@ -15449,13 +16620,50 @@ msgstr "เธรด"
 msgid "Thursday"
 msgstr "วันพฤหัสบดี"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Ticket"
 msgstr "ตั๋ว"
 
 #: apps/mobile/lib/board/board-list.tsx
 msgid "Ticket actions"
 msgstr "การดำเนินการกับตั๋ว"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/mobile/lib/board/board-list.ios.tsx
+#: apps/mobile/lib/board/board-list.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Ticket conversations"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Ticket import file"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket not found."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Ticket relationships"
+msgstr ""
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ticket types"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Ticket types and stages"
+msgstr ""
 
 #: packages/i18n/src/app-icon.ts
 msgid "Tie"
@@ -15488,9 +16696,9 @@ msgstr "เวลาที่รันอาจแตกต่างกัน"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/views/table-view.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Title"
 msgstr "ชื่อเรื่อง"
 
@@ -15606,6 +16814,7 @@ msgstr "ติดตามหัวข้อ"
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Total"
 msgstr "รวม"
 
@@ -15673,6 +16882,15 @@ msgstr "การรับส่งข้อมูล"
 msgid "Treat like a person"
 msgstr "ปฏิบัติเหมือนบุคคล"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Triage"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Triage action"
+msgstr ""
+
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
 msgid "Trial"
 msgstr "ทดลองใช้"
@@ -15739,12 +16957,14 @@ msgstr "ลองอีกครั้ง"
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-calendar.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/peer-chat.tsx
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/space-members.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/mobile/components/inbox/account-switching.ts
 #: apps/mobile/components/inbox/organization-menu.tsx
@@ -15772,6 +16992,10 @@ msgstr "ลองอีกครั้ง"
 msgid "Try again."
 msgstr "ลองอีกครั้ง"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Try another filter to see the rest of the space's automations."
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Try it"
 msgstr "ลองใช้"
@@ -15782,6 +17006,7 @@ msgstr "วันอังคาร"
 
 #. placeholder {0}: routine.name
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Turn {0} on or off"
 msgstr "เปิดหรือปิด {0}"
 
@@ -15797,6 +17022,8 @@ msgstr "เปิด"
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Type"
 msgstr "ประเภท"
 
@@ -15804,6 +17031,10 @@ msgstr "ประเภท"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Type {name} to confirm"
 msgstr "พิมพ์ {name} เพื่อยืนยัน"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Type name"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Type without recording"
@@ -15815,10 +17046,14 @@ msgstr "พิมพ์คำตอบ"
 
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/chat-menu-items.ios.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/components/views/board-view.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 #: apps/web/src/pages/shell/sidebar/use-sidebar-view.ts
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Unassigned"
 msgstr "ยังไม่ได้มอบหมาย"
 
@@ -15826,6 +17061,10 @@ msgstr "ยังไม่ได้มอบหมาย"
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Unavailable organization model"
 msgstr "โมเดลขององค์กรที่ไม่พร้อมใช้งาน"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Unbind the field from its ticket types before archiving it."
+msgstr ""
 
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
@@ -15843,8 +17082,14 @@ msgstr "ถอนการติดตั้ง"
 msgid "Unit"
 msgstr "หน่วย"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Unknown agent"
+msgstr ""
+
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Unlink"
 msgstr "ยกเลิกการเชื่อมโยง"
 
@@ -15884,6 +17129,7 @@ msgstr "ยังไม่ได้อ่าน"
 #: apps/mobile/app/mail/index.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Unread"
@@ -15904,6 +17150,11 @@ msgstr "ยกเลิกการปิดชั่วคราว"
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
 msgid "Unsnooze {0}"
 msgstr "ยกเลิกการปิดชั่วคราว {0}"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Unstarted"
+msgstr ""
 
 #. placeholder {0}: pending.file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
@@ -16070,6 +17321,8 @@ msgid "Urgent"
 msgstr "ด่วน"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
 
@@ -16140,6 +17393,10 @@ msgstr "ใช้ URL แบบ http หรือ https"
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Use cloud only"
 msgstr "ใช้คลาวด์เท่านั้น"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Use color {color}"
+msgstr ""
 
 #: apps/mobile/app/server.tsx
 msgid "Use default server"
@@ -16236,6 +17493,11 @@ msgstr "ใช้ไปแล้วเดือนนี้"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "user"
 msgstr "ผู้ใช้"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "User"
+msgstr ""
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "User peer"
@@ -16358,10 +17620,22 @@ msgstr "ผ่าน {0}"
 msgid "Video model"
 msgstr "โมเดลวิดีโอ"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View access"
+msgstr ""
+
 #: apps/mobile/components/integrations/integration-plugins.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "View all"
 msgstr "ดูทั้งหมด"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "View log"
+msgstr ""
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View name"
+msgstr ""
 
 #: apps/mobile/app/page-review.tsx
 msgid "View page"
@@ -16474,6 +17748,10 @@ msgstr "ปลุก"
 msgid "Wallet"
 msgstr "กระเป๋าเงิน"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Warning"
+msgstr ""
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Web, desktop and mobile"
 msgstr "เว็บ เดสก์ท็อป และมือถือ"
@@ -16486,6 +17764,7 @@ msgstr "แอปเว็บ เดสก์ท็อป และมือถ�
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Webhook"
 msgstr "Webhook"
 
@@ -16581,6 +17860,10 @@ msgstr "บอทนี้ทำอะไร"
 msgid "What this bot is for"
 msgstr "บอทนี้ใช้ทำอะไร"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "What to ask"
+msgstr ""
+
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "What to recall"
 msgstr "สิ่งที่จะดึงจากความจำ"
@@ -16589,6 +17872,10 @@ msgstr "สิ่งที่จะดึงจากความจำ"
 msgid "What to watch"
 msgstr "สิ่งที่จะเฝ้าดู"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "What went well, and what should change next time?"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "What you get back"
 msgstr "สิ่งที่จะได้รับ"
@@ -16596,6 +17883,11 @@ msgstr "สิ่งที่จะได้รับ"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "What your bots remember between chats."
 msgstr "สิ่งที่บอทจดจำระหว่างแชท"
+
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "When a ticket changes"
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
@@ -16657,6 +17949,10 @@ msgstr "แหล่งชำระเงินของบอท"
 msgid "Which LLMs your bots use."
 msgstr "LLM ที่บอทใช้"
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Who can edit documents"
+msgstr ""
+
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Who can open this page"
 msgstr "ใครเปิดหน้านี้ได้บ้าง"
@@ -16669,6 +17965,10 @@ msgstr "ใครเริ่มได้บ้าง"
 #: apps/mobile/app/page-share.tsx
 msgid "Who can view"
 msgstr "ใครดูได้บ้าง"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Who to ask"
+msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "Withdraw"
@@ -16776,7 +18076,10 @@ msgid "Yearly −{percent}%"
 msgstr "รายปี −{percent}%"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "Yes"
 msgstr "ใช่"
 

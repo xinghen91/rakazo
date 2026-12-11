@@ -1,0 +1,80 @@
+/* Organization settings: a 200px section column beside a settings list. */
+
+.org-settings-nav {
+  display: flex;
+  width: 200px;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
+  border-right: var(--hairline) solid var(--border);
+  padding: 8px;
+}
+
+.org-settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.org-settings-tab:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.org-settings-tab[data-active] {
+  background: var(--sidebar-active);
+  color: var(--primary);
+}
+
+.org-settings-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Color controls in the status editor. */
+
+.org-settings-swatch {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: var(--hairline) solid rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  transition: transform 120ms ease;
+}
+
+.org-settings-swatch:hover {
+  transform: scale(1.12);
+}
+
+.org-settings-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.org-settings-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+}
+
+.org-settings-color input[type="color"] {
+  width: 28px;
+  height: 20px;
+  border: var(--hairline) solid var(--input);
+  border-radius: 4px;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}

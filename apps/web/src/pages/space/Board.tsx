@@ -1,51 +1,41 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChatMarkdown } from "@rakazo/chat-ui/web";
-import type { Bot, Ticket, TicketListScope, TicketPriority, TicketStatus } from "@rakazo/contracts";
-import {
-  TICKET_COMMENT_MAX_LENGTH,
-  TICKET_DESCRIPTION_MAX_LENGTH,
-  TICKET_PRIORITIES,
-  TICKET_STATUSES,
-  TICKET_TITLE_MAX_LENGTH,
-  ticketInScope,
+import type {
+  BoardTableColumn,
+  ListTicketsInput,
+  TicketFieldValue,
+  TicketListScope,
 } from "@rakazo/contracts";
-import { followStream } from "@rakazo/core";
-import { writeSaved } from "@rakazo/core/query";
 import {
-  Button,
-  buttonVariants,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  FieldGroup,
-  FieldLabel,
-  Input,
-  OptionSelect,
-  Spinner,
-  Textarea,
-  toast,
-} from "@rakazo/ui-web";
+  BOARD_TABLE_COLUMNS,
+  BoardTableColumns,
+  ListTicketsInput as ListTicketsInputSchema,
+} from "@rakazo/contracts";
+import { accountDisplay, followStream } from "@rakazo/core";
+import { Button, buttonVariants, Input, OptionSelect, Spinner } from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, MessageCircle } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { ChevronLeft, InboxIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
-import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { desktopBridge } from "../../lib/platform/desktop";
-import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { useSpaceQueries } from "../../lib/query/query";
+import { selectedSpaceId } from "../../lib/query/rpc";
 import { spaceChanged } from "../../lib/query/space-changes";
 import { errorText } from "../../lib/query/user-error";
 import { useAppRail } from "../shell/app-rail";
+import { BoardTableColumnMenu } from "./BoardTableColumnMenu";
+import { BoardViewsDialog } from "./BoardViewsDialog";
 import { BoardColumns, TicketTable } from "./board-views";
-import { useTicketPriorityLabels } from "./ticket-priority";
-import { useTicketStatusLabels } from "./ticket-status";
+import { ImportTicketsDialog } from "./ImportTicketsDialog";
+import { TicketDialog } from "./TicketDialog";
+import { TicketPlanning } from "./TicketPlans";
+import { TicketFieldEditor } from "./TicketWorkflowFields";
+import { TicketWorkflowSettings } from "./TicketWorkflowSettings";
+import { useTicketChange } from "./use-ticket-change";
 
-type TicketChange = Pick<Ticket, "id"> &
-  Partial<Pick<Ticket, "priority" | "status">> & { assigneeBotId?: string; archived?: boolean };
+const _UNASSIGNED_OWNER = "";
 
 export function BoardPage() {
   const { t } = useLingui();
@@ -55,24 +45,98 @@ export function BoardPage() {
   const view = params.get("view") === "table" ? "table" : "kanban";
   const filter = params.get("tickets");
   const scope = filter === "open" || filter === "archived" ? filter : "board";
+  const table = view === "table" || scope === "archived";
+  const tableColumns = BoardTableColumns.safeParse(params.getAll("column"));
+  const customColumns =
+    params.has("column") && tableColumns.success
+      ? tableColumns.data
+      : params.get("columns") === "title"
+        ? []
+        : undefined;
+  const columns = customColumns ?? [...BOARD_TABLE_COLUMNS];
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
-  const ticketsOptions = queries.tickets.list.queryOptions({
-    input: scope === "board" ? {} : { scope },
-  });
+  const ownerFilter = params.get("owner");
+  const unassigned = ownerFilter === "unassigned";
+  const mine = ownerFilter === "me";
+  const triageFilter = params.get("triage");
+  const triage =
+    scope !== "archived" && (triageFilter === "ready" || triageFilter === "snoozed")
+      ? triageFilter
+      : undefined;
+  const projectId = params.get("project") || undefined;
+  const sprintId = params.get("sprint") || undefined;
+  const planningFilter = Boolean(projectId || sprintId);
+  const workflowId = params.get("type") ?? undefined;
+  const stageKey = workflowId ? (params.get("stage") ?? undefined) : undefined;
+  const rawField = workflowId ? params.get("field") : null;
+  const field = parseFieldFilter(rawField);
+  const query = (params.get("q") ?? "").slice(0, 200);
+  const [searchDraft, setSearchDraft] = useState<string | null>(null);
+  const listInput: ListTicketsInput = {
+    ...(scope === "board" ? {} : { scope }),
+    ...(mine || unassigned ? { assignee: ownerFilter } : {}),
+    ...(triage ? { triage } : {}),
+    ...(query ? { q: query } : {}),
+    ...(projectId ? { projectId } : {}),
+    ...(sprintId ? { sprintId } : {}),
+    ...(workflowId ? { workflowId } : {}),
+    ...(stageKey ? { stageKey } : {}),
+    ...(field ? { field } : {}),
+    ...(table && customColumns ? { columns } : {}),
+  };
+  const ticketsOptions = queries.tickets.list.queryOptions({ input: listInput });
   const ticketsQuery = useQuery({ ...ticketsOptions, refetchOnWindowFocus: "always" });
   const botsQuery = useQuery(queries.bots.list.queryOptions());
+  const groupsQuery = useQuery(queries.groups.list.queryOptions());
   const tickets = ticketsQuery.data?.tickets ?? [];
   const bots = botsQuery.data ?? [];
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const groups = groupsQuery.data ?? [];
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get("detail"));
   const creating = selectedId === "new";
-  const change = useTicketChange(scope);
+  const [showImport, setShowImport] = useState(false);
+  const [showPlanning, setShowPlanning] = useState(false);
+  const [showViews, setShowViews] = useState(false);
+  const [showWorkflowSettings, setShowWorkflowSettings] = useState(false);
+  const workflowSettings = useQuery(queries.boards.workflows.queryOptions());
+  const workflows = workflowSettings.data?.workflows ?? [];
+  const chosen = workflows.find((item) => item.id === workflowId);
+  const [fieldKey, setFieldKey] = useState<string | null>(null);
+  const [fieldDraft, setFieldDraft] = useState<TicketFieldValue | undefined>();
+  const chosenField = chosen?.fields.find(({ key }) => key === (fieldKey ?? field?.key));
+  const showMembers =
+    chosenField?.kind === "member" ||
+    (table &&
+      chosen?.fields.some(
+        ({ key, kind }) => kind === "member" && columns.includes(`field:${key}`),
+      ));
+  const workspaceId = selectedSpaceId() ?? tickets[0]?.spaceId;
+  const typeMemberOptions = useQuery(
+    queries.spaces.members.list.queryOptions({
+      input: showMembers && workspaceId ? { spaceId: workspaceId } : skipToken,
+    }),
+  );
+  const members = new Map(
+    (typeMemberOptions.data?.members ?? []).map((member) => [
+      member.userId,
+      accountDisplay(member, t`Member`).label,
+    ]),
+  );
+  const change = useTicketChange(scope, listInput);
   const pending = change.pending ? change.input : undefined;
   const shownTickets = pending
     ? tickets.map((ticket) => (ticket.id === pending.id ? { ...ticket, ...pending } : ticket))
     : tickets;
-  const selected = shownTickets.find((ticket) => ticket.id === selectedId);
-  const loadFailed = ticketsQuery.error ?? botsQuery.error;
+  const inView = shownTickets.find((ticket) => ticket.id === selectedId);
+  const selectedRead = useQuery({
+    ...queries.tickets.get.queryOptions({
+      input: selectedId && !creating ? { id: selectedId } : skipToken,
+    }),
+    enabled: Boolean(selectedId && !creating && !inView),
+  });
+  const selected = inView ?? selectedRead.data;
+  const loadFailed =
+    ticketsQuery.error ?? botsQuery.error ?? groupsQuery.error ?? selectedRead.error;
   const [liveUnavailable, setLiveUnavailable] = useState(false);
   const error = loadFailed
     ? errorText(loadFailed)
@@ -123,6 +187,7 @@ export function BoardPage() {
             const next = new URLSearchParams(params);
             if (value === "board") next.delete("tickets");
             else next.set("tickets", value);
+            if (value === "archived") next.delete("triage");
             setSelectedId(null);
             setParams(next, { replace: true });
           }}
@@ -132,6 +197,95 @@ export function BoardPage() {
             { value: "archived", label: t`Archived` },
           ]}
         />
+        {scope !== "archived" ? (
+          <OptionSelect
+            aria-label={t`Filter triage`}
+            className="app-no-drag w-auto max-w-full"
+            value={triage ?? "all"}
+            onValueChange={(value) => {
+              const next = new URLSearchParams(params);
+              if (value === "all") next.delete("triage");
+              else next.set("triage", value);
+              setSelectedId(null);
+              setParams(next, { replace: true });
+            }}
+            options={[
+              { value: "all", label: t`Any triage state` },
+              { value: "ready", label: t`Needs triage` },
+              { value: "snoozed", label: t`Snoozed triage` },
+            ]}
+          />
+        ) : null}
+        <OptionSelect
+          aria-label={t`Filter by owner`}
+          className="app-no-drag w-auto max-w-full"
+          value={mine ? "me" : unassigned ? "unassigned" : "any"}
+          onValueChange={(value) => {
+            const next = new URLSearchParams(params);
+            if (value !== "any") next.set("owner", value);
+            else next.delete("owner");
+            setSelectedId(null);
+            setParams(next, { replace: true });
+          }}
+          options={[
+            { value: "any", label: t`Any owner` },
+            { value: "me", label: t`My tickets` },
+            { value: "unassigned", label: t`Unassigned` },
+          ]}
+        />
+        <form
+          className="app-no-drag flex items-center gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = new URLSearchParams(params);
+            const value = (searchDraft ?? query).trim();
+            if (value) next.set("q", value);
+            else next.delete("q");
+            setSearchDraft(null);
+            setSelectedId(null);
+            setParams(next, { replace: true });
+          }}
+        >
+          <Input
+            aria-label={t`Search tickets`}
+            type="search"
+            value={searchDraft ?? query}
+            onChange={(event) => setSearchDraft(event.target.value)}
+            placeholder={t`Search tickets`}
+            maxLength={200}
+          />
+          <Button variant="secondary" type="submit">
+            <Trans>Search</Trans>
+          </Button>
+        </form>
+        <Link
+          to="/app/board/mine"
+          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
+        >
+          <Trans>My tickets across spaces</Trans>
+        </Link>
+        <Link
+          to="/app/board/automations"
+          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
+        >
+          <Trans>Automations</Trans>
+        </Link>
+        <Button variant="secondary" className="app-no-drag" onClick={() => setShowViews(true)}>
+          <Trans>Saved views</Trans>
+        </Button>
+        <Link
+          to="/app/inbox"
+          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
+        >
+          <InboxIcon className="size-4" />
+          <Trans>Inbox</Trans>
+        </Link>
+        <Link
+          to="/app/board/settings"
+          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
+        >
+          <Trans>Organization settings</Trans>
+        </Link>
         {scope !== "archived" ? (
           <>
             <OptionSelect
@@ -150,25 +304,166 @@ export function BoardPage() {
               ]}
             />
             <Button
+              variant="secondary"
+              className="app-no-drag"
+              onClick={() => setShowPlanning(true)}
+            >
+              <Trans>Projects and sprints</Trans>
+            </Button>
+            {planningFilter ? (
+              <Button
+                variant="ghost"
+                className="app-no-drag"
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.delete("project");
+                  next.delete("sprint");
+                  setParams(next, { replace: true });
+                }}
+              >
+                <Trans>Clear plan filter</Trans>
+              </Button>
+            ) : null}
+            <Button variant="secondary" className="app-no-drag" onClick={() => setShowImport(true)}>
+              <Trans>Import tickets</Trans>
+            </Button>
+            <Button
               className="app-no-drag max-w-full whitespace-normal"
               onClick={() => setSelectedId("new")}
-              disabled={bots.length === 0}
             >
               <Trans>New ticket</Trans>
             </Button>
           </>
         ) : null}
+        {table ? (
+          <BoardTableColumnMenu
+            columns={columns}
+            workflow={chosen}
+            onChange={(values) => {
+              const next = new URLSearchParams(params);
+              replaceColumns(next, values);
+              setParams(next, { replace: true });
+            }}
+          />
+        ) : null}
+        {workflowSettings.data?.canManage ? (
+          <Button
+            className="app-no-drag"
+            variant="secondary"
+            onClick={() => setShowWorkflowSettings(true)}
+          >
+            <Trans>Ticket types and stages</Trans>
+          </Button>
+        ) : null}
       </header>
+      {workflowSettings.data?.workflows.length ? (
+        <div className="flex flex-wrap items-end gap-2 border-b px-4 py-2">
+          <OptionSelect
+            aria-label={t`Filter by ticket type`}
+            value={workflowId ?? ""}
+            options={[
+              { value: "", label: t`Any ticket type` },
+              ...workflowSettings.data.workflows.map(({ id, name }) => ({
+                value: id,
+                label: name,
+              })),
+            ]}
+            onValueChange={(id) => {
+              const next = new URLSearchParams(params);
+              if (id) next.set("type", id);
+              else next.delete("type");
+              next.delete("stage");
+              next.delete("field");
+              if (customColumns)
+                replaceColumns(
+                  next,
+                  columns.filter((column) => !column.startsWith("field:")),
+                );
+              setFieldKey(null);
+              setFieldDraft(undefined);
+              setSelectedId(null);
+              setParams(next, { replace: true });
+            }}
+          />
+          {chosen ? (
+            <OptionSelect
+              aria-label={t`Filter by stage`}
+              value={stageKey ?? ""}
+              options={[
+                { value: "", label: t`Any stage` },
+                ...chosen.stages.map(({ key, name }) => ({ value: key, label: name })),
+              ]}
+              onValueChange={(key) => {
+                const next = new URLSearchParams(params);
+                if (key) next.set("stage", key);
+                else next.delete("stage");
+                setSelectedId(null);
+                setParams(next, { replace: true });
+              }}
+            />
+          ) : null}
+          {chosen?.fields.length ? (
+            <OptionSelect
+              aria-label={t`Filter by custom field`}
+              value={fieldKey ?? field?.key ?? ""}
+              options={[
+                { value: "", label: t`Any custom field` },
+                ...chosen.fields.map(({ key, name }) => ({ value: key, label: name })),
+              ]}
+              onValueChange={(key) => {
+                setFieldKey(key);
+                setFieldDraft(undefined);
+                if (!key) {
+                  const next = new URLSearchParams(params);
+                  next.delete("field");
+                  setSelectedId(null);
+                  setParams(next, { replace: true });
+                }
+              }}
+            />
+          ) : null}
+          {chosenField ? (
+            <>
+              <TicketFieldEditor
+                field={{ ...chosenField, required: false }}
+                value={fieldDraft ?? field?.value}
+                members={typeMemberOptions.data?.members.map((member) => ({
+                  value: member.userId,
+                  label: accountDisplay(member, t`Member`).label,
+                }))}
+                onChange={setFieldDraft}
+              />
+              <Button
+                variant="secondary"
+                disabled={fieldDraft === undefined || fieldDraft === null}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set("field", JSON.stringify({ key: chosenField.key, value: fieldDraft }));
+                  setSelectedId(null);
+                  setParams(next, { replace: true });
+                }}
+              >
+                <Trans>Apply filter</Trans>
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {error ? (
         <Notice tone="error" className="mx-4 mt-3">
           {error}
         </Notice>
       ) : null}
       <main className="relative min-h-0 min-w-0 flex-1 overflow-auto p-4">
-        {view === "table" || scope === "archived" ? (
+        {table ? (
           <TicketTable
             tickets={shownTickets}
             bots={bots}
+            groups={groups}
+            columns={columns}
+            activeWorkflow={chosen}
+            workflows={workflows}
+            members={members}
             onOpen={setSelectedId}
             changing={change.pending}
             onArchive={(id, archived) => change.run({ id, archived })}
@@ -177,18 +472,29 @@ export function BoardPage() {
           <BoardColumns
             tickets={shownTickets}
             bots={bots}
+            groups={groups}
+            workflow={chosen}
+            workflows={workflows}
             onOpen={setSelectedId}
             openOnly={scope === "open"}
             changing={change.pending}
             onArchive={(id, archived) => change.run({ id, archived })}
-            onMove={(id, status) => change.run({ id, status })}
+            onMove={(id, status, stageKey) =>
+              change.run({ id, status, ...(stageKey ? { stageKey } : {}) })
+            }
           />
         )}
         {!error && (ticketsQuery.isPending || (ticketsQuery.isSuccess && tickets.length === 0)) ? (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-body text-muted-foreground">
             {ticketsQuery.isPending ? (
               <Spinner />
-            ) : scope === "board" ? (
+            ) : scope === "board" &&
+              !unassigned &&
+              !mine &&
+              !triage &&
+              !query &&
+              !planningFilter &&
+              !workflowId ? (
               <Trans>No tickets yet</Trans>
             ) : (
               <Trans>No matching tickets</Trans>
@@ -196,6 +502,62 @@ export function BoardPage() {
           </p>
         ) : null}
       </main>
+      {showWorkflowSettings ? (
+        <TicketWorkflowSettings onClose={() => setShowWorkflowSettings(false)} />
+      ) : null}
+      {showPlanning ? (
+        <TicketPlanning
+          onClose={() => setShowPlanning(false)}
+          onFilter={(plan) => {
+            const next = new URLSearchParams(params);
+            next.delete("project");
+            next.delete("sprint");
+            next.set(plan.kind, plan.id);
+            setSelectedId(null);
+            setParams(next, { replace: true });
+            setShowPlanning(false);
+          }}
+        />
+      ) : null}
+      {showImport ? <ImportTicketsDialog onClose={() => setShowImport(false)} /> : null}
+      {showViews ? (
+        <BoardViewsDialog
+          filters={{ ...listInput, layout: view, ...(customColumns ? { columns } : {}) }}
+          onClose={() => setShowViews(false)}
+          onApply={({
+            layout,
+            scope,
+            assignee,
+            q,
+            projectId,
+            sprintId,
+            triage,
+            workflowId,
+            stageKey,
+            field,
+            columns,
+          }) => {
+            const next = new URLSearchParams();
+            if (scope && scope !== "board") next.set("tickets", scope);
+            if (layout === "table") next.set("view", layout);
+            if (assignee) next.set("owner", assignee);
+            if (triage) next.set("triage", triage);
+            if (workflowId) next.set("type", workflowId);
+            if (stageKey) next.set("stage", stageKey);
+            if (field) next.set("field", JSON.stringify(field));
+            replaceColumns(next, columns);
+            setFieldKey(null);
+            setFieldDraft(undefined);
+            if (q) next.set("q", q);
+            if (projectId) next.set("project", projectId);
+            if (sprintId) next.set("sprint", sprintId);
+            setSearchDraft(null);
+            setSelectedId(null);
+            setParams(next, { replace: true });
+            setShowViews(false);
+          }}
+        />
+      ) : null}
       {creating || selected ? (
         <TicketDialog
           key={selectedId}
@@ -203,326 +565,33 @@ export function BoardPage() {
           changing={change.pending}
           onChange={change.run}
           bots={bots}
-          onClose={() => setSelectedId(null)}
+          groups={groups}
+          onOpen={setSelectedId}
+          onClose={() => {
+            setSelectedId(null);
+            if (!params.has("detail")) return;
+            const next = new URLSearchParams(params);
+            next.delete("detail");
+            setParams(next, { replace: true });
+          }}
         />
       ) : null}
     </div>
   );
 }
 
-function useTicketChange(scope: TicketListScope) {
-  const queries = useSpaceQueries();
-  const client = useQueryClient();
-  const list = queries.tickets.list.queryOptions({ input: scope === "board" ? {} : { scope } });
-  return useSave({
-    save: async (input: TicketChange, rpc) => {
-      const before = client
-        .getQueryData(list.queryKey)
-        ?.tickets.find((ticket) => ticket.id === input.id);
-      const saved = await rpc.tickets.update(input);
-      // Publish the response only if the cached ticket still matches the one we edited.
-      // A live read may have delivered a newer revision with the same timestamp.
-      if (!before || !saved) return;
-      client.setQueryData(list.queryKey, (current) => {
-        if (!current?.tickets.includes(before)) return undefined;
-        return {
-          tickets: current.tickets.flatMap((ticket) =>
-            ticket === before ? (ticketInScope(saved, scope) ? [saved] : []) : [ticket],
-          ),
-        };
-      });
-    },
-    stale: [queries.tickets.list.key()],
-    onFailed: (error) => toast.error(errorText(error)),
-  });
+function replaceColumns(next: URLSearchParams, values: BoardTableColumn[] | undefined) {
+  next.delete("columns");
+  next.delete("column");
+  if (values?.length === 0) next.set("columns", "title");
+  else for (const column of values ?? []) next.append("column", column);
 }
 
-type TextDraft = { base: string; value: string };
-
-function editText(draft: TextDraft | null, saved: string, value: string): TextDraft | null {
-  const base = draft?.base ?? saved;
-  return value === base || value === saved ? null : { base, value };
-}
-
-function TicketDialog({
-  ticket,
-  changing,
-  onChange,
-  bots,
-  onClose,
-}: {
-  ticket: Ticket | null;
-  changing: boolean;
-  onChange: (input: TicketChange) => void;
-  bots: Bot[];
-  onClose: () => void;
-}) {
-  const { t } = useLingui();
-  const formId = useId();
-  const statuses = useTicketStatusLabels();
-  const priorities = useTicketPriorityLabels();
-  const [titleDraft, setTitle] = useState<TextDraft | null>(null);
-  const [descriptionDraft, setDescription] = useState<TextDraft | null>(null);
-  const [newOwner, setOwner] = useState(bots[0]?.id ?? "");
-  const [newPriority, setPriority] = useState<TicketPriority>("normal");
-  const savedTitle = ticket?.title ?? "";
-  const savedDescription = ticket?.description ?? "";
-  const title = titleDraft?.value ?? savedTitle;
-  const description = descriptionDraft?.value ?? savedDescription;
-  const owner = ticket ? ticket.assigneeBotId : newOwner;
-  const priority = ticket?.priority ?? newPriority;
-  const titleChanged = title !== savedTitle;
-  const descriptionChanged = description !== savedDescription;
-  const textChanged = titleChanged || descriptionChanged;
-  const queries = useSpaceQueries();
-  const queryClient = useQueryClient();
-  const commentsOptions = queries.tickets.comments.queryOptions({
-    input: ticket ? { ticketId: ticket.id } : skipToken,
-  });
-  const commentsQuery = useQuery({ ...commentsOptions, refetchOnWindowFocus: "always" });
-  const comments = commentsQuery.data ?? [];
-  const [body, setBody] = useState("");
-  const unsavedInput = textChanged || body.trim() !== "";
-  const saving = useSave({
-    save: async (_input, rpc) => {
-      if (ticket)
-        await rpc.tickets.update({
-          id: ticket.id,
-          ...(titleChanged ? { title } : {}),
-          ...(descriptionChanged ? { description } : {}),
-        });
-      else
-        await rpc.tickets.create({
-          title,
-          description,
-          assigneeBotId: newOwner,
-          priority: newPriority,
-        });
-    },
-    stale: [queries.tickets.list.key()],
-    closesScreen: true,
-    onSaved: () => onClose(),
-  });
-  const commenting = useSave({
-    save: async (text: string, rpc) => {
-      if (!ticket) return;
-      const row = await rpc.tickets.comment({ ticketId: ticket.id, body: text });
-      // A list already on screen shows the comment at once, unless a read already brought it.
-      if (queryClient.getQueryData(commentsOptions.queryKey)) {
-        await writeSaved(queryClient, commentsOptions.queryKey, (previous = []) =>
-          previous.some((item) => item.id === row.id) ? previous : [...previous, row],
-        );
-      } else {
-        // A first read still in flight was sent before the post, so it is not waited for.
-        await queryClient.cancelQueries({ queryKey: commentsOptions.queryKey, exact: true });
-      }
-      // Listed now, so the box empties before the list is read again, unless a newer
-      // draft was typed while the post was in flight.
-      setBody((current) => (current === text ? "" : current));
-    },
-    stale: [commentsOptions.queryKey],
-  });
-  const ownerBot = bots.find((bot) => bot.id === owner);
-  const busy = changing || saving.pending || commenting.pending;
-  const failure = saving.error ?? commenting.error;
-  const shownError = failure
-    ? errorText(failure)
-    : commentsQuery.error
-      ? errorText(commentsQuery.error)
-      : "";
-
-  function changeField(input: TicketChange) {
-    if (busy) return;
-    saving.reset();
-    commenting.reset();
-    onChange(input);
+function parseFieldFilter(value: string | null) {
+  if (!value) return undefined;
+  try {
+    return ListTicketsInputSchema.shape.field.parse(JSON.parse(value));
+  } catch {
+    return undefined;
   }
-
-  return (
-    <Dialog
-      open
-      disablePointerDismissal={unsavedInput}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-[min(42rem,calc(100%_-_2rem))] sm:px-8">
-        <DialogHeader>
-          <DialogTitle>{ticket?.title ?? t`New ticket`}</DialogTitle>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (busy || !title.trim() || (ticket ? !textChanged : !owner)) return;
-            commenting.reset();
-            saving.run();
-          }}
-        >
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={`${formId}-title`}>
-                <Trans>Title</Trans>
-              </FieldLabel>
-              <Input
-                id={`${formId}-title`}
-                value={title}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setTitle((draft) => editText(draft, savedTitle, value));
-                }}
-                maxLength={TICKET_TITLE_MAX_LENGTH}
-                disabled={saving.pending}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${formId}-description`}>
-                <Trans>Description</Trans>
-              </FieldLabel>
-              <Textarea
-                id={`${formId}-description`}
-                data-testid="ticket-description"
-                value={description}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setDescription((draft) => editText(draft, savedDescription, value));
-                }}
-                className="min-h-32"
-                maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
-                disabled={saving.pending}
-              />
-            </Field>
-            {ticket && textChanged ? (
-              <div className="flex justify-end">
-                <Button type="submit" disabled={busy || !title.trim()}>
-                  <Trans>Save</Trans>
-                </Button>
-              </div>
-            ) : null}
-            <div className={`grid gap-5 ${ticket ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-owner`}>
-                  <Trans>Owner</Trans>
-                </FieldLabel>
-                <div className="flex items-center gap-2">
-                  <OptionSelect
-                    id={`${formId}-owner`}
-                    className="min-w-0 flex-1"
-                    value={owner || null}
-                    onValueChange={(value) => {
-                      if (!ticket) setOwner(value);
-                      else if (value !== ticket.assigneeBotId)
-                        changeField({ id: ticket.id, assigneeBotId: value });
-                    }}
-                    disabled={busy}
-                    required={!ticket}
-                    options={bots.map((bot) => ({ value: bot.id, label: bot.name }))}
-                  />
-                  {ownerBot ? (
-                    <IconTooltip label={t`Chat with ${ownerBot.name}`}>
-                      <Link
-                        to={`/app/${ownerBot.id}`}
-                        aria-label={t`Chat with ${ownerBot.name}`}
-                        className={buttonVariants({
-                          variant: "ghost",
-                          size: "icon",
-                          className: "text-muted-foreground",
-                        })}
-                      >
-                        <MessageCircle />
-                      </Link>
-                    </IconTooltip>
-                  ) : null}
-                </div>
-              </Field>
-              {ticket ? (
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-status`}>
-                    <Trans>Status</Trans>
-                  </FieldLabel>
-                  <OptionSelect<TicketStatus>
-                    id={`${formId}-status`}
-                    value={ticket.status}
-                    onValueChange={(status) => {
-                      if (status !== ticket.status) changeField({ id: ticket.id, status });
-                    }}
-                    disabled={busy}
-                    options={TICKET_STATUSES.map((value) => ({ value, label: statuses[value] }))}
-                  />
-                </Field>
-              ) : null}
-              <Field>
-                <FieldLabel htmlFor={`${formId}-priority`}>
-                  <Trans>Priority</Trans>
-                </FieldLabel>
-                <OptionSelect<TicketPriority>
-                  id={`${formId}-priority`}
-                  value={priority}
-                  onValueChange={(value) => {
-                    if (!ticket) setPriority(value);
-                    else if (value !== ticket.priority)
-                      changeField({ id: ticket.id, priority: value });
-                  }}
-                  disabled={busy}
-                  options={TICKET_PRIORITIES.map((value) => ({ value, label: priorities[value] }))}
-                />
-              </Field>
-            </div>
-            {!ticket ? (
-              <div className="flex justify-end">
-                <Button type="submit" disabled={busy || !title.trim() || !owner}>
-                  <Trans>Create</Trans>
-                </Button>
-              </div>
-            ) : null}
-          </FieldGroup>
-        </form>
-        {ticket ? (
-          <div data-testid="ticket-comments" className="space-y-3 border-t pt-3">
-            {comments.map((row) => (
-              <div key={row.id} className="text-body">
-                <div className="mb-1 flex items-center justify-between gap-3 text-label text-muted-foreground">
-                  {row.authorBotId && bots.some((bot) => bot.id === row.authorBotId) ? (
-                    <Link to={`/app/${row.authorBotId}`} className="hover:text-foreground">
-                      {row.authorName}
-                    </Link>
-                  ) : (
-                    <span>{row.authorName}</span>
-                  )}
-                  <time dateTime={row.createdAt}>{formatRelativeTime(row.createdAt)}</time>
-                </div>
-                <ChatMarkdown>{row.body}</ChatMarkdown>
-              </div>
-            ))}
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (busy || !body.trim()) return;
-                saving.reset();
-                commenting.run(body);
-              }}
-            >
-              <Textarea
-                aria-label={t`Comment`}
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                maxLength={TICKET_COMMENT_MAX_LENGTH}
-              />
-              <div className="flex justify-end">
-                <Button type="submit" disabled={busy || !body.trim()}>
-                  <Trans>Comment</Trans>
-                </Button>
-              </div>
-            </form>
-          </div>
-        ) : null}
-        {shownError ? (
-          <p role="alert" className="text-body text-destructive">
-            {shownError}
-          </p>
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  );
 }

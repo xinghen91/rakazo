@@ -33,10 +33,15 @@ describePostgres("ticket board app wiring", () => {
       });
       expect(signup.status).toBeLessThan(400);
       const cookie = sessionCookieHeader(signup);
-      const call = (procedure: string, json: unknown = {}) =>
+      const call = (procedure: string, json: unknown = {}, spaceId?: string) =>
         handles.app.request(`/rpc/${procedure}`, {
           method: "POST",
-          headers: { "content-type": "application/json", cookie, origin: "http://127.0.0.1:5173" },
+          headers: {
+            "content-type": "application/json",
+            cookie,
+            origin: "http://127.0.0.1:5173",
+            ...(spaceId ? { "x-rakazo-space-id": spaceId } : {}),
+          },
           body: JSON.stringify({ json }),
         });
       for (const enabled of [false, true]) {
@@ -61,6 +66,170 @@ describePostgres("ticket board app wiring", () => {
         if (enabled) expect(await boards.json()).toMatchObject({ json: expect.any(Array) });
         else expect(await boards.json()).toMatchObject({ json: { code: "NOT_FOUND" } });
       }
+
+      const bundle = {
+        version: 2,
+        plans: [
+          {
+            sourceKey: "demo:project",
+            kind: "project",
+            name: "Launch",
+            description: null,
+            startsOn: "2026-12-09",
+            endsOn: "2026-12-15",
+            state: "active",
+          },
+        ],
+        tickets: [
+          {
+            sourceKey: "demo:ticket",
+            sourceRef: "DEMO-42",
+            title: "Book a meeting room",
+            status: "done",
+            priority: "normal",
+            projectKey: "demo:project",
+            attachments: [
+              {
+                sourceKey: "demo:attachment",
+                name: "room.txt",
+                mimeType: "text/plain",
+                contentBase64: "cm9vbQ==",
+              },
+            ],
+          },
+        ],
+      };
+      const imported = await call("tickets/import", bundle);
+      expect(imported.status).toBe(200);
+      expect(await imported.json()).toMatchObject({
+        json: { created: 1, skipped: 0, plansCreated: 1, attachmentsCreated: 1 },
+      });
+      const repeated = await call("tickets/import", bundle);
+      expect(await repeated.json()).toMatchObject({
+        json: { created: 0, skipped: 1, plansCreated: 0 },
+      });
+      const plans = await call("boards/plans");
+      const {
+        json: [project],
+      } = await plans.json();
+      expect(project).toMatchObject({ name: "Launch", tickets: 1, completed: 1 });
+      const tickets = await call("tickets/list", {
+        q: "DEMO-42",
+        projectId: project.id,
+        assigneeBotId: null,
+      });
+      const {
+        json: {
+          tickets: [ticket],
+        },
+      } = await tickets.json();
+      expect(ticket).toMatchObject({
+        title: "Book a meeting room",
+        projectId: project.id,
+        assigneeBotId: null,
+      });
+      const files = await call("tickets/attachments", { ticketId: ticket.id });
+      const {
+        json: [file],
+      } = await files.json();
+      expect(file).toMatchObject({ name: "room.txt", size: 4 });
+      const download = await call("tickets/attachment", {
+        ticketId: ticket.id,
+        attachmentId: file.id,
+      });
+      expect(await download.json()).toMatchObject({ json: { contentBase64: "cm9vbQ==" } });
+      const unassigned = await call("boards/assignPlan", {
+        id: ticket.id,
+        kind: "project",
+        planId: null,
+      });
+      expect(unassigned.status).toBe(200);
+      const after = await call("boards/plans");
+      expect(await after.json()).toMatchObject({
+        json: [expect.objectContaining({ tickets: 0, completed: 0 })],
+      });
+
+      const account = await call("me");
+      const { json: me } = await account.json();
+      const assigned = await call("tickets/update", { id: ticket.id, assigneeUserId: me.userId });
+      expect(assigned.status).toBe(200);
+      expect(await assigned.json()).toMatchObject({
+        json: { assigneeUserId: me.userId, assigneeBotId: null },
+      });
+      const mine = await call("tickets/list", { assignee: "me" });
+      expect(await mine.json()).toMatchObject({
+        json: { tickets: [expect.objectContaining({ id: ticket.id })] },
+      });
+      const alternate = await call("spaces/create", { name: "Board test project" });
+      expect(alternate.status).toBe(200);
+      const { json: space } = await alternate.json();
+      const otherSpaceTicket = await call(
+        "tickets/create",
+        { title: "Fix the projector", assigneeUserId: me.userId },
+        space.id,
+      );
+      expect(otherSpaceTicket.status).toBe(200);
+      const orgTickets = await call("tickets/mine", {});
+      expect(await orgTickets.json()).toMatchObject({
+        json: {
+          tickets: expect.arrayContaining([
+            expect.objectContaining({ ticket: expect.objectContaining({ id: ticket.id }) }),
+            expect.objectContaining({
+              spaceName: "Board test project",
+              ticket: expect.objectContaining({ title: "Fix the projector" }),
+            }),
+          ]),
+          nextCursor: null,
+        },
+      });
+      const openTickets = await call("tickets/mine", { scope: "open", q: "Fix" });
+      expect(await openTickets.json()).toMatchObject({
+        json: { tickets: [{ ticket: { title: "Fix the projector" } }] },
+      });
+      const nobody = await call("tickets/list", { assignee: "unassigned" });
+      expect(await nobody.json()).toMatchObject({ json: { tickets: [] } });
+      const outsider = await call("tickets/update", {
+        id: ticket.id,
+        assigneeUserId: "missing-member",
+      });
+      expect(outsider.status).toBe(400);
+
+      const childResponse = await call("tickets/create", { title: "Confirm the booking" });
+      expect(childResponse.status).toBe(200);
+      const { json: child } = await childResponse.json();
+      const link = await call("tickets/changeLink", {
+        ticketId: child.id,
+        targetId: ticket.id,
+        direction: "parent",
+      });
+      expect(await link.json()).toMatchObject({ json: { changed: true } });
+      const links = await call("tickets/links", { ticketId: ticket.id });
+      expect(await links.json()).toMatchObject({
+        json: [{ direction: "child", target: { id: child.id } }],
+      });
+
+      const view = await call("boards/saveView", {
+        name: "My work",
+        filters: { layout: "table", assignee: "me", q: "meeting" },
+      });
+      expect(view.status).toBe(200);
+      expect(await (await call("boards/views")).json()).toMatchObject({
+        json: [{ name: "My work", filters: { layout: "table", assignee: "me", q: "meeting" } }],
+      });
+      expect((await call("tickets/update", { id: child.id, triage: "send" })).status).toBe(200);
+      const ready = await (await call("tickets/list", { triage: "ready" })).json();
+      expect(ready).toMatchObject({ json: { tickets: [{ id: child.id }] } });
+      const snoozed = await call("tickets/update", { id: child.id, triage: "tomorrow" });
+      expect(await snoozed.json()).toMatchObject({
+        json: { triagePending: true, triageSnoozedUntil: expect.any(String) },
+      });
+      expect(await (await call("tickets/list", { triage: "snoozed" })).json()).toMatchObject({
+        json: { tickets: [{ id: child.id }] },
+      });
+      const accepted = await call("tickets/update", { id: child.id, triage: "accept" });
+      expect(await accepted.json()).toMatchObject({
+        json: { triagePending: false, triageSnoozedUntil: null },
+      });
     } finally {
       await handles.stop();
       await rm(dataDir, { recursive: true, force: true });

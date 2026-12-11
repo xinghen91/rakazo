@@ -14,12 +14,33 @@ import { beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   notifications: { subscribe: vi.fn() },
   bots: { list: vi.fn() },
+  groups: { list: vi.fn(async () => []) },
+  boards: { plans: vi.fn(), workflows: vi.fn() },
+  spaces: {
+    list: vi.fn(async () => []),
+    members: {
+      list: vi.fn(async () => ({ spaceName: "Space", members: [], canManage: false })),
+    },
+  },
   tickets: {
     list: vi.fn(),
     update: vi.fn(),
     create: vi.fn(),
     comment: vi.fn(),
     comments: vi.fn(),
+    attachments: vi.fn(async () => []),
+    links: vi.fn(async () => []),
+    get: vi.fn(),
+    fields: vi.fn(async () => ({})),
+    conversations: vi.fn(async () => []),
+    conversationArchive: vi.fn(),
+    timeline: vi.fn(async () => []),
+    crewEvaluations: vi.fn(async () => []),
+    summon: vi.fn(),
+    moveSpace: vi.fn(),
+    changeLink: vi.fn(),
+    linkConversation: vi.fn(),
+    unlinkConversation: vi.fn(),
   },
 }));
 vi.mock("../../lib/query/rpc", () => ({
@@ -50,7 +71,7 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
       disablePointerDismissal?: boolean;
       onOpenChange: (open: boolean) => void;
     }) => (
-      <div>
+      <div role="dialog">
         {children}
         <button
           type="button"
@@ -117,6 +138,7 @@ let client: QueryClient;
 beforeEach(() => {
   // Retry and reconnect waits are jittered; pin them to their unjittered values.
   vi.spyOn(Math, "random").mockReturnValue(0);
+  api.boards.workflows.mockReset().mockResolvedValue({ workflows: [], canManage: false });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
@@ -234,7 +256,7 @@ it("renders status columns and opens a ticket with comments", async () => {
       "5m ago",
       "5m ago",
     ]);
-    const submitButtons = page.container.querySelectorAll('button[type="submit"]');
+    const submitButtons = page.container.querySelectorAll('[role="dialog"] button[type="submit"]');
     expect(Array.from(submitButtons).map((node) => node.textContent)).toEqual(["Comment"]);
     expect(api.tickets.comments).toHaveBeenCalledWith({ ticketId: "ticket-1" }, expect.anything());
   } finally {
@@ -287,9 +309,67 @@ it("returns a dragged ticket to its column when the status change fails", async 
   }
 });
 
-it("creates a ticket without a status picker", async () => {
+it("moves a ticket between two workflow stages in the same status category", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  api.bots.list.mockResolvedValue([bot("bot-1", "Helper")]);
+  const row = {
+    ...ticket("Ship", "ticket-1", "doing", "RAK-1"),
+    workflowId: "engineering",
+    stageKey: "design",
+  };
+  api.bots.list.mockResolvedValue([]);
+  api.boards.workflows.mockResolvedValue({
+    canManage: false,
+    workflows: [
+      {
+        id: "engineering",
+        name: "Engineering",
+        description: "",
+        active: true,
+        isDefault: true,
+        defaultStage: "design",
+        fields: [],
+        stages: [
+          { key: "design", name: "Design", category: "doing" },
+          { key: "build", name: "Build", category: "doing" },
+        ],
+      },
+    ],
+  });
+  api.tickets.list.mockResolvedValue({ tickets: [row] });
+  api.tickets.update.mockReset().mockImplementation(async () => {
+    const saved = { ...row, stageKey: "build" };
+    api.tickets.list.mockResolvedValue({ tickets: [saved] });
+    return saved;
+  });
+  const page = await renderBoard(undefined, undefined, "/app/board?type=engineering");
+  try {
+    const card = () => page.container.querySelector('[data-testid="board-card-ticket-1"]')!;
+    const destination = page.container.querySelector('[aria-labelledby="board-column-build"]')!;
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type),
+    };
+    const dragEvent = (type: string) =>
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer });
+    expect(card().closest("section")?.getAttribute("aria-labelledby")).toBe("board-column-design");
+    await act(async () => card().dispatchEvent(dragEvent("dragstart")));
+    await act(async () => destination.dispatchEvent(dragEvent("drop")));
+    expect(api.tickets.update).toHaveBeenCalledExactlyOnceWith({
+      id: "ticket-1",
+      status: "doing",
+      stageKey: "build",
+    });
+    expect(card().closest("section")).toBe(destination);
+  } finally {
+    await page.cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("creates an unassigned ticket without configured bots or a status picker", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  api.bots.list.mockResolvedValue([]);
   api.tickets.list.mockResolvedValue({ tickets: [] });
   api.tickets.create.mockResolvedValue({});
   const page = await renderBoard();
@@ -312,14 +392,13 @@ it("creates a ticket without a status picker", async () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () =>
-      page.container
-        .querySelector("form")!
-        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+      input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
     );
     expect(api.tickets.create).toHaveBeenCalledWith({
       title: "Launch",
       description: "",
-      assigneeBotId: "bot-1",
+      assigneeBotId: null,
+      assigneeGroupId: null,
       priority: "normal",
     });
   } finally {
@@ -396,9 +475,7 @@ it("saves only edits and refreshes comments for the open ticket", async () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () =>
-      page.container
-        .querySelector("form")!
-        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+      input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
     );
     expect(api.tickets.update).toHaveBeenCalledWith({ id: "ticket-1", title: "Ship today" });
   } finally {
@@ -607,7 +684,7 @@ async function openNewTicket(page: { container: HTMLElement }, title: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, title);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const form = page.container.querySelector("form")!;
+  const form = input.form!;
   return {
     submit: () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
     create: () =>

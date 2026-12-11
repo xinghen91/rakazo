@@ -12,6 +12,14 @@ export function decodeArtifactBase64(contentBase64: string): Uint8Array {
   return bytes;
 }
 
+export function encodeArtifactBase64(bytes: Uint8Array): string {
+  const parts = [];
+  for (let offset = 0; offset < bytes.length; offset += 16_384) {
+    parts.push(String.fromCharCode(...bytes.subarray(offset, offset + 16_384)));
+  }
+  return btoa(parts.join(""));
+}
+
 /** Sends the file's bytes as the request body, so a large file is never held as base64. */
 export async function uploadArtifactFile(
   target: ArtifactTarget,

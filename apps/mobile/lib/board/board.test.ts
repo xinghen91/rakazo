@@ -13,6 +13,7 @@ const ticket = (id: string, status: TicketStatus): Ticket => ({
   status,
   priority: "normal",
   assigneeBotId: null,
+  assigneeGroupId: null,
   createdByBotId: null,
   createdByUserId: null,
   createdAt: "2026-10-01T00:00:00.000Z",

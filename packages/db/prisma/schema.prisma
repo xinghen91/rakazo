@@ -138,6 +138,8 @@ model User {
   vaultCredentials VaultCredential[]
   agentSecrets               AgentSecret[]
   createdTickets              Ticket[]                     @relation("TicketCreatorUser")
+  createdDocLibraries         DocLibrary[]                 @relation("DocLibraryCreator")
+  privateDocLibraries         DocLibrary[]                 @relation("DocLibraryOwner")
   ticketComments              TicketComment[]              @relation("TicketCommentAuthorUser")
   pushRegistrations           PushRegistration[]
   callPushDevices             CallPushDevice[]
@@ -744,6 +746,10 @@ model Organization {
   mcpServers   McpServer[]
   connections  Connection[]
   secrets      Secret[]
+  taskStatuses TaskStatus[]
+  customFields CustomField[]
+  taskLinkTypes TaskLinkType[]
+  inboxItems   InboxItem[]
 
   @@unique([slug])
   @@map("organization")
@@ -1044,7 +1050,15 @@ model Space {
   agentSecrets                AgentSecret[]
   board                       Board?
   tickets                     Ticket[]
+  sharedBoardViews            SharedBoardView[]
+  ticketPlans                 TicketPlan[]
+  projectSpaces               ProjectSpace[]
+  ticketWorkflows             TicketWorkflow[]
+  docLibraries                DocLibrary[]
   ticketComments              TicketComment[]
+  ticketEvents                TicketEvent[]
+  inboxItems                  InboxItem[]
+  crewEvaluations             CrewEvaluation[]
   agentSkillSpaces            AgentSkillSpace[]
   mcpServerSpaces             McpServerSpace[]
   capabilityInstallSpaces     CapabilityInstallSpace[]
@@ -1112,6 +1126,8 @@ model SpaceMember {
   modelRoleChoices SpaceModelRoleChoice[]
   settingOverrides SpaceSettingOverride[]
   threadReads      ThreadRead[]
+  assignedTickets  Ticket[] @relation("TicketAssigneeMember")
+  boardViews       BoardView[]
 
   @@unique([spaceId, userId])
   @@index([organizationId, userId])
@@ -1417,6 +1433,7 @@ model Bot {
   botSecrets BotSecret[]
   assignedTickets   Ticket[]          @relation("TicketAssigneeBot")
   createdTickets    Ticket[]          @relation("TicketCreatorBot")
+  crewEvaluations   CrewEvaluation[]
   ticketComments    TicketComment[]   @relation("TicketCommentAuthorBot")
   createdCollections Collection[]     @relation("CollectionCreatedByBot")
   createdCollectionRecords CollectionRecord[] @relation("CollectionRecordCreatedByBot")
@@ -1485,6 +1502,7 @@ model ChatGroup {
   thread     Thread?
   artifacts  Artifact[]
   pages      Page[]
+  assignedTickets Ticket[] @relation("TicketAssigneeGroup")
 
   @@index([spaceId, userId, archivedAt, pinned, updatedAt])
   @@index([sectionId])
@@ -1521,6 +1539,9 @@ model Thread {
   memberBot                   Bot?       @relation("BotMemberThreads", fields: [memberBotId], references: [id], onDelete: Cascade)
   memberUserId                String?
   userId                      String
+  /// Set on a ticket's own conversation, which a summon opens fresh for one run.
+  ticketId                    String?
+  ticket                      Ticket?       @relation("ThreadTicket", fields: [ticketId], references: [id], onDelete: Cascade)
   createdAt                   DateTime   @default(now())
   nextEventSeq                Int        @default(0)
   nextMessageSeq              Int        @default(0)
@@ -1534,6 +1555,7 @@ model Thread {
   prunedMessageNonces         PrunedMessageNonce[]
   events                      Event[]
   tasks                       Task[]
+  ticketConversations         TicketConversation[]
   runs                        Run[]
   routines                    Routine[]
   phoneCalls                  PhoneCall[]
@@ -2030,6 +2052,8 @@ model Routine {
   emailSenders   String?
   /// Conditions by trigger (`RoutineEventFiltersSchema`); a trigger without one starts on every event.
   eventFilters   Json      @default("{}")
+  /// Starts when a ticket in this Space changes, as HiFox's ticket-status and comment triggers do.
+  taskEvents     Boolean   @default(false)
   modelProvider  String?
   modelId        String?
   thinkingLevel  String?
@@ -2711,6 +2735,44 @@ model Page {
   @@index([botId])
   @@index([groupId])
   @@map("pages")
+}
+
+model DocLibrary {
+  id              String    @id @default(cuid())
+  spaceId         String
+  space           Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  privateOwnerId  String?
+  privateOwner    User?     @relation("DocLibraryOwner", fields: [privateOwnerId], references: [id], onDelete: Cascade)
+  createdByUserId String?
+  creator         User?     @relation("DocLibraryCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  name            String
+  access          String    @default("members")
+  items           DocItem[]
+
+  @@unique([spaceId, id])
+  @@index([spaceId, privateOwnerId])
+  @@map("doc_libraries")
+}
+
+model DocItem {
+  id            String      @id @default(cuid())
+  spaceId       String
+  libraryId     String
+  library       DocLibrary  @relation(fields: [spaceId, libraryId], references: [spaceId, id], onDelete: Cascade)
+  parentId      String?
+  parent        DocItem?    @relation("DocHierarchy", fields: [libraryId, parentId], references: [libraryId, id], onDelete: Cascade)
+  children      DocItem[]   @relation("DocHierarchy")
+  name          String
+  kind          String
+  body          String?
+  mimeType      String?
+  sourceKey     String?
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([libraryId, id])
+  @@unique([libraryId, sourceKey])
+  @@index([libraryId, parentId, id])
+  @@map("doc_items")
 }
 
 model SidebarPin {
@@ -3517,8 +3579,194 @@ model Board {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   tickets      Ticket[]
+  ticketLinks  TicketLink[]
 
   @@map("boards")
+}
+
+model BoardView {
+  id      String      @id @default(cuid())
+  spaceId String
+  userId  String
+  member  SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+  name    String
+  filters Json
+
+  @@unique([spaceId, userId, name])
+  @@map("board_views")
+}
+
+model SharedBoardView {
+  id      String @id @default(cuid())
+  spaceId String
+  space   Space  @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  name    String
+  filters Json
+
+  @@unique([spaceId, name])
+  @@map("shared_board_views")
+}
+
+model TicketPlan {
+  id          String    @id @default(cuid())
+  spaceId     String
+  space       Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  kind        String
+  name        String
+  description String?
+  state       String    @default("planned")
+  startsOn    DateTime? @db.Date
+  endsOn      DateTime? @db.Date
+  sourceKey   String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  projectTickets Ticket[] @relation("TicketProject")
+  sprintTickets  Ticket[] @relation("TicketSprint")
+  /** A project that gathers work from several spaces; see ProjectSpace. */
+  projectSpaces ProjectSpace[]
+
+  @@unique([spaceId, sourceKey])
+  @@index([spaceId, kind, archivedAt])
+  @@map("ticket_plans")
+}
+
+/**
+ * A cross-space project's membership. HiFox keeps one project and files tickets into it from
+ * every space, so the project belongs to the organization and names the spaces it spans.
+ */
+model ProjectSpace {
+  id        String   @id @default(cuid())
+  projectId String
+  project   TicketPlan @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  spaceId   String
+  space     Space   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, spaceId])
+  @@index([spaceId])
+  @@map("project_spaces")
+}
+
+model TicketWorkflow {
+  id           String @id @default(cuid())
+  spaceId      String
+  space        Space  @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  name         String
+  description  String @default("")
+  active       Boolean @default(true)
+  isDefault    Boolean @default(false)
+  stages       Json
+  defaultStage String
+  fields       Json
+  sourceKey    String?
+  position     Int    @default(0)
+  archivedAt   DateTime?
+  tickets      Ticket[]
+  statusTypes  TaskStatusType[]
+  fieldTypes   CustomFieldType[]
+
+  @@unique([spaceId, id])
+  @@unique([spaceId, name])
+  @@unique([spaceId, sourceKey])
+  @@map("ticket_workflows")
+}
+
+/// A status in the organization's shared pool. A space's ticket type picks the
+/// ones it offers; renaming or reordering one here changes every board.
+model TaskStatus {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String   @default("")
+  color          String   @default("#e2e2e2")
+  /// triage | backlog | unstarted | started | completed | canceled | duplicate
+  category       String
+  position       Int      @default(0)
+  isDefault      Boolean  @default(false)
+  archivedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  tickets        Ticket[]
+  types          TaskStatusType[]
+
+  @@index([organizationId, position])
+  @@map("task_statuses")
+}
+
+/// Which statuses a ticket type offers. Order inside a type is a preference; the
+/// organization pool's order is what the board shows.
+model TaskStatusType {
+  organizationId String
+  statusId       String
+  status         TaskStatus @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  taskTypeId     String
+  position       Int      @default(0)
+  createdAt      DateTime @default(now())
+  taskType       TicketWorkflow @relation(fields: [taskTypeId], references: [id], onDelete: Cascade)
+
+  @@id([statusId, taskTypeId])
+  @@index([taskTypeId, position])
+  @@map("task_status_types")
+}
+
+/// A custom field in the organization's shared pool.
+model CustomField {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String
+  name           String
+  description    String   @default("")
+  kind           String
+  options        Json?
+  required       Boolean  @default(false)
+  defaultValue   Json?
+  position       Int      @default(0)
+  archivedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  types          CustomFieldType[]
+
+  @@index([organizationId, position])
+  @@map("custom_fields")
+}
+
+/// A type's binding to a shared field, with type-specific required and order.
+model CustomFieldType {
+  organizationId       String
+  fieldId              String
+  field                CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  taskTypeId           String
+  required             Boolean @default(false)
+  position             Int     @default(0)
+  showInTableByDefault Boolean @default(false)
+  createdAt            DateTime @default(now())
+  taskType             TicketWorkflow @relation(fields: [taskTypeId], references: [id], onDelete: Cascade)
+
+  @@id([fieldId, taskTypeId])
+  @@index([taskTypeId, position])
+  @@map("custom_field_types")
+}
+
+/// A task link type in the organization's pool. Four are seeded as built-ins.
+model TaskLinkType {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  linkKey            String
+  name               String
+  outwardDescription String   @default("")
+  inwardDescription  String   @default("")
+  isBuiltin          Boolean  @default(false)
+  position           Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([organizationId, linkKey])
+  @@index([organizationId, position])
+  @@map("task_link_types")
 }
 
 model Ticket {
@@ -3528,12 +3776,30 @@ model Ticket {
   spaceId         String
   space           Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   number          Int
+  workflowId      String?
+  workflow        TicketWorkflow? @relation(fields: [spaceId, workflowId], references: [spaceId, id], onDelete: NoAction)
+  stageKey        String?
+  statusId        String?
+  statusRow       TaskStatus? @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  fieldValues     Json @default("{}")
+  sourceKey       String?
+  sourceRef       String?
+  projectId       String?
+  project         TicketPlan? @relation("TicketProject", fields: [projectId], references: [id], onDelete: SetNull)
+  sprintId        String?
+  sprint          TicketPlan? @relation("TicketSprint", fields: [sprintId], references: [id], onDelete: SetNull)
   title           String
   description     String?
   status          String    @default("todo")
   priority        String?
   assigneeBotId   String?
   assigneeBot     Bot?      @relation("TicketAssigneeBot", fields: [assigneeBotId], references: [id], onDelete: SetNull)
+  assigneeGroupId String?
+  assigneeGroup   ChatGroup? @relation("TicketAssigneeGroup", fields: [assigneeGroupId], references: [id], onDelete: SetNull)
+  crewEvaluations CrewEvaluation[]
+  ticketThreads  Thread[]        @relation("ThreadTicket")
+  assigneeUserId  String?
+  assigneeMember  SpaceMember? @relation("TicketAssigneeMember", fields: [spaceId, assigneeUserId], references: [spaceId, userId], onDelete: SetNull)
   createdByBotId  String?
   createdByBot    Bot?      @relation("TicketCreatorBot", fields: [createdByBotId], references: [id], onDelete: SetNull)
   createdByUserId String?
@@ -3542,12 +3808,72 @@ model Ticket {
   updatedAt       DateTime  @updatedAt
   completedAt     DateTime?
   archivedAt      DateTime?
+  triagePending   Boolean   @default(false)
+  triageSnoozedUntil DateTime?
   comments        TicketComment[]
+  attachments     TicketAttachment[]
+  conversations   TicketConversation[]
+  outgoingLinks   TicketLink[] @relation("TicketLinkFrom")
+  incomingLinks   TicketLink[] @relation("TicketLinkTo")
+  events          TicketEvent[]
 
   @@unique([boardId, number])
+  @@unique([boardId, sourceKey])
+  @@index([projectId])
+  @@index([sprintId])
   @@index([spaceId, status])
+  @@index([spaceId, assigneeUserId])
+  @@index([spaceId, workflowId, stageKey])
   @@index([boardId, status])
+  @@index([boardId, triagePending, triageSnoozedUntil])
   @@map("tickets")
+}
+
+model TicketLink {
+  boardId      String
+  board        Board   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  fromTicketId String
+  fromTicket   Ticket  @relation("TicketLinkFrom", fields: [fromTicketId], references: [id], onDelete: Cascade)
+  toTicketId   String
+  toTicket     Ticket  @relation("TicketLinkTo", fields: [toTicketId], references: [id], onDelete: Cascade)
+  kind         String
+
+  @@id([boardId, kind, fromTicketId, toTicketId])
+  @@index([boardId, toTicketId])
+  @@map("ticket_links")
+}
+
+model TicketConversation {
+  id        String  @id @default(cuid())
+  spaceId   String
+  ticketId  String
+  ticket    Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  threadId  String? @unique
+  thread    Thread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sourceKey String?
+  title     String?
+  body      String? @db.Text
+
+  @@unique([ticketId, sourceKey])
+  @@index([spaceId, ticketId])
+  @@map("ticket_conversations")
+}
+
+model TicketAttachment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  spaceId    String
+  name       String
+  mimeType   String
+  content    Bytes
+  size       Int
+  sourceKey  String?
+  createdAt  DateTime @default(now())
+
+  @@unique([ticketId, sourceKey])
+  @@index([spaceId, ticketId])
+  @@map("ticket_attachments")
 }
 
 model TicketComment {
@@ -3566,6 +3892,73 @@ model TicketComment {
 
   @@index([ticketId, createdAt])
   @@map("ticket_comments")
+}
+
+/// One row per thing that happened to a ticket. The timeline reads these in order.
+model TicketEvent {
+  id         String   @id @default(cuid())
+  spaceId    String
+  space      Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  kind       String
+  actorType  String?
+  actorId    String?
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([ticketId, createdAt, id])
+  @@index([spaceId, createdAt])
+  @@map("ticket_events")
+}
+
+/// A crew leader's rating of one member's work on a ticket, kept with the ticket's history.
+model CrewEvaluation {
+  id          String   @id @default(cuid())
+  spaceId     String
+  space       Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  crewId      String
+  /// The member this assessment is about.
+  memberBotId String
+  member      Bot      @relation(fields: [memberBotId], references: [id], onDelete: Cascade)
+  /// Who wrote it, when a person did. A leader run writes with its bot and no user.
+  authorUserId String?
+  authorBotId  String?
+  rating      Int
+  note        String   @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([spaceId, crewId])
+  @@map("crew_evaluations")
+}
+
+/// A notification addressed to one person. The inbox is the member's own queue.
+model InboxItem {
+  id              String    @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  spaceId         String
+  space           Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  recipientUserId String
+  type            String
+  importance      String    @default("info")
+  subjectType     String
+  subjectId       String?
+  title           String    @default("")
+  body            String    @default("")
+  /// Set when repeats should collapse into one row, e.g. the same comment edited twice.
+  dedupeKey       String?
+  readAt          DateTime?
+  archivedAt      DateTime?
+  snoozedUntil    DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([recipientUserId, archivedAt, createdAt, id])
+  @@index([subjectType, subjectId])
+  @@map("inbox_items")
 }
 
 /// Wallet projection; financial deltas live in the append-only billing journal.

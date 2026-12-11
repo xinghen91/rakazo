@@ -1,7 +1,8 @@
+import { parseCsv } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import type { FlowEvidence } from "../flow.js";
 import { CATEGORIES, expectedTotals } from "./expenses.js";
-import { amountOf, monthOf, parseCsv, spreadsheetAnalysis } from "./spreadsheet-analysis.js";
+import { amountOf, monthOf, spreadsheetAnalysis } from "./spreadsheet-analysis.js";
 
 type World = Parameters<typeof spreadsheetAnalysis.grade>[0]["world"];
 

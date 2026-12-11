@@ -175,14 +175,18 @@ export function routineCopy<
 /** Whether outside events start it (webhook, Git, chat app or email), so it can't use the computer. */
 export function routineEventTriggered(
   triggers: Partial<
-    Pick<Routine, "webhookEnabled" | "githubEnabled" | "messageProvider" | "emailSenders">
+    Pick<
+      Routine,
+      "webhookEnabled" | "githubEnabled" | "messageProvider" | "emailSenders" | "taskEvents"
+    >
   >,
 ): boolean {
   return Boolean(
     triggers.webhookEnabled ||
       triggers.githubEnabled ||
       triggers.messageProvider ||
-      triggers.emailSenders,
+      triggers.emailSenders ||
+      triggers.taskEvents,
   );
 }
 

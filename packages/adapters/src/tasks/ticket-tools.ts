@@ -2,7 +2,6 @@ import type { TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
   CreateTicketInput,
-  isTicketCompletedStatus,
   TICKET_TITLE_MAX_LENGTH,
   TicketStatusSchema,
   UpdateTicketInput,
@@ -11,9 +10,13 @@ import { sliceWellFormed } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
   allocateTicketNumber,
+  deliverInbox,
   ensureBoard,
   findTicket,
   listTicketComments,
+  notifyTicketInbox,
+  recordTicketEvent,
+  resolveTicketWorkflow,
   toTicketCommentDto,
   toTicketDto,
 } from "@rakazo/db";
@@ -56,6 +59,32 @@ async function ownBotInSpace(
       select: { id: true },
     }),
   );
+}
+
+/**
+ * An executor crew must be one the acting user can chat with in this space. Its
+ * leader is the agent that runs when the crew is assigned.
+ */
+async function ownGroupInSpace(
+  deps: TicketToolDeps,
+  input: { spaceId: string; userId: string },
+  groupId: string,
+) {
+  return deps.prisma.chatGroup.findFirst({
+    where: { id: groupId, spaceId: input.spaceId, archivedAt: null },
+    select: { id: true, members: { select: { botId: true } } },
+  });
+}
+
+async function lockTicketAssignee(
+  tx: Pick<PrismaClient, "$queryRaw">,
+  spaceId: string,
+  assigneeUserId: string,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM space_members WHERE "spaceId" = ${spaceId}
+      AND "userId" = ${assigneeUserId} FOR KEY SHARE`;
+  return rows.length > 0;
 }
 const LIST_TICKETS_LIMIT = 50;
 const LIST_DESCRIPTION_CHARS = 200;
@@ -116,6 +145,7 @@ function toTicketListItem(
     status: dto.status,
     priority: dto.priority,
     assigneeBotId: dto.assigneeBotId,
+    ...(dto.assigneeUserId ? { assigneeUserId: dto.assigneeUserId } : {}),
     updatedAt: dto.updatedAt,
     ...(dto.archivedAt ? { archivedAt: dto.archivedAt } : {}),
   };
@@ -214,53 +244,87 @@ export async function getTicket(deps: TicketToolDeps, input: { spaceId: string; 
 
 export async function createTicket(
   deps: TicketToolDeps,
-  input: {
+  input: Pick<CreateTicketInput, "workflowId" | "stageKey" | "fieldValues"> & {
     spaceId: string;
     botId?: string;
     userId: string;
     title: string;
     description?: string;
     priority?: string;
-    ownerBotId?: string;
+    ownerBotId?: string | null;
+    assigneeUserId?: string | null;
+    triagePending?: boolean;
   },
 ) {
   const parsed = CreateTicketInput.safeParse({
     ...input,
-    assigneeBotId: input.ownerBotId ?? input.botId,
+    assigneeBotId: input.ownerBotId === undefined ? input.botId : input.ownerBotId,
   });
   if (!parsed.success) return { error: ticketInputError(parsed.error) };
   const data = parsed.data;
-  if (!(await ownBotInSpace(deps, input, data.assigneeBotId))) return { error: "Unknown bot." };
+  if (data.assigneeBotId && !(await ownBotInSpace(deps, input, data.assigneeBotId))) {
+    return { error: "Unknown bot." };
+  }
+  if (data.assigneeBotId && data.assigneeGroupId) {
+    return { error: "Choose an agent or a crew, not both." };
+  }
+  if (data.assigneeGroupId && !(await ownGroupInSpace(deps, input, data.assigneeGroupId))) {
+    return { error: "Unknown crew." };
+  }
   const board = await ensureBoard(deps.prisma, input.spaceId);
   const row = await deps.prisma.$transaction(async (tx) => {
+    if (
+      data.assigneeUserId &&
+      !(await lockTicketAssignee(tx, input.spaceId, data.assigneeUserId))
+    ) {
+      return null;
+    }
+    const workflow = await resolveTicketWorkflow(tx, input.spaceId, data);
+    if (workflow.error !== undefined) return { error: workflow.error };
     const number = await allocateTicketNumber(tx, board.id);
-    return tx.ticket.create({
+    const row = await tx.ticket.create({
       data: {
+        ...workflow.data,
         boardId: board.id,
         spaceId: input.spaceId,
         number,
         title: data.title,
         description: data.description ?? null,
         priority: data.priority,
-        assigneeBotId: data.assigneeBotId,
+        assigneeBotId: data.assigneeBotId ?? null,
+        ...(data.assigneeGroupId ? { assigneeGroupId: data.assigneeGroupId } : {}),
+        ...(data.assigneeUserId ? { assigneeUserId: data.assigneeUserId } : {}),
+        ...(data.triagePending ? { triagePending: true } : {}),
         createdByBotId: input.botId ?? null,
         createdByUserId: input.userId,
       },
     });
+    await recordTicketEvent(tx, {
+      spaceId: input.spaceId,
+      ticketId: row.id,
+      kind: "created",
+      actor: input.botId ? { type: "bot", id: input.botId } : { type: "user", id: input.userId },
+    });
+    return row;
   });
+  if (!row) return { error: "Unknown space member." };
+  if ("error" in row) return row;
   await deps.onTicketChange?.({
     spaceId: input.spaceId,
     boardId: board.id,
     ticketId: row.id,
     assigneeBotId: row.assigneeBotId,
-    wakeAssignee: row.assigneeBotId !== input.botId,
+    assigneeGroupId: row.assigneeGroupId,
+    wakeAssignee:
+      (row.assigneeBotId !== null && row.assigneeBotId !== input.botId) ||
+      row.assigneeGroupId !== null,
   });
   return { ticket: toTicketDto(row, board.ticketPrefix) };
 }
 
 export async function updateTicket(
   deps: TicketToolDeps,
-  input: {
+  input: Pick<UpdateTicketInput, "workflowId" | "stageKey" | "fieldValues"> & {
     spaceId: string;
     botId?: string;
     userId: string;
@@ -270,21 +334,47 @@ export async function updateTicket(
     priority?: string | null;
     status?: string;
     archived?: boolean;
-    ownerBotId?: string;
+    ownerBotId?: string | null;
+    ownerGroupId?: string | null;
+    assigneeUserId?: string | null;
+    triage?: UpdateTicketInput["triage"];
   },
 ) {
-  const parsed = UpdateTicketInput.safeParse({ ...input, assigneeBotId: input.ownerBotId });
+  const parsed = UpdateTicketInput.safeParse({
+    ...input,
+    assigneeBotId: input.ownerBotId,
+    assigneeGroupId: input.ownerGroupId,
+  });
   if (!parsed.success) return { error: ticketInputError(parsed.error) };
   const data = parsed.data;
   if (data.assigneeBotId && !(await ownBotInSpace(deps, input, data.assigneeBotId)))
     return { error: "Unknown bot." };
+  if (data.assigneeBotId && data.assigneeGroupId) {
+    return { error: "Choose an agent or a crew, not both." };
+  }
+  if (data.assigneeGroupId && !(await ownGroupInSpace(deps, input, data.assigneeGroupId))) {
+    return { error: "Unknown crew." };
+  }
   const board = await ensureBoard(deps.prisma, input.spaceId);
   const result = await deps.prisma.$transaction(async (tx) => {
+    if (
+      data.assigneeUserId &&
+      !(await lockTicketAssignee(tx, input.spaceId, data.assigneeUserId))
+    ) {
+      return { error: "Unknown space member." } as const;
+    }
     await tx.$queryRaw`SELECT id FROM tickets WHERE id = ${data.id} AND "spaceId" = ${input.spaceId} FOR UPDATE`;
     const current = await tx.ticket.findFirst({
       where: { id: data.id, spaceId: input.spaceId, boardId: board.id },
     });
     if (!current) return null;
+    const { triage } = data;
+    if (triage && (current.archivedAt || (!current.triagePending && triage !== "send"))) {
+      return { error: "This ticket cannot be moved in triage." } as const;
+    }
+    const workflow = await resolveTicketWorkflow(tx, input.spaceId, data, current);
+    if (workflow.error !== undefined) return { error: workflow.error };
+    const delayDays = triage === "tomorrow" ? 1 : triage === "nextWeek" ? 7 : 0;
     const row = await tx.ticket.update({
       where: { id: current.id },
       data: {
@@ -292,28 +382,71 @@ export async function updateTicket(
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(data.priority !== undefined ? { priority: data.priority ?? "normal" } : {}),
         ...(data.assigneeBotId !== undefined ? { assigneeBotId: data.assigneeBotId } : {}),
+        ...(data.assigneeGroupId !== undefined ? { assigneeGroupId: data.assigneeGroupId } : {}),
+        ...(data.assigneeUserId !== undefined ? { assigneeUserId: data.assigneeUserId } : {}),
+        ...(triage
+          ? {
+              triagePending: triage !== "accept",
+              triageSnoozedUntil: delayDays ? new Date(Date.now() + delayDays * 86_400_000) : null,
+            }
+          : {}),
         ...(data.archived !== undefined
           ? { archivedAt: data.archived ? (current.archivedAt ?? new Date()) : null }
           : {}),
-        ...(data.status !== undefined
-          ? {
-              status: data.status,
-              completedAt: isTicketCompletedStatus(data.status)
-                ? (current.completedAt ?? new Date())
-                : null,
-            }
-          : {}),
+        ...workflow.data,
       },
     });
     const reassigned = row.assigneeBotId !== current.assigneeBotId;
     const restored = current.archivedAt !== null && row.archivedAt === null;
+    const actor = input.botId ? { type: "bot" as const, id: input.botId } : { type: "user" as const, id: input.userId };
+    if (row.status !== current.status || row.stageKey !== current.stageKey) {
+      await recordTicketEvent(tx, {
+        spaceId: input.spaceId,
+        ticketId: row.id,
+        kind: "status_changed",
+        actor,
+        metadata: {
+          fromStatus: current.status,
+          toStatus: row.status,
+          ...(current.stageKey ? { fromStage: current.stageKey } : {}),
+          ...(row.stageKey ? { toStage: row.stageKey } : {}),
+        },
+      });
+    }
+    if (reassigned || row.assigneeUserId !== current.assigneeUserId) {
+      await recordTicketEvent(tx, {
+        spaceId: input.spaceId,
+        ticketId: row.id,
+        kind: "assignee_changed",
+        actor,
+        metadata: {
+          assigneeBotId: row.assigneeBotId,
+          assigneeUserId: row.assigneeUserId,
+        },
+      });
+    }
+    if (row.status !== current.status && input.userId) {
+      await notifyTicketInbox(tx, {
+        spaceId: input.spaceId,
+        ticketId: row.id,
+        title: "Status changed",
+        body: `${current.status} → ${row.status}`,
+        authorUserId: input.userId,
+        type: "comment_mentioned",
+      });
+    }
     return {
       row,
       reassigned,
-      wake: !row.archivedAt && (reassigned || restored) && row.assigneeBotId !== input.botId,
+      wake:
+        !row.archivedAt &&
+        (reassigned || restored) &&
+        row.assigneeBotId !== null &&
+        row.assigneeBotId !== input.botId,
     };
   });
   if (!result) return { error: "Ticket not found." };
+  if (result.error !== undefined) return { error: result.error };
   // A new assignee was checked above. A restore keeps the assignee, so it wakes
   // that bot only when it belongs to the acting user.
   const wakeAssignee =
@@ -358,6 +491,25 @@ export async function commentTicket(
       },
     });
     await tx.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
+    await recordTicketEvent(tx, {
+      spaceId: input.spaceId,
+      ticketId: ticket.id,
+      kind: "commented",
+      actor: input.botId
+        ? { type: "bot", id: input.botId }
+        : input.userId
+          ? { type: "user", id: input.userId }
+          : { type: "system", id: null },
+      metadata: { commentId: comment.id },
+    });
+    await notifyTicketInbox(tx, {
+      spaceId: input.spaceId,
+      ticketId: ticket.id,
+      title: "New comment",
+      body: parsed.data.body,
+      authorUserId: input.userId ?? null,
+      commentId: comment.id,
+    });
     return comment;
   });
   await deps.onTicketChange?.({

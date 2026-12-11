@@ -327,6 +327,19 @@ export async function listRoutinesDto(
   return routineViews(deps, actor, rows, knownBotOwners);
 }
 
+/** Every routine in the Space, across all of its bots, for the Space-wide automations list. */
+export async function listSpaceRoutinesDto(deps: RouterDeps, actor: Actor) {
+  const rows = await deps.prisma.routine.findMany({
+    where: { spaceId: actor.spaceId, AND: [routineActorVisibleWhere(actor.userId)] },
+    orderBy: { updatedAt: "desc" },
+  });
+  const bots = await deps.prisma.bot.findMany({
+    where: { id: { in: [...new Set(rows.map((row) => row.botId))] } },
+    select: { id: true, userId: true },
+  });
+  return routineViews(deps, actor, rows, new Map(bots.map(({ id, userId }) => [id, userId])));
+}
+
 export function createRoutineAnnouncer(deps: RouterDeps) {
   const announceRoutine = async (
     actor: Actor,

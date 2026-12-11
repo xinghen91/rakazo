@@ -44,6 +44,7 @@ import {
   requeueInterruptedRun,
 } from "./run-lifecycle.js";
 import { notifyRun, runSendsFinishNotification } from "./run-notifications.js";
+import { recordRunTicketEvent } from "./run-ticket-events.js";
 import { recordExplicitNoResponse } from "./run-progress.js";
 import { extractNarrationText } from "./user-progress.js";
 
@@ -172,6 +173,11 @@ export async function failRun(
     ...(partialReply.length > 0 ? { partialReply } : {}),
   });
   if (!failed) return;
+  await recordRunTicketEvent(
+    deps.prisma,
+    run,
+    { kind: "run_failed", error: message },
+  );
   const active = model.active;
   const fallback = parseModelFallbackFailure(message);
   const activeFailure = fallback?.backups.findLast(

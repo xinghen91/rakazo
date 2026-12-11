@@ -24,7 +24,7 @@ function SectionHeading({
   className,
   ...props
 }: ComponentProps<"h3"> &
-  VariantProps<typeof sectionHeadingVariants> & { as?: "h2" | "h3" | "h4" }) {
+  VariantProps<typeof sectionHeadingVariants> & { as?: "h1" | "h2" | "h3" | "h4" }) {
   return (
     <Tag
       data-slot="section-heading"

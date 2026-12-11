@@ -13,6 +13,7 @@
     "setup:worktree": "node scripts/setup-worktree.mjs",
     "gallery": "pnpm --filter @rakazo/web dev --open /e2e/fixtures/gallery.html",
     "build": "turbo build",
+    "package:mac:local": "node scripts/package-local-mac.mjs",
     "check": "turbo check",
     "lint": "biome check .",
     "checks": "node --test scripts/checks/*.test.mjs",

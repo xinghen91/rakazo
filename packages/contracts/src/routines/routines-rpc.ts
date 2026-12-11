@@ -30,6 +30,8 @@ export const routinesRpc = {
     list: oc
       .input(botId.extend({ includeActiveRuns: z.boolean().optional() }))
       .output(z.array(RoutineSchema)),
+    /** Every routine in the caller's Space, across all of its bots. */
+    listSpace: oc.output(z.array(RoutineSchema)),
     stopRun: oc
       .input(botId.extend({ routineId: Id, runId: Id }))
       .output(z.object({ ok: z.literal(true) })),
@@ -82,6 +84,7 @@ export const routinesRpc = {
             runAt: IsoDate.optional(),
             /** Null removes the change trigger. */
             watch: RoutineWatchSchema.nullable().optional(),
+            taskEvents: z.boolean().optional(),
             endsAt: IsoDate.nullable().optional(),
           })
           .superRefine((value, ctx) => {
@@ -92,7 +95,8 @@ export const routinesRpc = {
               value.githubEnabled === false &&
               value.messageProvider === null &&
               value.emailSenders === null &&
-              value.watch === null
+              value.watch === null &&
+              value.taskEvents === false
             ) {
               ctx.addIssue({
                 code: "custom",

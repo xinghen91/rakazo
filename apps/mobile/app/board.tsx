@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
-import type { TicketListScope, TicketStatus } from "@rakazo/contracts";
+import type { SavedBoardView, TicketListScope, TicketStatus } from "@rakazo/contracts";
 import { TICKET_LIST_SCOPES, ticketInScope } from "@rakazo/contracts";
-import { useIsFocused } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import {
@@ -27,12 +27,17 @@ import { useBackToSettings } from "../lib/settings/back-to-settings";
 export default function BoardScreen() {
   useBackToSettings();
   const { t } = useLingui();
+  const router = useRouter();
   const styles = useThemedStyles(createStyles);
   const sideInsets = useSideInsets();
   const [refreshingEmpty, setRefreshingEmpty] = useState(false);
   const [scope, setScope] = useState<TicketListScope>("board");
   const [creating, setCreating] = useState(false);
-  const listRead = rpcQuery("tickets/list", scope === "board" ? {} : { scope });
+  const [viewId, setViewId] = useState<string>();
+  const sharedViews = useScreenQuery(rpcQuery("boards/sharedViews")).data?.views ?? [];
+  const selectedView = sharedViews.find((view) => view.id === viewId);
+  const selectedScope = selectedView ? (selectedView.filters.scope ?? "board") : scope;
+  const listRead = rpcQuery("tickets/list", ticketListFilters(selectedScope, selectedView));
   const list = useScreenQuery(listRead);
   const change = useSave({
     save: async (
@@ -51,7 +56,7 @@ export default function BoardScreen() {
           ? {
               ...current,
               tickets: [
-                ...(ticketInScope(updated, scope) ? [updated] : []),
+                ...(ticketInScope(updated, selectedScope) ? [updated] : []),
                 ...current.tickets.filter((row) => row.id !== updated.id),
               ],
             }
@@ -69,14 +74,18 @@ export default function BoardScreen() {
         errorText(cause, t`Try again.`),
       ),
   });
-  useSpaceChanges("board", () => refreshRpcQueries("tickets/list"), useIsFocused());
+  useSpaceChanges(
+    "board",
+    () => Promise.all([refreshRpcQueries("tickets/list"), refreshRpcQueries("boards/sharedViews")]),
+    useIsFocused(),
+  );
   const labels: Record<TicketListScope, string> = {
     board: t`All tickets`,
     open: t`Open tickets`,
     archived: t`Archived`,
   };
   useScreenHeader({
-    title: scope === "board" ? t`Board` : labels[scope],
+    title: selectedView?.name ?? (scope === "board" ? t`Board` : labels[scope]),
     actions: [
       {
         kind: "menu",
@@ -85,14 +94,31 @@ export default function BoardScreen() {
           scope === "board"
             ? "line.3.horizontal.decrease.circle"
             : "line.3.horizontal.decrease.circle.fill",
-        items: TICKET_LIST_SCOPES.map((value) => ({
-          id: value,
-          label: labels[value],
-          selected: scope === value,
-        })),
+        items: [
+          ...TICKET_LIST_SCOPES.map((value) => ({
+            id: value,
+            label: labels[value],
+            selected: !selectedView && scope === value,
+          })),
+          { id: "organization-mine", label: t`My tickets across spaces` },
+          ...sharedViews.map((view) => ({
+            id: view.id,
+            label: view.name,
+            selected: view.id === selectedView?.id,
+          })),
+        ],
         onSelect: (id) => {
+          if (id === "organization-mine") {
+            router.push("/my-tickets");
+            return;
+          }
           const next = TICKET_LIST_SCOPES.find((value) => value === id);
-          if (next) setScope(next);
+          if (next) {
+            setViewId(undefined);
+            setScope(next);
+          } else if (sharedViews.some((view) => view.id === id)) {
+            setViewId(id);
+          }
         },
         Fallback: HeaderFilterMenuFallback,
       },
@@ -106,7 +132,7 @@ export default function BoardScreen() {
     ],
   });
   // Older servers ignore the scope, and omit archivedAt on all their tickets.
-  const tickets = list.data?.tickets.filter((ticket) => ticketInScope(ticket, scope));
+  const tickets = list.data?.tickets.filter((ticket) => ticketInScope(ticket, selectedScope));
   const error = list.error ? errorText(list.error, t`Try again.`) : "";
 
   async function refreshEmpty() {
@@ -127,11 +153,19 @@ export default function BoardScreen() {
           <LoadFailure message={error} centered onRetry={() => void list.refetch()} />
         ) : (
           <EmptyState
-            message={scope === "board" ? t`No tickets yet.` : t`No matching tickets`}
+            message={
+              !selectedView && scope === "board" ? t`No tickets yet.` : t`No matching tickets`
+            }
             action={
-              scope === "board"
+              !selectedView && scope === "board"
                 ? { label: t`New ticket`, prominence: "primary", onPress: () => setCreating(true) }
-                : { label: t`Show all tickets`, onPress: () => setScope("board") }
+                : {
+                    label: t`Show all tickets`,
+                    onPress: () => {
+                      setViewId(undefined);
+                      setScope("board");
+                    },
+                  }
             }
           >
             <NativeActionButton
@@ -152,6 +186,9 @@ export default function BoardScreen() {
         moving={change.pending}
         onMove={(ticket, status) => change.run({ id: ticket.id, status })}
         onArchive={(ticket) => change.run({ id: ticket.id, archived: !ticket.archivedAt })}
+        onViewConversations={(ticket) => {
+          router.push({ pathname: "/ticket-conversations", params: { ticketId: ticket.id } });
+        }}
         onRefresh={async () => {
           await list.refetch();
         }}
@@ -165,12 +202,21 @@ export default function BoardScreen() {
         visible={creating}
         onClose={() => setCreating(false)}
         onCreated={() => {
-          if (scope === "archived") setScope("board");
+          if (selectedScope === "archived") {
+            setViewId(undefined);
+            setScope("board");
+          }
           void refreshRpcQueries("tickets/list");
         }}
       />
     </>
   );
+}
+
+function ticketListFilters(scope: TicketListScope, view?: SavedBoardView) {
+  if (!view) return scope === "board" ? {} : { scope };
+  const { layout: _layout, ...filters } = view.filters;
+  return filters;
 }
 
 function createStyles() {

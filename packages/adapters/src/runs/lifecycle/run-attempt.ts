@@ -42,6 +42,7 @@ import type { TakeoverContinuePlan } from "../turn/takeover-resume.js";
 import { takeoverContinuePlan } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import { claimRun, finishRunAttempt, renewRunLease, requeueComputerRun } from "./run-lifecycle.js";
+import { recordRunTicketEvent } from "./run-ticket-events.js";
 
 const RUN_HEARTBEAT_MS = 60_000;
 
@@ -112,6 +113,7 @@ export async function claimRunAttempt(deps: ExecutorDeps, run: ContinuableRun, w
   if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
   const claimed = await claimRun(deps, run, workerId);
   if (!claimed) return;
+  await recordRunTicketEvent(deps.prisma, run, { kind: "run_started" });
   const claim = { run, runId: run.id, workerId, ...claimed, takeover };
   let started: Awaited<ReturnType<typeof startClaimedAttempt>>;
   let setupFailure: { error: unknown } | undefined;

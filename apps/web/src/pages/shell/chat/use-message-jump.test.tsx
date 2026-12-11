@@ -103,6 +103,7 @@ function Harness({
     setPanel: () => undefined,
     setPanelState: () => undefined,
     editRoutine: () => undefined,
+    startRoutine: () => undefined,
     resetRoutineTarget: () => undefined,
   });
   useEffect(() => {

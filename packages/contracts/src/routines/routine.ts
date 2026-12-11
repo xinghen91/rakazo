@@ -47,7 +47,14 @@ export const ROUTINE_EVENT_CONTAINS_MAX = 10;
 export const ROUTINE_EVENT_PHRASE_MAX_LENGTH = 200;
 
 /** The triggers whose events a routine can narrow, each on its own. */
-export const ROUTINE_EVENT_TRIGGERS = ["webhook", "git", "email", "chat", "watch"] as const;
+export const ROUTINE_EVENT_TRIGGERS = [
+  "webhook",
+  "git",
+  "email",
+  "chat",
+  "watch",
+  "task",
+] as const;
 export type RoutineEventTrigger = (typeof ROUTINE_EVENT_TRIGGERS)[number];
 
 /** Words or phrases an event must contain, any one of them, to start the routine. */
@@ -67,6 +74,7 @@ export const ROUTINE_EVENT_FIELDS: Partial<Record<RoutineEventTrigger, readonly 
   email: ["from", "subject", "reply", "authenticated", "attachments"],
   chat: ["from", "channel"],
   git: ["action", "repository", "pull_request", "from", "branch", "result"],
+  task: ["kind", "ref", "status", "priority", "assignee"],
 };
 
 /**
@@ -77,6 +85,7 @@ export const ROUTINE_EVENT_WHOLE_FIELDS: Partial<Record<RoutineEventTrigger, rea
   email: ["from"],
   chat: ["from", "channel"],
   git: ["action", "repository", "pull_request", "from", "branch", "result"],
+  task: ["kind", "ref", "status", "priority", "assignee"],
 };
 
 /**
@@ -155,6 +164,7 @@ export function routineEventTriggers(triggers: {
   messageProvider: string | null;
   emailSenders: string | null;
   watch?: Parameters<typeof routineWatchNarrowable>[0];
+  taskEvents?: boolean;
 }): Record<RoutineEventTrigger, boolean> {
   return {
     webhook: triggers.webhookEnabled,
@@ -162,6 +172,7 @@ export function routineEventTriggers(triggers: {
     email: Boolean(triggers.emailSenders),
     chat: Boolean(triggers.messageProvider),
     watch: routineWatchNarrowable(triggers.watch),
+    task: Boolean(triggers.taskEvents),
   };
 }
 
@@ -227,6 +238,8 @@ export const RoutineSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.nullable(),
   /** Null unless the routine starts when something changes. */
   watch: RoutineWatchSchema.nullable(),
+  /** Starts when a ticket in this Space changes. Absent on older servers. */
+  taskEvents: z.boolean().optional(),
   watchState: RoutineWatchStateSchema.nullable(),
   lastRunAt: z.string().nullable(),
   nextRunAt: z.string().nullable(),
@@ -285,6 +298,7 @@ export const CreateRoutineInput = z
     modelId: z.string().trim().min(1).max(200).nullable().default(null),
     thinkingLevel: ThinkingLevelSchema.nullable().default(null),
     watch: RoutineWatchSchema.nullable().default(null),
+    taskEvents: z.boolean().default(false),
     endsAt: IsoDate.nullable().default(null),
   })
   .superRefine((value, ctx) => {
@@ -295,7 +309,8 @@ export const CreateRoutineInput = z
       !value.githubEnabled &&
       !value.messageProvider &&
       !value.emailSenders &&
-      !value.watch
+      !value.watch &&
+      !value.taskEvents
     ) {
       ctx.addIssue({
         code: "custom",

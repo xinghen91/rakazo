@@ -1,0 +1,72 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { runPnpm } from "./pnpm.mjs";
+
+if (process.platform !== "darwin" || process.arch !== "arm64") {
+  throw new Error("Run this build on an Apple silicon Mac.");
+}
+
+const repo = path.resolve(import.meta.dirname, "..");
+const desktop = path.join(repo, "apps/desktop");
+const stage = path.join(desktop, "build", "local-package");
+const output = path.join(desktop, "out", "local");
+const manifest = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
+
+mkdirSync(stage, { recursive: true });
+runPnpm(["db:generate"], { cwd: repo, stdio: "inherit" });
+runPnpm(["--filter", "@rakazo/web", "build"], { cwd: repo, stdio: "inherit" });
+runPnpm(["--filter", "@rakazo/desktop", "build"], {
+  cwd: repo,
+  stdio: "inherit",
+  env: { ...process.env, RAKAZO_DESKTOP_LOCAL_BUILD: "1" },
+});
+execFileSync(process.execPath, ["scripts/build-server-bundle.mjs", stage], {
+  cwd: repo,
+  stdio: "inherit",
+});
+
+const config = {
+  ...manifest.build,
+  appId: "dev.rakazo.desktop.local",
+  productName: "Rakazo Local",
+  protocols: [],
+  publish: null,
+  directories: { ...manifest.build.directories, output },
+  extraMetadata: { ...manifest.build.extraMetadata, productName: "Rakazo Local" },
+  mac: {
+    ...manifest.build.mac,
+    icon: "assets/icon-macos.png",
+    identity: "-",
+    notarize: false,
+    target: ["dmg"],
+    extraResources: [
+      ...manifest.build.mac.extraResources.filter(({ to }) => to !== "server-bundle.json"),
+      { from: path.join(stage, "server-bundle.json"), to: "server-bundle.json" },
+      {
+        from: path.join(stage, `rakazo-server-darwin-arm64-${manifest.version}.tar.xz`),
+        to: "server-bundle.tar.xz",
+      },
+    ],
+  },
+};
+
+const configFile = path.join(stage, "electron-builder.json");
+writeFileSync(configFile, JSON.stringify(config, null, 2));
+runPnpm(
+  [
+    "exec",
+    "electron-builder",
+    "--mac",
+    "dmg",
+    "--arm64",
+    "--publish",
+    "never",
+    "--config",
+    configFile,
+  ],
+  {
+    cwd: desktop,
+    stdio: "inherit",
+  },
+);

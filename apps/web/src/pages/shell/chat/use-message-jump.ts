@@ -32,6 +32,7 @@ export function useMessageJump({
   setPanel,
   setPanelState,
   editRoutine,
+  startRoutine,
   resetRoutineTarget,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
@@ -49,6 +50,7 @@ export function useMessageJump({
   setPanel: (panel: Panel) => void;
   setPanelState: Dispatch<SetStateAction<Panel>>;
   editRoutine: (routine: Routine) => void;
+  startRoutine: (routine?: Routine) => void;
   resetRoutineTarget: () => void;
 }) {
   const {
@@ -190,12 +192,16 @@ export function useMessageJump({
     }
     if (!active) return;
     if (routineId && routinesBotId === active.id) {
-      const routine = routines.find((item) => item.id === routineId);
-      if (routine) {
-        editRoutine(routine);
-        setPanel("routine");
+      if (routineId === "new") {
+        startRoutine();
       } else {
-        setPanel("settings");
+        const routine = routines.find((item) => item.id === routineId);
+        if (routine) {
+          editRoutine(routine);
+          setPanel("routine");
+        } else {
+          setPanel("settings");
+        }
       }
       const next = new URLSearchParams(searchParams);
       next.delete("routine");
@@ -205,7 +211,18 @@ export function useMessageJump({
       const target = { botId: active.id, messageId };
       void jumpToMessage(target).finally(() => clearJumpParam(target));
     }
-  }, [active?.id, groupId, inGroup, routines, routinesBotId, searchParams, setSearchParams]);
+  }, [
+    active?.id,
+    editRoutine,
+    groupId,
+    inGroup,
+    routines,
+    routinesBotId,
+    searchParams,
+    setSearchParams,
+    setPanel,
+    startRoutine,
+  ]);
 
   const transcriptRef = useRef(transcript);
   useLayoutEffect(() => {

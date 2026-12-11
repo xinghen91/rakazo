@@ -57,6 +57,7 @@ import {
   createRoutineTestRun,
   findRoutineTestRun,
   listRoutinesDto,
+  listSpaceRoutinesDto,
   nextRoutineDate,
   routineNextRunAt,
   routineRowData,
@@ -229,6 +230,9 @@ export function routinesRoutes(ctx: RouterContext) {
         const byRoutine = new Map(running.map(({ routineId, id }) => [routineId, id]));
         return routines.map((routine) => ({ ...routine, activeRunId: byRoutine.get(routine.id) }));
       }),
+      listSpace: authed.routines.listSpace.handler(({ context }) =>
+        listSpaceRoutinesDto(deps, context.actor),
+      ),
       stopRun: authed.routines.stopRun.handler(async ({ context, input }) => {
         const { actor } = context;
         const bot = await repos.getBot(actor, input.botId);

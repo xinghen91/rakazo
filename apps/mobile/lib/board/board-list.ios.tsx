@@ -28,6 +28,7 @@ export function BoardList({
   moving = false,
   onMove,
   onArchive,
+  onViewConversations,
   onRefresh,
 }: BoardListProps) {
   const { t } = useLingui();
@@ -101,6 +102,12 @@ export function BoardList({
                 </VStack>
               }
             >
+              {onViewConversations ? (
+                <Button
+                  label={t`Ticket conversations`}
+                  onPress={() => onViewConversations(ticket)}
+                />
+              ) : null}
               {!ticket.archivedAt ? (
                 <Section title={t`Move to`}>
                   {TICKET_STATUSES.filter((status) => status !== ticket.status).map((status) => (

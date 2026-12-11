@@ -388,6 +388,7 @@ export * from "./tasks/task-callbacks.js";
 export * from "./tasks/task-catalog.js";
 export { TASK_CATALOG_GUIDANCE } from "./tasks/task-catalog.prompt.js";
 export * from "./tasks/ticket-changes.js";
+export * from "./tasks/ticket-summon.js";
 export * from "./tasks/ticket-tools.js";
 export * from "./threads/linked-chat-thread.js";
 export * from "./tools/builtin.tool-definition.js";

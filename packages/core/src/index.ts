@@ -133,6 +133,7 @@ export * from "./phone-calls/phone-number.js";
 export * from "./primitives/async.js";
 export * from "./primitives/client-error.js";
 export * from "./primitives/client-id.js";
+export * from "./primitives/csv.js";
 export * from "./primitives/follow-stream.js";
 export * from "./primitives/format-compact-count.js";
 export * from "./primitives/format-file-size.js";

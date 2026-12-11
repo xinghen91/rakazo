@@ -31,6 +31,7 @@ import {
   EyeOff,
   GitBranch,
   Globe,
+  ListTodo,
   Mail,
   MessageSquare,
   MoreHorizontal,
@@ -338,6 +339,47 @@ export function MessageTriggerCard({
       </div>
       <p className="mt-2.5 text-body text-muted-foreground/70">
         <Trans>Runs when this bot receives a verified message from this provider.</Trans>
+      </p>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The ticket trigger: a routine that starts when a ticket in this Space changes, with the
+ * condition narrowing it to the events and fields that matter.
+ */
+export function TaskEventsTriggerCard({
+  onRemove,
+  children,
+}: {
+  onRemove: () => void;
+  /** What narrows its events. */
+  children?: ReactNode;
+}) {
+  const { t } = useLingui();
+  return (
+    <div className="rounded-xl border border-border p-3" data-testid="routine-task-events-card">
+      <div className="flex items-center gap-2.5 px-0.5">
+        <ListTodo size={16} strokeWidth={1.6} className="text-muted-foreground" aria-hidden />
+        <span className="flex-1 text-body-lg text-foreground">
+          <Trans>When a ticket changes</Trans>
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t`Remove ticket trigger`}
+          onClick={onRemove}
+          className="text-muted-foreground"
+        >
+          <X />
+        </Button>
+      </div>
+      <p className="mt-2.5 text-body text-muted-foreground/70">
+        <Trans>
+          Runs when a ticket in this Space is created, changes status or assignee, or is commented
+          on.
+        </Trans>
       </p>
       {children}
     </div>

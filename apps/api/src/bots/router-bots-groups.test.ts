@@ -875,8 +875,10 @@ describe("boards.tickets.list", () => {
     );
     expect(response?.status).toBe(200);
     const where = findMany.mock.calls[0]?.[0]?.where;
-    expect(where?.OR?.[0]?.title?.contains).toBe("50\\%\\_off");
-    expect(where?.OR?.[1]?.description?.contains).toBe("50\\%\\_off");
+    const searched = (field: "title" | "description") =>
+      where?.OR?.find((condition) => condition[field])?.[field]?.contains;
+    expect(searched("title")).toBe("50\\%\\_off");
+    expect(searched("description")).toBe("50\\%\\_off");
   });
 });
 

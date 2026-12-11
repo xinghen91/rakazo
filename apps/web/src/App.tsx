@@ -111,6 +111,21 @@ const ArtifactsPage = lazyComponent(() =>
 const BoardPage = lazyComponent(() =>
   import("./pages/space/Board").then((module) => module.BoardPage),
 );
+const MyTicketsPage = lazyComponent(() =>
+  import("./pages/space/MyTickets").then((module) => module.MyTicketsPage),
+);
+const InboxPage = lazyComponent(() =>
+  import("./pages/space/Inbox").then((module) => module.InboxPage),
+);
+const OrgTaskSettingsPage = lazyComponent(() =>
+  import("./pages/space/OrgTaskSettings").then((module) => module.OrgTaskSettingsPage),
+);
+const AutomationsPage = lazyComponent(() =>
+  import("./pages/space/Automations").then((module) => module.AutomationsPage),
+);
+const DocumentLibraryPage = lazyComponent(() =>
+  import("./pages/space/DocumentLibrary").then((module) => module.DocumentLibraryPage),
+);
 const CalendarPage = lazyComponent(() =>
   import("./pages/space/Calendar").then((module) => module.CalendarPage),
 );
@@ -568,6 +583,10 @@ function SessionApp() {
                   {boardEnabled ? (
                     <Route element={<CallLayout />}>
                       <Route path="/app/board" element={<BoardPage />} />
+                      <Route path="/app/board/settings" element={<OrgTaskSettingsPage />} />
+                      <Route path="/app/board/mine" element={<MyTicketsPage />} />
+                      <Route path="/app/inbox" element={<InboxPage />} />
+                      <Route path="/app/board/automations" element={<AutomationsPage />} />
                     </Route>
                   ) : null}
                   {collectionsEnabled ? (
@@ -581,6 +600,7 @@ function SessionApp() {
                   <Route path="/onboarding/:step?" element={<OnboardingPage />} />
                   <Route path="/app/artifacts" element={<ArtifactsPage />} />
                   <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
+                  <Route path="/app/documents" element={<DocumentLibraryPage />} />
                   <Route path="/app/x/:linkId" element={<NavLinkPage />} />
                   <Route path="/app/c/:conversationId" element={<ConversationAsksPage />} />
                 </Route>

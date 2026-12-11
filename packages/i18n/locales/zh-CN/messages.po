@@ -126,6 +126,12 @@ msgstr "{0, plural, other {显示全部 # 张图片}}"
 msgid "{0, plural, one {The code expires in about # minute.} other {The code expires in about # minutes.}}"
 msgstr "{0, plural, other {验证码约 # 分钟后过期。}}"
 
+#. placeholder {0}: ticket.title
+#. placeholder {1}: ticket.ref
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "{0} ({1})"
+msgstr "{0}（{1}）"
+
 #. placeholder {0}: file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
 msgid "{0} (max {ATTACHMENT_MAX_COUNT} attachments)"
@@ -223,6 +229,18 @@ msgstr "{0} 次"
 msgid "{0} of {1} left"
 msgstr "剩余 {0}（共 {1}）"
 
+#. placeholder {0}: last.completed
+#. placeholder {1}: last.total
+#. placeholder {2}: last.date
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0} of {1} tickets complete on {2}."
+msgstr "{2} 已完成 {0}/{1} 张工单。"
+
+#. placeholder {0}: row.rating
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "{0} of 5 stars"
+msgstr "{0}/5 星"
+
 #. placeholder {0}: entry.label
 #: apps/web/src/pages/settings/OrganizationModelsSettings.tsx
 msgid "{0} options"
@@ -246,10 +264,26 @@ msgstr "{0} 回复"
 msgid "{0} rollup hours"
 msgstr "{0} 的合并间隔（小时）"
 
+#. placeholder {0}: stats.data.snoozed
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} snoozed"
+msgstr "已暂缓 {0} 条"
+
 #. placeholder {0}: parts.amount
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} TB"
 msgstr "{0} TB"
+
+#. placeholder {0}: row.typeUsageCount
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{0} types"
+msgstr "{0} 个类型"
+
+#. placeholder {0}: stats.data.unread
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} unread"
+msgstr "{0} 条未读"
 
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -274,6 +308,12 @@ msgstr "{0}：{1}"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{0}: {1} tokens, {2}"
 msgstr "{0}：{1} 个 token，{2}"
+
+#. placeholder {0}: plan.completed
+#. placeholder {1}: plan.tickets
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0}/{1} complete"
+msgstr "已完成 {0}/{1}"
 
 #. placeholder {0}: Math.round(Math.max(0, 100 - used))
 #: apps/web/src/components/billing/PlanUsage.tsx
@@ -466,6 +506,11 @@ msgstr "{count} 个需要处理"
 msgid "{count} on"
 msgstr "{count} 个已开启"
 
+#. placeholder {0}: count === 1 ? "" : "s"
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{count} ticket{0}"
+msgstr "{count} 张工单{0}"
+
 #: apps/mobile/components/inbox/unread-jump-overlay.tsx
 msgid "{count} unread"
 msgstr "{count} 条未读"
@@ -604,6 +649,10 @@ msgstr "{name}（副本）"
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "{name} (could not read)"
 msgstr "{name}（无法读取）"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "{name} (crew)"
+msgstr "{name}（小队）"
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{name} (deleted)"
@@ -1285,6 +1334,13 @@ msgstr "账户"
 msgid "action"
 msgstr "操作"
 
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Actions"
+msgstr "操作"
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: page.title
 #. placeholder {0}: section.name
@@ -1324,6 +1380,7 @@ msgstr "启用：{name}"
 #: apps/web/src/components/vault/VaultItemActivity.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "Activity"
 msgstr "动态"
 
@@ -1504,6 +1561,7 @@ msgstr "添加备用模型"
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/web/src/components/vault/LoginFieldsInput.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 msgid "Add field"
 msgstr "添加字段"
 
@@ -1519,6 +1577,10 @@ msgstr "添加项目"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Add label"
 msgstr "添加标签"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Add link type"
+msgstr "添加关联类型"
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Add login"
@@ -1541,6 +1603,10 @@ msgstr "添加模型"
 msgid "Add open work"
 msgstr "添加待办事项"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Add option"
+msgstr "添加选项"
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Add other sites"
@@ -1553,11 +1619,19 @@ msgstr "添加其他网站"
 msgid "Add passkey"
 msgstr "添加通行密钥"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Add plan"
+msgstr "添加计划"
+
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/model-providers.tsx
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Add provider"
 msgstr "添加提供商"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Add relationship"
+msgstr "添加关系"
 
 #: apps/mobile/lib/personal-calendar/device-calendar.ts
 msgid "Add reminder?"
@@ -1587,9 +1661,17 @@ msgstr "添加服务器…"
 msgid "Add skills"
 msgstr "添加技能"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Add status"
+msgstr "添加状态"
+
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Add the OAuth client's authorization server."
 msgstr "添加 OAuth 客户端的授权服务器。"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Add ticket type"
+msgstr "添加工单类型"
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Add to routine"
@@ -1681,7 +1763,9 @@ msgstr "高级…"
 msgid "Agenda"
 msgstr "日程"
 
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/thread/thread-list-controls.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
 msgid "Agent"
 msgstr "智能体"
 
@@ -1728,6 +1812,8 @@ msgstr "本月 AI 用量"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "All"
 msgstr "全部"
 
@@ -1779,7 +1865,9 @@ msgid "All statuses"
 msgstr "全部状态"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "All tickets"
 msgstr "所有工单"
 
@@ -2036,9 +2124,29 @@ msgstr "Anthropic Messages"
 msgid "Any"
 msgstr "任意"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any custom field"
+msgstr "所有自定义字段"
+
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Any model, with your own key"
 msgstr "任意模型，使用你自己的密钥"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any owner"
+msgstr "不限负责人"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any stage"
+msgstr "所有状态"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any ticket type"
+msgstr "所有类型"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any triage state"
+msgstr "不限分拣状态"
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 msgid "Anyone at @{domain}"
@@ -2134,6 +2242,10 @@ msgstr "下次启动时生效。"
 msgid "Apply"
 msgstr "应用"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Apply filter"
+msgstr "应用筛选"
+
 #: apps/mobile/lib/cards/ask-action-label.ts
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Apply now"
@@ -2215,12 +2327,26 @@ msgstr "应用"
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archive"
 msgstr "归档"
 
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Archive (e)"
 msgstr "归档 (e)"
+
+#. placeholder {0}: archiving.name
+#. placeholder {0}: row.name
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive {0}?"
+msgstr "归档{0}？"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Archive field"
+msgstr "归档字段"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record"
@@ -2229,6 +2355,10 @@ msgstr "归档记录"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record?"
 msgstr "归档记录？"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive status"
+msgstr "归档状态"
 
 #: apps/mobile/lib/board/board-list.ios.tsx
 #: apps/mobile/lib/board/board-list.tsx
@@ -2245,12 +2375,16 @@ msgstr "已归档"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/board.tsx
 #: apps/mobile/app/mail/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/components/inbox/inbox-rows.tsx
 #: apps/web/src/components/vault/VaultItemAccess.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/Mail.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archived"
 msgstr "已归档"
 
@@ -2324,6 +2458,14 @@ msgstr "休眠中"
 msgid "Assign an MCP server to this bot first"
 msgstr "请先为此 Bot 分配 MCP 服务器"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Assign to a project or sprint"
+msgstr "分配专项或迭代"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Assignee"
+msgstr "负责人"
+
 #: packages/i18n/src/phone-call.ts
 msgid "Assistant"
 msgstr "助手"
@@ -2339,6 +2481,10 @@ msgstr "{times}和{last}"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "at {timeSelect}"
 msgstr "{timeSelect}"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Attach a file"
+msgstr "添加附件"
 
 #: apps/web/src/pages/shell/composer/composer.tsx
 msgid "Attach as file"
@@ -2420,6 +2566,11 @@ msgstr "自动加入"
 msgid "Automated senders"
 msgstr "自动发送方"
 
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Board.tsx
+msgid "Automations"
+msgstr "自动化"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Available after saving"
 msgstr "保存后可用"
@@ -2429,10 +2580,18 @@ msgstr "保存后可用"
 msgid "Available credits"
 msgstr "可用额度"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available for new tickets"
+msgstr "可用于新建工单"
+
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
 msgid "Available in"
 msgstr "可用于"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available statuses"
+msgstr "可用状态"
 
 #: apps/mobile/components/integrations/connection-owner-picker.tsx
 #: apps/web/src/components/integrations/connection-owner-picker.tsx
@@ -2486,7 +2645,9 @@ msgstr "不在家"
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Back"
 msgstr "返回"
 
@@ -2501,6 +2662,11 @@ msgstr "后退或前进"
 #: apps/mobile/app/sign-in.tsx
 msgid "Back to {email}"
 msgstr "返回 {email}"
+
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Back to board"
+msgstr "返回看板"
 
 #: apps/web/src/components/pages/PageNotice.tsx
 msgid "Back to chat"
@@ -2537,6 +2703,11 @@ msgstr "返回会议"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Back to sign in"
 msgstr "返回登录"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Backlog"
+msgstr "待规划"
 
 #: apps/mobile/app/(settings)/organization/models.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -2615,12 +2786,30 @@ msgstr "阻止"
 msgid "Blocked"
 msgstr "已阻塞"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocked by"
+msgstr "被阻塞"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocked by"
+msgstr "受阻于"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocks"
+msgstr "阻塞"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocks"
+msgstr "阻塞"
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/board.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 #: packages/i18n/src/workspace-apps.ts
 msgid "Board"
 msgstr "看板"
@@ -2628,6 +2817,11 @@ msgstr "看板"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Board view"
 msgstr "看板视图"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Boolean"
+msgstr "布尔值"
 
 #: apps/web/src/pages/shell/computers/use-computer-controls.tsx
 #: packages/i18n/src/computer-preview.ts
@@ -2690,6 +2884,10 @@ msgstr "已请求 Bot 起草"
 #: apps/web/src/components/vault/BotEmailAddresses.tsx
 msgid "Bot email addresses"
 msgstr "Bot 的邮箱地址"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Bot executor"
+msgstr "执行 Bot"
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Bot is watching, not acting"
@@ -2844,8 +3042,13 @@ msgstr "错误报告已发送"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Built-in"
 msgstr "内置"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Burn-up"
+msgstr "燃起图"
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -3065,8 +3268,17 @@ msgstr "无法读取图像"
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Cancel"
 msgstr "取消"
 
@@ -3095,6 +3307,9 @@ msgid "Cancel reply"
 msgstr "取消回复"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
 msgstr "已取消"
 
@@ -3148,6 +3363,7 @@ msgid "Cards"
 msgstr "银行卡"
 
 #: apps/mobile/app/(settings)/integrations.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Category"
 msgstr "类别"
 
@@ -3197,11 +3413,23 @@ msgstr "更改方案"
 msgid "Change server"
 msgstr "更换服务器"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Changed the assignee"
+msgstr "更改了负责人"
+
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Changelog"
 msgstr "更新日志"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Changes"
+msgstr "变更"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Changing the key or type affects every ticket type that binds this field."
+msgstr "修改键名或类型会影响所有绑定该字段的工单类型。"
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Changing…"
@@ -3261,7 +3489,7 @@ msgid "Chat Settings"
 msgstr "聊天设置"
 
 #. placeholder {0}: ownerBot.name
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Chat with {0}"
 msgstr "与 {0} 聊天"
 
@@ -3354,6 +3582,10 @@ msgstr "正在检查本地 CLI…"
 msgid "Checking…"
 msgstr "正在检查…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Child ticket"
+msgstr "子工单"
+
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
 msgstr "选择"
@@ -3365,6 +3597,30 @@ msgstr "选择 .zip 文件或导出文件"
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "选择 Bot 形状和颜色，或上传图片"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Choose a conversation"
+msgstr "选择会话"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a document file."
+msgstr "请选择文档文件。"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a file between 1 byte and 1 MB."
+msgstr "请选择大小为 1 字节至 1 MB 的文件。"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Choose a file no larger than 256 KB."
+msgstr "请选择不超过 256 KB 的文件。"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Choose a JSON file under 2 MB."
+msgstr "请选择小于 2 MB 的 JSON 文件。"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a JSON file under 4 MB."
+msgstr "请选择小于 4 MB 的 JSON 文件。"
 
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
@@ -3400,6 +3656,14 @@ msgstr "选择提供商"
 msgid "Choose a section"
 msgstr "选择一个章节"
 
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Choose a space"
+msgstr "选择空间"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Choose a ticket"
+msgstr "选择工单"
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Choose a valid end date"
 msgstr "选择有效的结束日期"
@@ -3411,6 +3675,10 @@ msgstr "选择有效的开始日期"
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose a value"
 msgstr "选择值"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Choose an agent or crew"
+msgstr "选择一个 Agent 或小队"
 
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose an event"
@@ -3508,6 +3776,7 @@ msgstr "清理"
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/components/messages/SecretAskCard.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Clear"
 msgstr "清空"
 
@@ -3539,6 +3808,14 @@ msgstr "清除筛选 {label}"
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Clear filters"
 msgstr "清除筛选"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Clear plan filter"
+msgstr "清除计划筛选"
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Cleared"
+msgstr "已清除"
 
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Clearing…"
@@ -3707,6 +3984,7 @@ msgstr "折叠 {name}"
 
 #: apps/mobile/components/bots/bot-look-picker.tsx
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Color"
 msgstr "颜色"
 
@@ -3739,7 +4017,7 @@ msgstr "命令菜单"
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 #: apps/web/src/components/pages/PageReviewComments.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Comment"
 msgstr "评论"
 
@@ -3750,6 +4028,10 @@ msgstr "评论操作"
 #: apps/web/src/pages/shell/composer/composer-quotes.tsx
 msgid "Comment on: {excerpt}"
 msgstr "为“{excerpt}”添加评论"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Commented"
+msgstr "发表了评论"
 
 #: apps/mobile/app/page-review.tsx
 #: apps/web/src/components/pages/PageReviewHost.tsx
@@ -3777,8 +4059,15 @@ msgstr "完成提醒事项？"
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
 msgstr "已完成"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Completed a run"
+msgstr "完成了一次运行"
 
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Compose"
@@ -3862,6 +4151,10 @@ msgstr "电脑已经可用。重新加载，或打开一个 Bot 继续。"
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "此服务器未启用电脑功能。"
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Configuration sections"
+msgstr "配置分区"
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -4406,14 +4699,30 @@ msgstr "无法批准此服务器"
 msgid "Could not archive bot"
 msgstr "无法归档 Bot"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not archive field"
+msgstr "无法归档字段"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not archive link type"
+msgstr "无法归档关联类型"
+
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Could not archive record"
 msgstr "无法归档记录"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not archive status"
+msgstr "无法归档状态"
+
 #: apps/mobile/app/board.tsx
 msgid "Could not archive the ticket"
 msgstr "无法归档工单"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Could not attach file"
+msgstr "无法添加附件"
 
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Could not attach files"
@@ -4678,6 +4987,10 @@ msgstr "无法删除账户"
 msgid "Could not delete bot"
 msgstr "无法删除 Bot"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not delete document"
+msgstr "无法删除文档"
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not delete entry"
 msgstr "无法删除日程"
@@ -4835,6 +5148,14 @@ msgstr "没有听清。"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "Could not import"
 msgstr "无法导入"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not import documents"
+msgstr "无法导入文档"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Could not import tickets"
+msgstr "无法导入工单"
 
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
 msgid "Could not install connector"
@@ -5069,6 +5390,7 @@ msgstr "无法加载例行任务"
 
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Could not load run history"
 msgstr "无法加载运行历史记录"
 
@@ -5155,7 +5477,12 @@ msgstr "无法加载你的技能"
 msgid "Could not log out. Try again."
 msgstr "无法退出登录。请重试。"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not move document"
+msgstr "无法移动文档"
+
 #: apps/mobile/app/board.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
 msgid "Could not move the ticket"
 msgstr "无法移动工单"
 
@@ -5351,6 +5678,10 @@ msgstr "无法移除此项目"
 msgid "Could not remove the server"
 msgstr "无法移除服务器"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not remove view"
+msgstr "无法移除视图"
+
 #: apps/mobile/components/integrations/use-connection-actions.ts
 #: apps/web/src/pages/model-settings/providers-section.tsx
 #: apps/web/src/pages/plugins/use-plugin-connections.ts
@@ -5378,6 +5709,10 @@ msgstr "无法重命名此页面。请重试。"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not render chart"
 msgstr "无法渲染图表"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not reorder statuses"
+msgstr "无法调整状态顺序"
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Could not reset password"
@@ -5466,10 +5801,26 @@ msgstr "无法保存浏览器路由"
 msgid "Could not save computer settings"
 msgstr "无法保存电脑设置"
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document"
+msgstr "无法保存文档"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document library"
+msgstr "无法保存文档库"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not save field"
+msgstr "无法保存字段"
+
 #: apps/mobile/app/group-settings.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Could not save group"
 msgstr "无法保存群组"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not save link type"
+msgstr "无法保存关联类型"
 
 #: apps/mobile/components/models/media-model-settings.tsx
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
@@ -5493,6 +5844,10 @@ msgstr "无法保存组织模型"
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 msgid "Could not save permission"
 msgstr "无法保存权限"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not save plan"
+msgstr "无法保存计划"
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -5521,6 +5876,10 @@ msgstr "无法保存技能"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Could not save spending limit"
 msgstr "无法保存支出上限"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not save status"
+msgstr "无法保存状态"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Could not save that choice"
@@ -5560,6 +5919,10 @@ msgstr "无法保存凭据"
 msgid "Could not save the default space"
 msgstr "无法保存默认空间"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Could not save the evaluation"
+msgstr "无法保存评估"
+
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the previous server session"
 msgstr "无法保存上一个服务器的会话"
@@ -5571,6 +5934,18 @@ msgstr "无法保存服务器地址"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "无法保存此选择"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Could not save ticket fields"
+msgstr "无法保存工单字段"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Could not save ticket type"
+msgstr "无法保存工单类型"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not save view"
+msgstr "无法保存视图"
 
 #: apps/mobile/lib/api/user-error.ts
 #: apps/mobile/lib/auth/api-auth.ts
@@ -5734,6 +6109,10 @@ msgstr "无法提交回答"
 msgid "Could not submit this answer"
 msgstr "无法提交此回答"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Could not summon an agent"
+msgstr "召唤执行者失败"
+
 #: apps/mobile/components/settings/space-bots-model.tsx
 #: apps/web/src/pages/model-settings/space-bots-model.tsx
 msgid "Could not switch {failedNames}. Try again."
@@ -5753,11 +6132,14 @@ msgstr "无法切换服务器"
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/thread.tsx
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/mobile/lib/spaces/organizations.ts
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Could not switch spaces"
 msgstr "无法切换空间"
 
@@ -5792,6 +6174,10 @@ msgstr "无法更新"
 msgid "Could not update allowed domains"
 msgstr "无法更新允许的域名"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Could not update automation"
+msgstr "无法更新自动化"
+
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Could not update billing"
@@ -5825,6 +6211,10 @@ msgstr "无法更新会话"
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not update entry"
 msgstr "无法更新日程"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Could not update linked conversations"
+msgstr "无法更新关联会话"
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -5864,6 +6254,18 @@ msgstr "无法更新例行任务"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not update the default memory scope"
 msgstr "无法更新默认记忆范围"
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Could not update the notification"
+msgstr "无法更新通知"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Could not update ticket links"
+msgstr "无法更新工单关系"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not update ticket plan"
+msgstr "无法更新工单归属"
 
 #: apps/mobile/app/(settings)/wallet.tsx
 msgid "Could not update wallet"
@@ -6032,8 +6434,8 @@ msgstr "国家/地区"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Create"
 msgstr "创建"
 
@@ -6046,10 +6448,6 @@ msgstr "创建 {0} OAuth 客户端"
 #: apps/mobile/components/integrations/mcp-oauth-client-setup.tsx
 msgid "Create {name} OAuth client"
 msgstr "创建 {name} OAuth 客户端"
-
-#: apps/mobile/lib/board/new-ticket-sheet.tsx
-msgid "Create a bot first to assign tickets."
-msgstr "请先创建一个 Bot，才能分配工单。"
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -6134,6 +6532,10 @@ msgstr "已创建"
 msgid "Created routine \"{name}\""
 msgstr "已创建例行任务“{name}”"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Created the ticket"
+msgstr "创建了工单"
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-group.tsx
@@ -6179,6 +6581,18 @@ msgstr "额度"
 msgid "Credits ($)"
 msgstr "额度（美元）"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Crew"
+msgstr "小队"
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Crew evaluation"
+msgstr "小队评估"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Crew executor"
+msgstr "执行小队"
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/collections/index.tsx
@@ -6196,6 +6610,14 @@ msgstr "Cron"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "Cron expression"
 msgstr "Cron 表达式"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV content"
+msgstr "CSV 内容"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV table"
+msgstr "CSV 表格"
 
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
@@ -6220,6 +6642,10 @@ msgstr "当前方案"
 #: apps/web/src/pages/shell/bots/custom-avatars-option.tsx
 msgid "Custom"
 msgstr "自定义"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Custom color"
+msgstr "自定义颜色"
 
 #: apps/mobile/components/integrations/use-custom-source-form.ts
 msgid "Custom connector"
@@ -6287,6 +6713,8 @@ msgstr "数据"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "日期"
 
@@ -6315,6 +6743,10 @@ msgstr "日常工作"
 #: packages/i18n/src/cron.ts
 msgid "days"
 msgstr "天"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Days left"
+msgstr "剩余天数"
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/components/bots/memory-suggestions.tsx
@@ -6345,6 +6777,8 @@ msgstr "已拒绝"
 #: apps/web/src/pages/model-settings/role-model-picker.tsx
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Default"
 msgstr "默认"
 
@@ -6368,6 +6802,18 @@ msgstr "默认模型"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Default scope"
 msgstr "默认范围"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default stage"
+msgstr "默认状态"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default ticket type"
+msgstr "默认工单类型"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Define fields once, then bind them to ticket types. Each type sets its own required flag."
+msgstr "字段只定义一次，再绑定到工单类型。每个类型可单独设置是否必填。"
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/memory-note.tsx
@@ -6406,6 +6852,7 @@ msgstr "默认范围"
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete"
@@ -6434,12 +6881,14 @@ msgstr "要删除“{name}”吗？"
 msgid "Delete {0}"
 msgstr "删除 {0}"
 
+#. placeholder {0}: archiving.name
 #. placeholder {0}: bot.name
-#. placeholder {0}: deleting.name
-#. placeholder {0}: item.name
+#. placeholder {0}: deleteItem.name
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Delete {0}?"
 msgstr "删除 {0}？"
 
@@ -6491,6 +6940,14 @@ msgstr "删除标签 {0}"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete label?"
 msgstr "删除标签？"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Delete library"
+msgstr "删除文档库"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Delete link type"
+msgstr "删除关联类型"
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Delete login"
@@ -6607,7 +7064,11 @@ msgid "Deny"
 msgstr "拒绝"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Description"
 msgstr "描述"
 
@@ -6631,6 +7092,14 @@ msgstr "桌面 ID"
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Desktop update"
 msgstr "桌面更新"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Destination folder"
+msgstr "目标文件夹"
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Destination space"
+msgstr "目标空间"
 
 #: apps/mobile/components/thread/thread-error-notice.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
@@ -6861,10 +7330,36 @@ msgstr "显示名称"
 msgid "Docs"
 msgstr "文档"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document"
+msgstr "文档"
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document actions for {0}"
+msgstr "{0}的操作"
+
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Document changed. Reopen to edit the latest version."
 msgstr "文档已更改。请重新打开以编辑最新版本。"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document file"
+msgstr "文档文件"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document import file"
+msgstr "文档导入文件"
+
+#: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document library"
+msgstr "文档库"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document type"
+msgstr "文档类型"
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -6921,6 +7416,7 @@ msgstr "续订时降级"
 #: apps/mobile/app/artifact.tsx
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Download"
 msgstr "下载"
@@ -6932,6 +7428,7 @@ msgstr "下载 {0}"
 
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 msgid "Download {name}"
 msgstr "下载 {name}"
 
@@ -6942,6 +7439,10 @@ msgstr "下载 CSV"
 #: apps/web/src/components/pages/DownloadPdfButton.tsx
 msgid "Download PDF"
 msgstr "下载 PDF"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Download the CSV for the full table."
+msgstr "下载 CSV 可查看完整表格。"
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Downloading…"
@@ -6970,6 +7471,8 @@ msgstr "画笔"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "复制"
 
@@ -7008,6 +7511,8 @@ msgstr "早期版本"
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Edit"
 msgstr "编辑"
 
@@ -7020,9 +7525,22 @@ msgstr "编辑头像"
 msgid "Edit client for {0}"
 msgstr "编辑 {0} 的客户端"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Edit document"
+msgstr "编辑文档"
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Edit entry"
 msgstr "编辑日程"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Edit field"
+msgstr "编辑字段"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Edit link type"
+msgstr "编辑关联类型"
 
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/mobile/app/bot-settings.tsx
@@ -7050,6 +7568,10 @@ msgstr "编辑记录"
 msgid "Edit routine"
 msgstr "编辑例行任务"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Edit status"
+msgstr "编辑状态"
+
 #: apps/mobile/components/bots/memory-suggestions.tsx
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 msgid "Edit suggestion"
@@ -7067,6 +7589,7 @@ msgstr "编辑建议"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 #: apps/web/src/pages/auth/Auth.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Email"
 msgstr "邮箱"
 
@@ -7139,8 +7662,13 @@ msgid "End call"
 msgstr "结束通话"
 
 #: apps/mobile/components/routines/routine-end-date.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "End date"
 msgstr "结束日期"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "End date must be on or after the start date."
+msgstr "结束日期不得早于开始日期。"
 
 #: apps/mobile/components/cards/PhoneCallCard.tsx
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
@@ -7264,6 +7792,7 @@ msgstr "环境变量：{names}"
 
 #: apps/web/src/lib/chat/roster-status.ts
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Error"
 msgstr "出错"
 
@@ -7353,6 +7882,10 @@ msgstr "每周一"
 msgid "Every site"
 msgstr "所有网站"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Every ticket type that offers this status shows the change at once."
+msgstr "提供该状态的工单类型会立即显示此变更。"
+
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
 msgstr "这里的每个人都能看到它的聊天、Bot 和记忆"
@@ -7373,6 +7906,10 @@ msgstr "例如：猎鹰计划"
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 msgid "exact-model-id"
 msgstr "exact-model-id"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Existing links between tickets keep their key. This cannot be undone."
+msgstr "工单间已建立的关联会保留其键名。此操作无法撤销。"
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Expand"
@@ -7534,6 +8071,16 @@ msgstr "反馈已发送"
 msgid "Feet"
 msgstr "脚丫"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Field saved"
+msgstr "字段已保存"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Fields"
+msgstr "字段"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Fields to compare (optional)"
 msgstr "要比较的字段（可选）"
@@ -7542,6 +8089,7 @@ msgstr "要比较的字段（可选）"
 #: apps/mobile/components/thread/message-bubble.tsx
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: packages/i18n/src/search.ts
 msgid "File"
 msgstr "文件"
@@ -7571,9 +8119,25 @@ msgstr "筛选 Bot"
 msgid "Filter by bot"
 msgstr "按 Bot 筛选"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by custom field"
+msgstr "按自定义字段筛选"
+
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by date"
 msgstr "按日期筛选"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by owner"
+msgstr "按负责人筛选"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by stage"
+msgstr "按状态筛选"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by ticket type"
+msgstr "按工单类型筛选"
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
@@ -7581,9 +8145,15 @@ msgid "Filter by who made it"
 msgstr "按创建者筛选"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Filter tickets"
 msgstr "筛选工单"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter triage"
+msgstr "按分拣状态筛选"
 
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 msgid "Filters"
@@ -7632,6 +8202,10 @@ msgstr "完成设置"
 msgid "Finish signing in to {0} in the browser. If the connection stays pending, select Reconnect."
 msgstr "在浏览器中完成 {0} 的登录。如果连接一直处于待处理状态，请选择“重新连接”。"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Finish triage"
+msgstr "完成分拣"
+
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/CloudAgentCard.tsx
 msgid "finished"
@@ -7653,6 +8227,10 @@ msgstr "花朵"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Focus message"
 msgstr "聚焦消息框"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Folder"
+msgstr "文件夹"
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -7745,6 +8323,10 @@ msgstr "网关令牌"
 msgid "Gateway URL"
 msgstr "网关 URL"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Gather tickets from several spaces into one project. Only spaces in this organization can join."
+msgstr "将多个空间的任务归集到一个专项。仅本组织的空间可加入。"
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -7809,6 +8391,10 @@ msgstr "正在准备"
 msgid "Git event"
 msgstr "Git 事件"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "GitHub"
+msgstr "GitHub"
+
 #: apps/mobile/lib/api/client-update.ts
 msgid "GitHub APK"
 msgstr "GitHub APK"
@@ -7822,6 +8408,10 @@ msgstr "在 Bot 的设置中为它添加电子邮件地址，即可在这里收�
 #: apps/web/src/components/spaces/InviteDialog.tsx
 msgid "Give a friend {weeks} weeks free"
 msgstr "送朋友 {weeks} 周免费"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Give an agent a schedule or an event to react to, and it runs on its own."
+msgstr "为智能体设置定时计划或可响应的事件，它就会自动运行。"
 
 #: apps/web/src/pages/NotFound.tsx
 msgid "Go home"
@@ -8022,6 +8612,7 @@ msgid "Hidden from the bot"
 msgstr "对 Bot 隐藏"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Hide"
 msgstr "隐藏"
 
@@ -8032,6 +8623,10 @@ msgstr "隐藏 {field}"
 #: apps/mobile/components/thread/message-bubble.tsx
 msgid "Hide {label}"
 msgstr "隐藏 {label}"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Hide burn-up"
+msgstr "收起燃起图"
 
 #: apps/mobile/components/inbox/inbox-header.tsx
 msgid "Hide chats"
@@ -8185,6 +8780,10 @@ msgstr "我已完成"
 msgid "Icon set"
 msgstr "图标集"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Ideal"
+msgstr "理想线"
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "如果出了问题"
@@ -8234,6 +8833,7 @@ msgstr "图片和视频"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/components/vault/VaultImport.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 msgid "Import"
 msgstr "导入"
 
@@ -8265,11 +8865,50 @@ msgstr "导入 CSV"
 msgid "Import data"
 msgstr "导入数据"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Import documents"
+msgstr "导入文档"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Import tickets"
+msgstr "导入工单"
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
 msgid "Imported"
 msgstr "已导入"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Imported {added} documents and skipped {skipped} existing entries."
+msgstr "已导入 {added} 项，跳过已有的 {skipped} 项。"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {attachmentsCreated} attachments."
+msgstr "已导入 {attachmentsCreated} 件附件。"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {conversationsCreated} conversations."
+msgstr "已导入 {conversationsCreated} 个会话。"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {created} tickets and {plansCreated} plans. Already imported tickets: {skipped}."
+msgstr "已导入 {created} 条工单和 {plansCreated} 个计划，跳过已导入的 {skipped} 条工单。"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {linksCreated} ticket relationships."
+msgstr "已导入 {linksCreated} 条工单关系。"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Imported history"
+msgstr "已导入的历史"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported: {created}. Already imported: {skipped}."
+msgstr "已导入 {created} 条，跳过已导入的 {skipped} 条。"
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
@@ -8283,7 +8922,10 @@ msgstr "通话中 · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "In progress"
 msgstr "进行中"
 
@@ -8323,10 +8965,13 @@ msgid "In your browser, sign in and paste this code when asked. Then return to R
 msgstr "在浏览器中登录，并在提示时粘贴此代码。然后返回 Rakazo。"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Inactive"
 msgstr "未启用"
 
 #: apps/mobile/app/mail/index.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Inbox"
 msgstr "收件箱"
@@ -8515,6 +9160,14 @@ msgstr "已邀请"
 msgid "invoice, past due"
 msgstr "发票, 逾期"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward"
+msgstr "反向"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward description"
+msgstr "反向描述"
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Isolated"
 msgstr "隔离"
@@ -8535,6 +9188,10 @@ msgstr "无法打开。请从侧边栏重试。"
 #: apps/web/src/pages/PageAppPage.tsx
 msgid "It may have been deleted, or it belongs to someone else."
 msgstr "它可能已被删除，或属于其他人。"
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "It takes a new number there"
+msgstr "任务将在目标空间获得新编号"
 
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
@@ -8659,6 +9316,11 @@ msgstr "保留记忆"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Keep tool results whole"
 msgstr "保留完整工具结果"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Key"
+msgstr "键名"
 
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 msgid "Key name"
@@ -8814,6 +9476,31 @@ msgstr "允许 Bot 读取应用使用情况"
 msgid "Let bots use this computer"
 msgstr "允许 Bot 使用这台电脑"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Libraries"
+msgstr "文档库列表"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library access"
+msgstr "可见范围"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library creator and space owners"
+msgstr "文档库创建者和空间所有者"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library name"
+msgstr "文档库名称"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Library root"
+msgstr "文档库根目录"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library settings"
+msgstr "文档库设置"
+
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
@@ -8847,6 +9534,10 @@ msgstr "关联 {0}"
 msgid "Link {providerName}"
 msgstr "关联 {providerName}"
 
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Link conversation"
+msgstr "关联会话"
+
 #: apps/web/src/components/pages/PublicPageShell.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Link copied"
@@ -8856,6 +9547,27 @@ msgstr "链接已复制"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Link DMs"
 msgstr "关联私信"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Link ticket"
+msgstr "关联工单"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link type saved"
+msgstr "关联类型已保存"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Link types"
+msgstr "关联类型"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link types describe how two tickets relate, read in both directions."
+msgstr "关联类型描述两张工单如何关联，可从两个方向阅读。"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Linked another ticket"
+msgstr "关联了另一张工单"
 
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Linked records"
@@ -8891,6 +9603,10 @@ msgstr "正在聆听…"
 msgid "Live board updates are unavailable."
 msgstr "看板实时更新不可用。"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Live document updates are unavailable."
+msgstr "文档实时更新暂不可用。"
+
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Live update settings"
 msgstr "实时更新设置"
@@ -8904,8 +9620,10 @@ msgstr "实时工作状态"
 msgid "Load earlier messages"
 msgstr "加载更早的消息"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/components/audit/AuditLog.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Load more"
 msgstr "加载更多"
 
@@ -8921,6 +9639,9 @@ msgstr "自动加载网络图片"
 
 #: apps/mobile/components/ui/loading-indicator.tsx
 #: apps/web/src/components/I18nBootstrap.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Loading"
 msgstr "加载中"
 
@@ -9037,6 +9758,7 @@ msgstr "正在加载语音提供商…"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/chat/transcript.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/computer-usage.ts
 msgid "Loading…"
 msgstr "加载中…"
@@ -9382,6 +10104,12 @@ msgstr "会议链接"
 msgid "Meetings"
 msgstr "会议"
 
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Member"
 msgstr "成员"
@@ -9462,6 +10190,7 @@ msgstr "提到：{mentions}"
 #: apps/web/src/pages/shell/chat/chat-shared.ts
 #: apps/web/src/pages/shell/chat/message-pins.tsx
 #: apps/web/src/pages/shell/composer/composer.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 #: packages/i18n/src/search.ts
 msgid "Message"
@@ -9743,8 +10472,19 @@ msgstr "更多提供商"
 msgid "Morning briefing"
 msgstr "晨间简报"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move"
+msgstr "移动"
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Move {0}"
+msgstr "移动 {0}"
+
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move down"
 msgstr "下移"
 
@@ -9763,6 +10503,14 @@ msgstr "把它们移到共享记忆。"
 msgid "Move to"
 msgstr "移动到"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Move to {name}"
+msgstr "移动到{name}"
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move to another space"
+msgstr "移动到其他空间"
+
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
@@ -9775,8 +10523,24 @@ msgstr "移至收件箱 (e)"
 
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move up"
 msgstr "上移"
+
+#. placeholder {0}: String(meta.fromStatus ?? "")
+#. placeholder {1}: String(meta.toStatus ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved from {0} to {1}"
+msgstr "已从 {0} 移动到 {1}"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved the ticket"
+msgstr "移动了工单"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Multiple select"
+msgstr "多选"
 
 #: apps/mobile/components/calls/CallCard.tsx
 #: apps/web/src/components/call/CallCard.tsx
@@ -9786,6 +10550,23 @@ msgstr "静音"
 #: apps/web/src/components/call/CallCard.tsx
 msgid "Muted"
 msgstr "已静音"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "My documents"
+msgstr "我的文档"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "My tickets"
+msgstr "我的工单"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+msgid "My tickets across spaces"
+msgstr "跨空间的我的工单"
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/(settings)/mcp-server.tsx
@@ -9824,7 +10605,12 @@ msgstr "已静音"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Name"
 msgstr "名称"
@@ -9918,6 +10704,11 @@ msgstr "需要登录"
 msgid "Needs takeover"
 msgstr "需要接管"
 
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Needs triage"
+msgstr "待分拣"
+
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
 #: apps/web/src/lib/chat/roster-status.ts
@@ -9927,6 +10718,10 @@ msgstr "需要接管"
 #: packages/i18n/src/import-need.ts
 msgid "Needs: {names}"
 msgstr "需要：{names}"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Never"
+msgstr "永不"
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -9948,6 +10743,10 @@ msgstr "新消息"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New API key"
 msgstr "新建 API 密钥"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "New automation"
+msgstr "新建自动化"
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 msgid "New bearer token"
@@ -9974,6 +10773,16 @@ msgstr "新建银行卡"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New contact"
 msgstr "新建联系人"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document"
+msgstr "新建文档"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document library"
+msgstr "新建文档库"
 
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 msgid "New email"
@@ -10095,6 +10904,7 @@ msgstr "新建空间"
 #: apps/mobile/app/board.tsx
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "New ticket"
 msgstr "新建工单"
 
@@ -10160,7 +10970,10 @@ msgid "Next week"
 msgstr "下周"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "No"
 msgstr "否"
 
@@ -10199,6 +11012,14 @@ msgstr "无需身份验证"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "No authentication"
 msgstr "无认证"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations match this filter"
+msgstr "没有符合此筛选条件的自动化"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations yet"
+msgstr "还没有自动化"
 
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -10246,10 +11067,30 @@ msgstr "没有会话"
 msgid "No CRM lists yet"
 msgstr "还没有 CRM 列表"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No documents found"
+msgstr "未找到文档"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "No fields yet"
+msgstr "还没有字段"
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
 msgid "No items yet."
 msgstr "还没有条目。"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No libraries yet"
+msgstr "还没有文档库"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "No link types yet"
+msgstr "还没有关联类型"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+msgid "No linked conversations"
+msgstr "暂无关联会话"
 
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 msgid "No local network IP was found. Connect this computer to Wi-Fi or Ethernet."
@@ -10297,7 +11138,9 @@ msgid "No matching models"
 msgstr "没有匹配的模型"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "No matching tickets"
 msgstr "没有匹配的工单"
 
@@ -10321,9 +11164,21 @@ msgstr "还没有消息"
 msgid "No model catalog is available."
 msgstr "没有可用的模型目录。"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "No notifications"
+msgstr "没有通知"
+
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
 msgstr "未找到 OpenClaw、Hermes 或智能体文档。"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization fields yet."
+msgstr "组织还没有字段。"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization statuses yet."
+msgstr "组织还没有状态。"
 
 #: apps/web/src/components/pages/PagesList.tsx
 msgid "No pages match “{query}”."
@@ -10391,6 +11246,7 @@ msgstr "没有符合筛选的运行记录。"
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "No runs yet"
 msgstr "还没有运行记录"
 
@@ -10419,9 +11275,22 @@ msgstr "没有匹配的技能。"
 msgid "No skills yet"
 msgstr "暂无技能"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses yet"
+msgstr "还没有状态"
+
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "No submissions"
 msgstr "暂无提交"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "No ticket type"
+msgstr "无类型"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "No tickets in this sprint yet."
+msgstr "此迭代还没有工单。"
 
 #: apps/web/src/pages/space/Board.tsx
 msgid "No tickets yet"
@@ -10454,10 +11323,12 @@ msgstr "未找到网站列和密码列。"
 #: apps/mobile/components/cards/ToolQuestionCard.tsx
 #: apps/mobile/components/settings/spending-limit-row.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 #: apps/web/src/components/messages/ToolQuestionCard.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "None"
 msgstr "无"
@@ -10671,6 +11542,8 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "“{title}”补货时通知我：{url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "号码"
 
@@ -10791,6 +11664,7 @@ msgstr "仅适用于在你的电脑上本地运行的 Rakazo。如果你使用�
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
 msgid "Only me"
 msgstr "仅我"
 
@@ -10903,6 +11777,10 @@ msgstr "打开电脑设置"
 msgid "Open conversation"
 msgstr "打开对话"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Open crew chat"
+msgstr "打开小队会话"
+
 #: apps/mobile/app/_layout.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
 msgid "Open external link?"
@@ -10952,12 +11830,18 @@ msgstr "打开 Rakazo"
 msgid "Open settings"
 msgstr "打开设置"
 
+#: apps/mobile/app/my-tickets.tsx
+msgid "Open space board"
+msgstr "打开所属空间看板"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Open the setup link from your server."
 msgstr "请打开服务器提供的设置链接。"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Open tickets"
 msgstr "未完成工单"
 
@@ -10989,6 +11873,10 @@ msgstr "OpenAPI JSON"
 msgid "Opens your browser's print dialog. Choose Save as PDF as the destination."
 msgstr "打开浏览器的打印对话框。目标请选择“另存为 PDF”。"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Option name"
+msgstr "选项名称"
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/mobile/app/(settings)/voice.tsx
@@ -11003,6 +11891,10 @@ msgstr "可选"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Optional header value"
 msgstr "可选请求头值"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Options"
+msgstr "选项"
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
@@ -11019,6 +11911,10 @@ msgstr "或连接 API 密钥"
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
 msgid "Or paste an API key"
 msgstr "或粘贴 API 密钥"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Order follows the organization statuses. Change it in organization settings."
+msgstr "顺序与组织状态一致。可在组织设置中修改。"
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -11057,6 +11953,8 @@ msgid "Organization options"
 msgstr "组织选项"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "组织设置"
 
@@ -11116,6 +12014,18 @@ msgstr "缺货"
 msgid "Output"
 msgstr "输出"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward"
+msgstr "正向"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward description"
+msgstr "正向描述"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward reads from the ticket that carries the link, inward from the ticket it points to."
+msgstr "正向从发起关联的工单读出，反向从被指向的工单读出。"
+
 #: apps/mobile/app/bot-settings.tsx
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 msgid "Own computer"
@@ -11134,7 +12044,7 @@ msgstr "专属形状"
 #: apps/web/src/components/spaces/OrganizationMembersSettings.tsx
 #: apps/web/src/components/spaces/SpaceMembersSettings.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Owner"
 msgstr "所有者"
@@ -11271,6 +12181,14 @@ msgstr "配对未返回会话"
 msgid "Pairing link"
 msgstr "配对链接"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Parent folder"
+msgstr "上级目录"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Parent ticket"
+msgstr "父工单"
+
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 msgid "Passkey"
@@ -11380,6 +12298,7 @@ msgstr "暂停 {name}"
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/import-need.ts
 #: packages/i18n/src/routine-approval.ts
 msgid "Paused"
@@ -11422,6 +12341,10 @@ msgstr "个人"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Personal access token"
 msgstr "个人访问令牌"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Personal views"
+msgstr "个人视图"
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -11543,6 +12466,7 @@ msgid "Plan"
 msgstr "方案"
 
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Planned"
 msgstr "已安排"
 
@@ -11698,7 +12622,8 @@ msgstr "之前：{value}"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Priority"
 msgstr "优先级"
 
@@ -11759,11 +12684,20 @@ msgstr "资料"
 msgid "Program: {name}"
 msgstr "程序：{name}"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Project"
+msgstr "专项"
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
 #: apps/web/src/pages/onboarding/model-step.tsx
 msgid "Project ID"
 msgstr "项目 ID"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Projects and sprints"
+msgstr "专项与迭代"
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 msgid "Prompt copied"
@@ -11893,11 +12827,25 @@ msgstr "rakazo-shared 和以 bot- 开头的 ID 保留给 Rakazo 使用。"
 msgid "Rate Rakazo"
 msgstr "为 Rakazo 评分"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rate this crew's work"
+msgstr "为小队的工作评分"
+
 #. placeholder {0}: number.format(rating)
 #: apps/mobile/components/thread/products-block.tsx
 #: apps/web/src/pages/shell/chat/products-block.tsx
 msgid "Rated {0} out of 5"
 msgstr "评分 {0} 分（满分 5 分）"
+
+#. placeholder {0}: String(meta.memberName ?? "")
+#. placeholder {1}: String(meta.note ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Rated {stars} {0} {1}"
+msgstr "评分 {stars} {0} {1}"
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rating"
+msgstr "评分"
 
 #: packages/i18n/src/phone-call.ts
 msgid "Reached the time limit"
@@ -12001,6 +12949,11 @@ msgstr "最近的会议"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Recent payments"
 msgstr "最近付款"
+
+#. placeholder {0}: routine.name
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Recent runs of {0}"
+msgstr "{0} 的最近运行"
 
 #: apps/mobile/app/server.tsx
 msgid "Recent servers"
@@ -12190,6 +13143,14 @@ msgstr "已拒绝"
 msgid "Rejecting…"
 msgstr "正在拒绝…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Related ticket"
+msgstr "相关工单"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Relationship type"
+msgstr "关系类型"
+
 #: apps/web/src/lib/platform/client-update.ts
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
@@ -12374,6 +13335,10 @@ msgstr "移除请求头"
 msgid "Remove message trigger"
 msgstr "移除消息触发器"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Remove option"
+msgstr "移除选项"
+
 #: apps/mobile/app/bot-settings.tsx
 msgid "Remove photo"
 msgstr "移除照片"
@@ -12410,8 +13375,21 @@ msgid "Remove this saved session?"
 msgstr "移除此已保存的会话？"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove ticket trigger"
+msgstr "移除任务触发器"
+
+#. placeholder {0}: view.name
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Remove view {0}"
+msgstr "移除视图 {0}"
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove webhook"
 msgstr "移除 Webhook"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Removed a ticket link"
+msgstr "移除了工单关联"
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -12559,6 +13537,10 @@ msgstr "正在回复 {replyName}"
 msgid "Report unchanged checks"
 msgstr "报告无变化的检查"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Reported a failed run"
+msgstr "报告了一次失败的运行"
+
 #: packages/i18n/src/routine-event-messages.ts
 msgid "repository"
 msgstr "仓库"
@@ -12579,6 +13561,11 @@ msgstr "请求超时"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Requests"
 msgstr "请求"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Required"
+msgstr "必填"
 
 #. placeholder {0}: requiredInJson.join(", ")
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
@@ -12682,6 +13669,8 @@ msgstr "重启后更新"
 #: apps/web/src/components/computers/ComputerMaintenanceActions.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Restore"
 msgstr "恢复"
 
@@ -12798,6 +13787,10 @@ msgstr "返回收件箱"
 msgid "Return to Rakazo"
 msgstr "返回 Rakazo"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Return to triage"
+msgstr "恢复待分拣"
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: row.name
 #: apps/mobile/app/(settings)/agent-import.tsx
@@ -12842,6 +13835,11 @@ msgstr "撤销会话"
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Revoked"
 msgstr "已撤销"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Rich text"
+msgstr "富文本"
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Right"
@@ -12947,6 +13945,7 @@ msgstr "运行中"
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Running"
 msgstr "运行中"
 
@@ -12970,6 +13969,10 @@ msgstr "运行"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Runs on your {0} account."
 msgstr "在你的 {0} 账户上运行。"
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Runs when a ticket in this Space is created, changes status or assignee, or is commented on."
+msgstr "当此空间中的任务被创建、状态或负责人变更、或被评论时运行。"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
@@ -13066,11 +14069,17 @@ msgstr "周六"
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Save"
 msgstr "保存"
 
@@ -13084,6 +14093,10 @@ msgstr "保存访问权限"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Save and sign in"
 msgstr "保存并登录"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Save current view"
+msgstr "保存当前视图"
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 msgid "Save mine"
@@ -13104,6 +14117,10 @@ msgstr "保存会话"
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Save skill"
 msgstr "保存技能"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Save ticket fields"
+msgstr "保存工单字段"
 
 #: apps/mobile/components/cards/secret-ask-sheet.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
@@ -13139,6 +14156,11 @@ msgstr "保存时间"
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 msgid "Saved to Photos"
 msgstr "已保存到照片"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Saved views"
+msgstr "已保存的视图"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -13217,6 +14239,7 @@ msgstr "用手机扫描以通过 HTTPS 连接。此码仅可使用一次，5 分
 msgid "Scarf"
 msgstr "围巾"
 
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Schedule"
 msgstr "计划"
@@ -13244,6 +14267,10 @@ msgstr "定时例行任务"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Scheduled tasks"
 msgstr "计划任务"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Scope"
+msgstr "范围"
 
 #: apps/mobile/components/integrations/mcp-oauth-client-group.tsx
 #: apps/web/src/components/integrations/McpDefaultClientsSettings.tsx
@@ -13274,6 +14301,9 @@ msgstr "屏幕未连接"
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Search"
 msgstr "搜索"
 
@@ -13305,6 +14335,14 @@ msgstr "搜索 Bot、操作和设置"
 #: apps/web/src/pages/plugins/domain-search.tsx
 msgid "Search by domain"
 msgstr "按域名搜索"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search documents"
+msgstr "搜索文档"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search folders"
+msgstr "搜索文件夹"
 
 #: apps/web/src/components/integrations/IntegrationSetup.tsx
 msgid "Search integrations.sh"
@@ -13355,6 +14393,13 @@ msgstr "在 skills.sh 中搜索“{0}”"
 #: apps/mobile/app/(settings)/skills.tsx
 msgid "Search skills.sh for “{query}”"
 msgstr "在 skills.sh 中搜索“{query}”"
+
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Search tickets"
+msgstr "搜索工单"
 
 #: apps/mobile/app/(settings)/approval-rule-add.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -13527,6 +14572,10 @@ msgstr "将此提示词发送给 {assistantName}"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Send this prompt to your assistant"
 msgstr "将此提示词发送给你的助手"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Send to triage"
+msgstr "送入分拣台"
 
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
@@ -13856,6 +14905,10 @@ msgstr "显示 Bot"
 msgid "Show chats"
 msgstr "显示聊天"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Show in table by default"
+msgstr "默认在表格中显示"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Show key"
 msgstr "显示密钥"
@@ -13878,6 +14931,7 @@ msgstr "显示列表"
 #: apps/web/src/components/pages/PagesList.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Show more"
@@ -14083,6 +15137,11 @@ msgstr "退出登录将删除未发送的消息。"
 msgid "Silence notifications"
 msgstr "静音通知"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Single select"
+msgstr "单选"
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -14191,9 +15250,26 @@ msgstr "上滑锁定"
 msgid "Snooze"
 msgstr "延后"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Snooze 1 hour"
+msgstr "暂缓 1 小时"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 24 hours"
+msgstr "延后 24 小时"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 7 days"
+msgstr "延后 7 天"
+
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Snoozed"
+msgstr "已延后"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Snoozed triage"
 msgstr "已延后"
 
 #: apps/mobile/app/(settings)/vault.tsx
@@ -14291,6 +15367,11 @@ msgstr "需要处理的提醒提示音"
 msgid "Source"
 msgstr "来源"
 
+#. placeholder {0}: ticket.sourceRef
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Source: {0}"
+msgstr "来源编号 {0}"
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-section.tsx
@@ -14315,11 +15396,20 @@ msgstr "空间已创建"
 msgid "Space limit reached"
 msgstr "已达空间上限"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Space members"
+msgstr "空间成员"
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Spaces"
 msgstr "空间"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Spaces in this project"
+msgstr "此专项包含的空间"
 
 #: apps/mobile/app/(settings)/spaces.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -14365,6 +15455,14 @@ msgstr "支出上限"
 msgid "Split view"
 msgstr "分栏视图"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint"
+msgstr "迭代"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint burn-up chart"
+msgstr "迭代燃起图"
+
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
 msgstr "嫩芽"
@@ -14377,6 +15475,11 @@ msgstr "单点登录"
 #: packages/i18n/src/user-error.ts
 msgid "SSO is temporarily unavailable. Try again."
 msgstr "SSO 暂时不可用，请重试。"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Stage"
+msgstr "状态"
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Standard"
@@ -14392,6 +15495,7 @@ msgid "Star on GitHub"
 msgstr "在 GitHub 上点星"
 
 #: apps/web/src/pages/shell/computers/computer-overlay.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Start"
 msgstr "启动"
 
@@ -14399,6 +15503,10 @@ msgstr "启动"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Start {trialDays}-day free trial"
 msgstr "开始 {trialDays} 天免费试用"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Start date"
+msgstr "开始日期"
 
 #: apps/mobile/app/paywall.tsx
 msgid "Start free trial"
@@ -14450,6 +15558,10 @@ msgstr "延迟 {count} 小时开始"
 msgid "Started {count}m late"
 msgstr "延迟 {count} 分钟开始"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Started a run"
+msgstr "开始了一次运行"
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-status.ts
 msgid "Starting"
@@ -14476,11 +15588,23 @@ msgstr "州/省/地区"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Status"
+msgstr "状态"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Status saved"
+msgstr "状态已保存"
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Statuses"
 msgstr "状态"
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
@@ -14571,6 +15695,10 @@ msgstr "提交"
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Submit a plugin"
 msgstr "提交插件"
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Submit evaluation"
+msgstr "提交评估"
 
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/components/billing/CreditChoice.tsx
@@ -14710,6 +15838,7 @@ msgstr "正在切换…"
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "System"
 msgstr "系统"
 
@@ -14726,6 +15855,10 @@ msgstr "Tab"
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Table"
 msgstr "表格"
+
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+msgid "Table columns"
+msgstr "表格列"
 
 #: apps/mobile/app/computer.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -14748,6 +15881,10 @@ msgstr "点按打开"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Target"
 msgstr "目标"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Target ticket"
+msgstr "目标工单"
 
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Teach a task"
@@ -14787,6 +15924,11 @@ msgstr "条款"
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "测试连接"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Text"
+msgstr "文本"
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you <0>self-host</0>."
@@ -15001,6 +16143,14 @@ msgstr "共享链接将失效"
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "登录令牌已过期或已被撤销。请重新连接该模型提供商。"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. Move the tickets below to another status before archiving."
+msgstr "该状态将从其工单类型中移除。归档前请将下列工单移动到其他状态。"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. This cannot be undone."
+msgstr "该状态将从其工单类型中移除。此操作无法撤销。"
+
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
 msgid "The transcript will be removed from Rakazo."
@@ -15183,6 +16333,14 @@ msgstr "会删除这个产物的全部 {0} 个版本，而且无法撤销。"
 msgid "This deletes all {count} versions of this artifact. This can't be undone."
 msgstr "这将删除此产物的全部 {count} 个版本，且无法撤销。"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the folder and everything inside it."
+msgstr "将删除文件夹及其中的全部内容。"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the library and all of its documents."
+msgstr "将删除该文档库及其中的全部内容。"
+
 #: apps/mobile/app/(settings)/voice.tsx
 msgid "This device"
 msgstr "本设备"
@@ -15209,6 +16367,19 @@ msgstr "此导出内容太大，无法导入。"
 #: packages/i18n/src/vault.ts
 msgid "This file can't be read as CSV."
 msgstr "无法将此文件读取为 CSV。"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file does not contain valid JSON."
+msgstr "文件中的 JSON 无效。"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "This file is not a valid document import."
+msgstr "文件不符合文档导入格式。"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file is not a valid ticket import."
+msgstr "文件不符合工单导入格式。"
 
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "This file is not valid UTF-8 text."
@@ -15455,13 +16626,50 @@ msgstr "对话"
 msgid "Thursday"
 msgstr "周四"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Ticket"
 msgstr "工单"
 
 #: apps/mobile/lib/board/board-list.tsx
 msgid "Ticket actions"
 msgstr "工单操作"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/mobile/lib/board/board-list.ios.tsx
+#: apps/mobile/lib/board/board-list.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Ticket conversations"
+msgstr "工单会话"
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Ticket import file"
+msgstr "工单导入文件"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket not found."
+msgstr "未找到工单。"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Ticket relationships"
+msgstr "工单关系"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket type"
+msgstr "工单类型"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ticket types"
+msgstr "工单类型"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Ticket types and stages"
+msgstr "工单类型与状态"
 
 #: packages/i18n/src/app-icon.ts
 msgid "Tie"
@@ -15494,9 +16702,9 @@ msgstr "运行时间可能不同"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/views/table-view.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Title"
 msgstr "标题"
 
@@ -15612,6 +16820,7 @@ msgstr "话题追踪"
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Total"
 msgstr "合计"
 
@@ -15679,6 +16888,15 @@ msgstr "传输方式"
 msgid "Treat like a person"
 msgstr "当作真人"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Triage"
+msgstr "分拣"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Triage action"
+msgstr "分拣操作"
+
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
 msgid "Trial"
 msgstr "试用"
@@ -15745,12 +16963,14 @@ msgstr "重试"
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-calendar.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/peer-chat.tsx
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/space-members.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/mobile/components/inbox/account-switching.ts
 #: apps/mobile/components/inbox/organization-menu.tsx
@@ -15778,6 +16998,10 @@ msgstr "重试"
 msgid "Try again."
 msgstr "请重试。"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Try another filter to see the rest of the space's automations."
+msgstr "试试其他筛选条件，查看此空间的其余自动化。"
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Try it"
 msgstr "试一试"
@@ -15788,6 +17012,7 @@ msgstr "周二"
 
 #. placeholder {0}: routine.name
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Turn {0} on or off"
 msgstr "开启或关闭 {0}"
 
@@ -15803,6 +17028,8 @@ msgstr "开启"
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Type"
 msgstr "类型"
 
@@ -15810,6 +17037,10 @@ msgstr "类型"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Type {name} to confirm"
 msgstr "输入 {name} 以确认"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Type name"
+msgstr "类型名称"
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Type without recording"
@@ -15821,10 +17052,14 @@ msgstr "输入你的回答"
 
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/chat-menu-items.ios.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/components/views/board-view.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 #: apps/web/src/pages/shell/sidebar/use-sidebar-view.ts
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Unassigned"
 msgstr "未分配"
 
@@ -15832,6 +17067,10 @@ msgstr "未分配"
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Unavailable organization model"
 msgstr "不可用的组织模型"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Unbind the field from its ticket types before archiving it."
+msgstr "归档前请先解除该字段与工单类型的绑定。"
 
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
@@ -15849,8 +17088,14 @@ msgstr "卸载"
 msgid "Unit"
 msgstr "单位"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Unknown agent"
+msgstr "未知智能体"
+
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Unlink"
 msgstr "取消关联"
 
@@ -15890,6 +17135,7 @@ msgstr "未读"
 #: apps/mobile/app/mail/index.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Unread"
@@ -15910,6 +17156,11 @@ msgstr "取消延后"
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
 msgid "Unsnooze {0}"
 msgstr "取消延后 {0}"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Unstarted"
+msgstr "未开始"
 
 #. placeholder {0}: pending.file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
@@ -16076,6 +17327,8 @@ msgid "Urgent"
 msgstr "紧急"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
 
@@ -16146,6 +17399,10 @@ msgstr "请使用 http 或 https 地址"
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Use cloud only"
 msgstr "仅使用云端"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Use color {color}"
+msgstr "使用颜色 {color}"
 
 #: apps/mobile/app/server.tsx
 msgid "Use default server"
@@ -16241,6 +17498,11 @@ msgstr "本月已用"
 
 #: packages/i18n/src/routine-event-messages.ts
 msgid "user"
+msgstr "用户"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "User"
 msgstr "用户"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -16364,10 +17626,22 @@ msgstr "通过 {0}"
 msgid "Video model"
 msgstr "视频模型"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View access"
+msgstr "视图可见范围"
+
 #: apps/mobile/components/integrations/integration-plugins.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "View all"
 msgstr "查看全部"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "View log"
+msgstr "查看日志"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View name"
+msgstr "视图名称"
 
 #: apps/mobile/app/page-review.tsx
 msgid "View page"
@@ -16480,6 +17754,10 @@ msgstr "唤醒"
 msgid "Wallet"
 msgstr "钱包"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Warning"
+msgstr "警告"
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Web, desktop and mobile"
 msgstr "Web、桌面和移动端"
@@ -16492,6 +17770,7 @@ msgstr "Web、桌面和移动应用"
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Webhook"
 msgstr "Webhook"
 
@@ -16587,6 +17866,10 @@ msgstr "此 Bot 的用途"
 msgid "What this bot is for"
 msgstr "此 Bot 的用途"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "What to ask"
+msgstr "要它做什么"
+
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "What to recall"
 msgstr "读取内容"
@@ -16595,6 +17878,10 @@ msgstr "读取内容"
 msgid "What to watch"
 msgstr "监视内容"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "What went well, and what should change next time?"
+msgstr "哪些做得好，下次应改进什么？"
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "What you get back"
 msgstr "返回结果"
@@ -16602,6 +17889,11 @@ msgstr "返回结果"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "What your bots remember between chats."
 msgstr "你的 Bot 在对话之间记住的内容。"
+
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "When a ticket changes"
+msgstr "当任务发生变化时"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
@@ -16663,6 +17955,10 @@ msgstr "你的 Bot 使用的付款方式。"
 msgid "Which LLMs your bots use."
 msgstr "你的 Bot 使用哪些 LLM。"
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Who can edit documents"
+msgstr "文档编辑权限"
+
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Who can open this page"
 msgstr "谁可以打开此页面"
@@ -16675,6 +17971,10 @@ msgstr "谁可以启动"
 #: apps/mobile/app/page-share.tsx
 msgid "Who can view"
 msgstr "谁可以查看"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Who to ask"
+msgstr "选择执行者"
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "Withdraw"
@@ -16782,7 +18082,10 @@ msgid "Yearly −{percent}%"
 msgstr "按年 −{percent}%"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "Yes"
 msgstr "是"
 

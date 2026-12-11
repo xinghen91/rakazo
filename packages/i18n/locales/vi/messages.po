@@ -126,6 +126,12 @@ msgstr "{0, plural, other {Xem tất cả # ảnh}}"
 msgid "{0, plural, one {The code expires in about # minute.} other {The code expires in about # minutes.}}"
 msgstr "{0, plural, other {Mã hết hạn sau khoảng # phút.}}"
 
+#. placeholder {0}: ticket.title
+#. placeholder {1}: ticket.ref
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "{0} ({1})"
+msgstr ""
+
 #. placeholder {0}: file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
 msgid "{0} (max {ATTACHMENT_MAX_COUNT} attachments)"
@@ -223,6 +229,18 @@ msgstr "{0} lần xuất hiện"
 msgid "{0} of {1} left"
 msgstr "Còn {0} trong {1}"
 
+#. placeholder {0}: last.completed
+#. placeholder {1}: last.total
+#. placeholder {2}: last.date
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0} of {1} tickets complete on {2}."
+msgstr ""
+
+#. placeholder {0}: row.rating
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "{0} of 5 stars"
+msgstr ""
+
 #. placeholder {0}: entry.label
 #: apps/web/src/pages/settings/OrganizationModelsSettings.tsx
 msgid "{0} options"
@@ -246,10 +264,26 @@ msgstr "Trả lời {0}"
 msgid "{0} rollup hours"
 msgstr "{0} giờ tổng hợp"
 
+#. placeholder {0}: stats.data.snoozed
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} snoozed"
+msgstr ""
+
 #. placeholder {0}: parts.amount
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} TB"
 msgstr "{0} TB"
+
+#. placeholder {0}: row.typeUsageCount
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{0} types"
+msgstr ""
+
+#. placeholder {0}: stats.data.unread
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} unread"
+msgstr ""
 
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -274,6 +308,12 @@ msgstr "{0}: {1}"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{0}: {1} tokens, {2}"
 msgstr "{0}: {1} token, {2}"
+
+#. placeholder {0}: plan.completed
+#. placeholder {1}: plan.tickets
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0}/{1} complete"
+msgstr ""
 
 #. placeholder {0}: Math.round(Math.max(0, 100 - used))
 #: apps/web/src/components/billing/PlanUsage.tsx
@@ -466,6 +506,11 @@ msgstr "{count} cần chú ý"
 msgid "{count} on"
 msgstr "{count} đang bật"
 
+#. placeholder {0}: count === 1 ? "" : "s"
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{count} ticket{0}"
+msgstr ""
+
 #: apps/mobile/components/inbox/unread-jump-overlay.tsx
 msgid "{count} unread"
 msgstr "{count} chưa đọc"
@@ -604,6 +649,10 @@ msgstr "{name} (bản sao)"
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "{name} (could not read)"
 msgstr "{name} (không đọc được)"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "{name} (crew)"
+msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{name} (deleted)"
@@ -1285,6 +1334,13 @@ msgstr "Tài khoản"
 msgid "action"
 msgstr "hành động"
 
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Actions"
+msgstr ""
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: page.title
 #. placeholder {0}: section.name
@@ -1324,6 +1380,7 @@ msgstr "Đang hoạt động: {name}"
 #: apps/web/src/components/vault/VaultItemActivity.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "Activity"
 msgstr "Hoạt động"
 
@@ -1504,6 +1561,7 @@ msgstr "Thêm phương án dự phòng"
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/web/src/components/vault/LoginFieldsInput.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 msgid "Add field"
 msgstr "Thêm trường"
 
@@ -1519,6 +1577,10 @@ msgstr "Thêm mục"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Add label"
 msgstr "Thêm nhãn"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Add link type"
+msgstr ""
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Add login"
@@ -1541,6 +1603,10 @@ msgstr "Thêm mô hình"
 msgid "Add open work"
 msgstr "Thêm việc đang mở"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Add option"
+msgstr ""
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Add other sites"
@@ -1553,11 +1619,19 @@ msgstr "Thêm trang khác"
 msgid "Add passkey"
 msgstr "Thêm passkey"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Add plan"
+msgstr ""
+
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/model-providers.tsx
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Add provider"
 msgstr "Thêm nhà cung cấp"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Add relationship"
+msgstr ""
 
 #: apps/mobile/lib/personal-calendar/device-calendar.ts
 msgid "Add reminder?"
@@ -1587,9 +1661,17 @@ msgstr "Thêm máy chủ…"
 msgid "Add skills"
 msgstr "Thêm kỹ năng"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Add status"
+msgstr ""
+
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Add the OAuth client's authorization server."
 msgstr "Thêm máy chủ uỷ quyền của client OAuth."
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Add ticket type"
+msgstr ""
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Add to routine"
@@ -1681,7 +1763,9 @@ msgstr "Nâng cao..."
 msgid "Agenda"
 msgstr "Lịch trình"
 
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/thread/thread-list-controls.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
 msgid "Agent"
 msgstr "Trợ lý"
 
@@ -1728,6 +1812,8 @@ msgstr "Mức dùng AI tháng này"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "All"
 msgstr "Tất cả"
 
@@ -1779,7 +1865,9 @@ msgid "All statuses"
 msgstr "Tất cả trạng thái"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "All tickets"
 msgstr "Tất cả ticket"
 
@@ -2036,9 +2124,29 @@ msgstr "Anthropic Messages"
 msgid "Any"
 msgstr "Bất kỳ"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any custom field"
+msgstr ""
+
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Any model, with your own key"
 msgstr "Bất kỳ mô hình nào, với khoá của riêng bạn"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any owner"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any stage"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any triage state"
+msgstr ""
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 msgid "Anyone at @{domain}"
@@ -2134,6 +2242,10 @@ msgstr "Áp dụng ở lần khởi động tới."
 msgid "Apply"
 msgstr "Áp dụng"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Apply filter"
+msgstr ""
+
 #: apps/mobile/lib/cards/ask-action-label.ts
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Apply now"
@@ -2215,12 +2327,26 @@ msgstr "Ứng dụng"
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archive"
 msgstr "Lưu trữ"
 
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Archive (e)"
 msgstr "Lưu trữ (e)"
+
+#. placeholder {0}: archiving.name
+#. placeholder {0}: row.name
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive {0}?"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Archive field"
+msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record"
@@ -2229,6 +2355,10 @@ msgstr "Lưu trữ bản ghi"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record?"
 msgstr "Lưu trữ bản ghi?"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive status"
+msgstr ""
 
 #: apps/mobile/lib/board/board-list.ios.tsx
 #: apps/mobile/lib/board/board-list.tsx
@@ -2245,12 +2375,16 @@ msgstr "đã lưu trữ"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/board.tsx
 #: apps/mobile/app/mail/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/components/inbox/inbox-rows.tsx
 #: apps/web/src/components/vault/VaultItemAccess.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/Mail.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archived"
 msgstr "Đã lưu trữ"
 
@@ -2324,6 +2458,14 @@ msgstr "Đang ngủ"
 msgid "Assign an MCP server to this bot first"
 msgstr "Gán một máy chủ MCP cho trợ lý này trước"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Assign to a project or sprint"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Assignee"
+msgstr ""
+
 #: packages/i18n/src/phone-call.ts
 msgid "Assistant"
 msgstr "Trợ lý"
@@ -2339,6 +2481,10 @@ msgstr "lúc {times} và {last}"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "at {timeSelect}"
 msgstr "lúc {timeSelect}"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Attach a file"
+msgstr ""
 
 #: apps/web/src/pages/shell/composer/composer.tsx
 msgid "Attach as file"
@@ -2420,6 +2566,11 @@ msgstr "Tự động tham gia"
 msgid "Automated senders"
 msgstr "Người gửi tự động"
 
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Board.tsx
+msgid "Automations"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Available after saving"
 msgstr "Khả dụng sau khi lưu"
@@ -2429,10 +2580,18 @@ msgstr "Khả dụng sau khi lưu"
 msgid "Available credits"
 msgstr "Tín dụng khả dụng"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available for new tickets"
+msgstr ""
+
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
 msgid "Available in"
 msgstr "Khả dụng trong"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available statuses"
+msgstr ""
 
 #: apps/mobile/components/integrations/connection-owner-picker.tsx
 #: apps/web/src/components/integrations/connection-owner-picker.tsx
@@ -2486,7 +2645,9 @@ msgstr "Khi ở xa nhà"
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Back"
 msgstr "Quay lại"
 
@@ -2501,6 +2662,11 @@ msgstr "Lùi hoặc tiến"
 #: apps/mobile/app/sign-in.tsx
 msgid "Back to {email}"
 msgstr "Quay lại {email}"
+
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Back to board"
+msgstr ""
 
 #: apps/web/src/components/pages/PageNotice.tsx
 msgid "Back to chat"
@@ -2537,6 +2703,11 @@ msgstr "Quay lại cuộc họp"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Back to sign in"
 msgstr "Quay lại đăng nhập"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Backlog"
+msgstr ""
 
 #: apps/mobile/app/(settings)/organization/models.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -2615,12 +2786,30 @@ msgstr "Chặn"
 msgid "Blocked"
 msgstr "Đã chặn"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocked by"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocked by"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocks"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocks"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/board.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 #: packages/i18n/src/workspace-apps.ts
 msgid "Board"
 msgstr "Bảng"
@@ -2628,6 +2817,11 @@ msgstr "Bảng"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Board view"
 msgstr "Dạng bảng"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Boolean"
+msgstr ""
 
 #: apps/web/src/pages/shell/computers/use-computer-controls.tsx
 #: packages/i18n/src/computer-preview.ts
@@ -2690,6 +2884,10 @@ msgstr "Đã yêu cầu trợ lý soạn nháp"
 #: apps/web/src/components/vault/BotEmailAddresses.tsx
 msgid "Bot email addresses"
 msgstr "Địa chỉ email của trợ lý"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Bot executor"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Bot is watching, not acting"
@@ -2844,8 +3042,13 @@ msgstr "Đã gửi báo lỗi"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Built-in"
 msgstr "Tích hợp sẵn"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Burn-up"
+msgstr ""
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -3065,8 +3268,17 @@ msgstr "Không đọc được ảnh"
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Cancel"
 msgstr "Huỷ"
 
@@ -3095,6 +3307,9 @@ msgid "Cancel reply"
 msgstr "Huỷ trả lời"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
 msgstr "Đã huỷ"
 
@@ -3148,6 +3363,7 @@ msgid "Cards"
 msgstr "Thẻ"
 
 #: apps/mobile/app/(settings)/integrations.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Category"
 msgstr "Danh mục"
 
@@ -3197,11 +3413,23 @@ msgstr "Đổi gói"
 msgid "Change server"
 msgstr "Đổi máy chủ"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Changed the assignee"
+msgstr ""
+
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Changelog"
 msgstr "Nhật ký thay đổi"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Changes"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Changing the key or type affects every ticket type that binds this field."
+msgstr ""
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Changing…"
@@ -3261,7 +3489,7 @@ msgid "Chat Settings"
 msgstr "Cài đặt hội thoại"
 
 #. placeholder {0}: ownerBot.name
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Chat with {0}"
 msgstr "Trò chuyện với {0}"
 
@@ -3354,6 +3582,10 @@ msgstr "Đang kiểm tra CLI cục bộ…"
 msgid "Checking…"
 msgstr "Đang kiểm tra…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Child ticket"
+msgstr ""
+
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
 msgstr "Chọn"
@@ -3365,6 +3597,30 @@ msgstr "Chọn tệp .zip hoặc tệp xuất"
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Chọn hình dạng, màu cho trợ lý, hoặc tải lên một ảnh"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Choose a conversation"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a document file."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a file between 1 byte and 1 MB."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Choose a file no larger than 256 KB."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Choose a JSON file under 2 MB."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a JSON file under 4 MB."
+msgstr ""
 
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
@@ -3400,6 +3656,14 @@ msgstr "Chọn một nhà cung cấp"
 msgid "Choose a section"
 msgstr "Chọn một mục"
 
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Choose a space"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Choose a ticket"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Choose a valid end date"
 msgstr "Chọn ngày kết thúc hợp lệ"
@@ -3411,6 +3675,10 @@ msgstr "Chọn ngày bắt đầu hợp lệ"
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose a value"
 msgstr "Chọn một giá trị"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Choose an agent or crew"
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose an event"
@@ -3508,6 +3776,7 @@ msgstr "Dọn dẹp"
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/components/messages/SecretAskCard.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Clear"
 msgstr "Xoá"
 
@@ -3539,6 +3808,14 @@ msgstr "Xoá bộ lọc {label}"
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Clear filters"
 msgstr "Xoá bộ lọc"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Clear plan filter"
+msgstr ""
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Cleared"
+msgstr ""
 
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Clearing…"
@@ -3707,6 +3984,7 @@ msgstr "Thu gọn {name}"
 
 #: apps/mobile/components/bots/bot-look-picker.tsx
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Color"
 msgstr "Màu"
 
@@ -3739,7 +4017,7 @@ msgstr "Menu lệnh"
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 #: apps/web/src/components/pages/PageReviewComments.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Comment"
 msgstr "Bình luận"
 
@@ -3750,6 +4028,10 @@ msgstr "Thao tác bình luận"
 #: apps/web/src/pages/shell/composer/composer-quotes.tsx
 msgid "Comment on: {excerpt}"
 msgstr "Bình luận về: {excerpt}"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Commented"
+msgstr ""
 
 #: apps/mobile/app/page-review.tsx
 #: apps/web/src/components/pages/PageReviewHost.tsx
@@ -3777,8 +4059,15 @@ msgstr "Hoàn tất nhắc nhở?"
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
 msgstr "Đã hoàn tất"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Completed a run"
+msgstr ""
 
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Compose"
@@ -3862,6 +4151,10 @@ msgstr "Máy tính đã sẵn sàng. Tải lại hoặc mở một trợ lý đ�
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "Máy tính đang tắt trên máy chủ này."
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Configuration sections"
+msgstr ""
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -4406,14 +4699,30 @@ msgstr "Không duyệt được máy chủ này"
 msgid "Could not archive bot"
 msgstr "Không lưu trữ được trợ lý"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not archive field"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not archive link type"
+msgstr ""
+
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Could not archive record"
 msgstr "Không thể lưu trữ bản ghi"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not archive status"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
 msgid "Could not archive the ticket"
 msgstr "Không lưu trữ được ticket"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Could not attach file"
+msgstr ""
 
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Could not attach files"
@@ -4678,6 +4987,10 @@ msgstr "Không xoá được tài khoản"
 msgid "Could not delete bot"
 msgstr "Không xoá được trợ lý"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not delete document"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not delete entry"
 msgstr "Không thể xóa mục lịch"
@@ -4835,6 +5148,14 @@ msgstr "Không nghe rõ."
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "Could not import"
 msgstr "Không nhập được"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not import documents"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Could not import tickets"
+msgstr ""
 
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
 msgid "Could not install connector"
@@ -5069,6 +5390,7 @@ msgstr "Không tải được tác vụ định kỳ"
 
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Could not load run history"
 msgstr "Không tải được lịch sử chạy"
 
@@ -5155,7 +5477,12 @@ msgstr "Không tải được kỹ năng của bạn"
 msgid "Could not log out. Try again."
 msgstr "Không đăng xuất được. Thử lại."
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not move document"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
 msgid "Could not move the ticket"
 msgstr "Không di chuyển được ticket"
 
@@ -5351,6 +5678,10 @@ msgstr "Không gỡ được mục"
 msgid "Could not remove the server"
 msgstr "Không gỡ được máy chủ"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not remove view"
+msgstr ""
+
 #: apps/mobile/components/integrations/use-connection-actions.ts
 #: apps/web/src/pages/model-settings/providers-section.tsx
 #: apps/web/src/pages/plugins/use-plugin-connections.ts
@@ -5378,6 +5709,10 @@ msgstr "Không đổi tên được trang này. Thử lại."
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not render chart"
 msgstr "Không vẽ được biểu đồ"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not reorder statuses"
+msgstr ""
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Could not reset password"
@@ -5466,10 +5801,26 @@ msgstr "Không lưu được định tuyến trình duyệt"
 msgid "Could not save computer settings"
 msgstr "Không lưu được cài đặt máy tính"
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document library"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not save field"
+msgstr ""
+
 #: apps/mobile/app/group-settings.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Could not save group"
 msgstr "Không lưu được nhóm"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not save link type"
+msgstr ""
 
 #: apps/mobile/components/models/media-model-settings.tsx
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
@@ -5493,6 +5844,10 @@ msgstr "Không lưu được mô hình của tổ chức"
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 msgid "Could not save permission"
 msgstr "Không lưu được quyền"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not save plan"
+msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -5521,6 +5876,10 @@ msgstr "Không lưu được kỹ năng"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Could not save spending limit"
 msgstr "Không lưu được hạn mức chi tiêu"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not save status"
+msgstr ""
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Could not save that choice"
@@ -5560,6 +5919,10 @@ msgstr "Không lưu được thông tin đăng nhập"
 msgid "Could not save the default space"
 msgstr "Không lưu được không gian mặc định"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Could not save the evaluation"
+msgstr ""
+
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the previous server session"
 msgstr "Không lưu được phiên máy chủ trước đó"
@@ -5571,6 +5934,18 @@ msgstr "Không lưu được URL máy chủ"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Không lưu được lựa chọn này"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Could not save ticket fields"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Could not save ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not save view"
+msgstr ""
 
 #: apps/mobile/lib/api/user-error.ts
 #: apps/mobile/lib/auth/api-auth.ts
@@ -5734,6 +6109,10 @@ msgstr "Không gửi được câu trả lời"
 msgid "Could not submit this answer"
 msgstr "Không gửi được câu trả lời này"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Could not summon an agent"
+msgstr ""
+
 #: apps/mobile/components/settings/space-bots-model.tsx
 #: apps/web/src/pages/model-settings/space-bots-model.tsx
 msgid "Could not switch {failedNames}. Try again."
@@ -5753,11 +6132,14 @@ msgstr "Không chuyển được máy chủ"
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/thread.tsx
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/mobile/lib/spaces/organizations.ts
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Could not switch spaces"
 msgstr "Không chuyển được không gian"
 
@@ -5792,6 +6174,10 @@ msgstr "Không cập nhật được"
 msgid "Could not update allowed domains"
 msgstr "Không cập nhật được tên miền được phép"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Could not update automation"
+msgstr ""
+
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Could not update billing"
@@ -5825,6 +6211,10 @@ msgstr "Không thể cập nhật cuộc trò chuyện"
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not update entry"
 msgstr "Không thể cập nhật mục lịch"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Could not update linked conversations"
+msgstr ""
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -5864,6 +6254,18 @@ msgstr "Không cập nhật được tác vụ định kỳ"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not update the default memory scope"
 msgstr "Không cập nhật được phạm vi bộ nhớ mặc định"
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Could not update the notification"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Could not update ticket links"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not update ticket plan"
+msgstr ""
 
 #: apps/mobile/app/(settings)/wallet.tsx
 msgid "Could not update wallet"
@@ -6032,8 +6434,8 @@ msgstr "Quốc gia"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Create"
 msgstr "Tạo"
 
@@ -6046,10 +6448,6 @@ msgstr "Tạo client OAuth {0}"
 #: apps/mobile/components/integrations/mcp-oauth-client-setup.tsx
 msgid "Create {name} OAuth client"
 msgstr "Tạo client OAuth {name}"
-
-#: apps/mobile/lib/board/new-ticket-sheet.tsx
-msgid "Create a bot first to assign tickets."
-msgstr "Hãy tạo một trợ lý trước để giao ticket."
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -6134,6 +6532,10 @@ msgstr "Đã tạo"
 msgid "Created routine \"{name}\""
 msgstr "Đã tạo tác vụ định kỳ \"{name}\""
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Created the ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-group.tsx
@@ -6179,6 +6581,18 @@ msgstr "Tín dụng"
 msgid "Credits ($)"
 msgstr "Tín dụng ($)"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Crew"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Crew evaluation"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Crew executor"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/collections/index.tsx
@@ -6196,6 +6610,14 @@ msgstr "Cron"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "Cron expression"
 msgstr "Biểu thức Cron"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV content"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV table"
+msgstr ""
 
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
@@ -6220,6 +6642,10 @@ msgstr "Gói hiện tại"
 #: apps/web/src/pages/shell/bots/custom-avatars-option.tsx
 msgid "Custom"
 msgstr "Tuỳ chỉnh"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Custom color"
+msgstr ""
 
 #: apps/mobile/components/integrations/use-custom-source-form.ts
 msgid "Custom connector"
@@ -6287,6 +6713,8 @@ msgstr "Dữ liệu"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "Ngày"
 
@@ -6315,6 +6743,10 @@ msgstr "Công việc hằng ngày"
 #: packages/i18n/src/cron.ts
 msgid "days"
 msgstr "ngày"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Days left"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/components/bots/memory-suggestions.tsx
@@ -6345,6 +6777,8 @@ msgstr "Đã từ chối"
 #: apps/web/src/pages/model-settings/role-model-picker.tsx
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Default"
 msgstr "Mặc định"
 
@@ -6368,6 +6802,18 @@ msgstr "Mô hình mặc định"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Default scope"
 msgstr "Phạm vi mặc định"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default stage"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Define fields once, then bind them to ticket types. Each type sets its own required flag."
+msgstr ""
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/memory-note.tsx
@@ -6406,6 +6852,7 @@ msgstr "Phạm vi mặc định"
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete"
@@ -6434,12 +6881,14 @@ msgstr "Xoá \"{name}\"?"
 msgid "Delete {0}"
 msgstr "Xoá {0}"
 
+#. placeholder {0}: archiving.name
 #. placeholder {0}: bot.name
-#. placeholder {0}: deleting.name
-#. placeholder {0}: item.name
+#. placeholder {0}: deleteItem.name
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Delete {0}?"
 msgstr "Xoá {0}?"
 
@@ -6491,6 +6940,14 @@ msgstr "Xóa nhãn {0}"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete label?"
 msgstr "Xóa nhãn?"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Delete library"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Delete link type"
+msgstr ""
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Delete login"
@@ -6607,7 +7064,11 @@ msgid "Deny"
 msgstr "Từ chối"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Description"
 msgstr "Mô tả"
 
@@ -6631,6 +7092,14 @@ msgstr "ID máy tính"
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Desktop update"
 msgstr "Bản cập nhật ứng dụng máy tính"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Destination folder"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Destination space"
+msgstr ""
 
 #: apps/mobile/components/thread/thread-error-notice.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
@@ -6861,10 +7330,36 @@ msgstr "Tên hiển thị"
 msgid "Docs"
 msgstr "Tài liệu"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document"
+msgstr ""
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document actions for {0}"
+msgstr ""
+
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Document changed. Reopen to edit the latest version."
 msgstr "Tài liệu đã thay đổi. Mở lại để sửa bản mới nhất."
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document file"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document import file"
+msgstr ""
+
+#: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document library"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document type"
+msgstr ""
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -6921,6 +7416,7 @@ msgstr "Hạ gói khi gia hạn"
 #: apps/mobile/app/artifact.tsx
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Download"
 msgstr "Tải xuống"
@@ -6932,6 +7428,7 @@ msgstr "Tải xuống {0}"
 
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 msgid "Download {name}"
 msgstr "Tải xuống {name}"
 
@@ -6942,6 +7439,10 @@ msgstr "Tải CSV"
 #: apps/web/src/components/pages/DownloadPdfButton.tsx
 msgid "Download PDF"
 msgstr "Tải PDF"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Download the CSV for the full table."
+msgstr ""
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Downloading…"
@@ -6970,6 +7471,8 @@ msgstr "Vẽ"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "Nhân bản"
 
@@ -7008,6 +7511,8 @@ msgstr "Bản sửa trước"
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Edit"
 msgstr "Sửa"
 
@@ -7020,9 +7525,22 @@ msgstr "Sửa ảnh đại diện"
 msgid "Edit client for {0}"
 msgstr "Sửa client cho {0}"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Edit document"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Edit entry"
 msgstr "Sửa mục lịch"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Edit field"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Edit link type"
+msgstr ""
 
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/mobile/app/bot-settings.tsx
@@ -7050,6 +7568,10 @@ msgstr "Sửa bản ghi"
 msgid "Edit routine"
 msgstr "Sửa tác vụ định kỳ"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Edit status"
+msgstr ""
+
 #: apps/mobile/components/bots/memory-suggestions.tsx
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 msgid "Edit suggestion"
@@ -7067,6 +7589,7 @@ msgstr "Chỉnh sửa đề xuất"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 #: apps/web/src/pages/auth/Auth.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Email"
 msgstr "Email"
 
@@ -7139,8 +7662,13 @@ msgid "End call"
 msgstr "Kết thúc cuộc gọi"
 
 #: apps/mobile/components/routines/routine-end-date.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "End date"
 msgstr "Ngày kết thúc"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "End date must be on or after the start date."
+msgstr ""
 
 #: apps/mobile/components/cards/PhoneCallCard.tsx
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
@@ -7264,6 +7792,7 @@ msgstr "Biến môi trường: {names}"
 
 #: apps/web/src/lib/chat/roster-status.ts
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Error"
 msgstr "Lỗi"
 
@@ -7353,6 +7882,10 @@ msgstr "Mỗi thứ Hai"
 msgid "Every site"
 msgstr "Mọi trang"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Every ticket type that offers this status shows the change at once."
+msgstr ""
+
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
 msgstr "Mọi người ở đây đều thấy hội thoại, trợ lý và bộ nhớ của nó"
@@ -7373,6 +7906,10 @@ msgstr "Vd: Dự án Falcon"
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 msgid "exact-model-id"
 msgstr "exact-model-id"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Existing links between tickets keep their key. This cannot be undone."
+msgstr ""
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Expand"
@@ -7534,6 +8071,16 @@ msgstr "Đã gửi góp ý"
 msgid "Feet"
 msgstr "Bàn chân"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Field saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Fields"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Fields to compare (optional)"
 msgstr "Trường cần so sánh (tuỳ chọn)"
@@ -7542,6 +8089,7 @@ msgstr "Trường cần so sánh (tuỳ chọn)"
 #: apps/mobile/components/thread/message-bubble.tsx
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: packages/i18n/src/search.ts
 msgid "File"
 msgstr "Tệp"
@@ -7571,9 +8119,25 @@ msgstr "Lọc trợ lý"
 msgid "Filter by bot"
 msgstr "Lọc theo trợ lý"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by custom field"
+msgstr ""
+
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by date"
 msgstr "Lọc theo ngày"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by owner"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by stage"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by ticket type"
+msgstr ""
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
@@ -7581,9 +8145,15 @@ msgid "Filter by who made it"
 msgstr "Lọc theo người tạo"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Filter tickets"
 msgstr "Lọc ticket"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter triage"
+msgstr ""
 
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 msgid "Filters"
@@ -7632,6 +8202,10 @@ msgstr "Hoàn tất thiết lập"
 msgid "Finish signing in to {0} in the browser. If the connection stays pending, select Reconnect."
 msgstr "Hoàn tất đăng nhập {0} trong trình duyệt. Nếu kết nối vẫn chờ, chọn Kết nối lại."
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Finish triage"
+msgstr ""
+
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/CloudAgentCard.tsx
 msgid "finished"
@@ -7653,6 +8227,10 @@ msgstr "Hoa"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Focus message"
 msgstr "Tập trung vào tin nhắn"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Folder"
+msgstr ""
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -7745,6 +8323,10 @@ msgstr "Token cổng"
 msgid "Gateway URL"
 msgstr "URL cổng"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Gather tickets from several spaces into one project. Only spaces in this organization can join."
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -7809,6 +8391,10 @@ msgstr "Đang chuẩn bị"
 msgid "Git event"
 msgstr "Sự kiện Git"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "GitHub"
+msgstr ""
+
 #: apps/mobile/lib/api/client-update.ts
 msgid "GitHub APK"
 msgstr "GitHub APK"
@@ -7822,6 +8408,10 @@ msgstr "Thêm địa chỉ email trong phần cài đặt của trợ lý để 
 #: apps/web/src/components/spaces/InviteDialog.tsx
 msgid "Give a friend {weeks} weeks free"
 msgstr "Tặng bạn bè {weeks} tuần miễn phí"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Give an agent a schedule or an event to react to, and it runs on its own."
+msgstr ""
 
 #: apps/web/src/pages/NotFound.tsx
 msgid "Go home"
@@ -8022,6 +8612,7 @@ msgid "Hidden from the bot"
 msgstr "Ẩn với trợ lý"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Hide"
 msgstr "Ẩn"
 
@@ -8032,6 +8623,10 @@ msgstr "Ẩn {field}"
 #: apps/mobile/components/thread/message-bubble.tsx
 msgid "Hide {label}"
 msgstr "Ẩn {label}"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Hide burn-up"
+msgstr ""
 
 #: apps/mobile/components/inbox/inbox-header.tsx
 msgid "Hide chats"
@@ -8185,6 +8780,10 @@ msgstr "Tôi xong rồi"
 msgid "Icon set"
 msgstr "Bộ biểu tượng"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Ideal"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "Nếu có sự cố"
@@ -8234,6 +8833,7 @@ msgstr "Ảnh và video"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/components/vault/VaultImport.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 msgid "Import"
 msgstr "Nhập"
 
@@ -8265,11 +8865,50 @@ msgstr "Nhập CSV"
 msgid "Import data"
 msgstr "Nhập dữ liệu"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Import documents"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Import tickets"
+msgstr ""
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
 msgid "Imported"
 msgstr "Đã nhập"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Imported {added} documents and skipped {skipped} existing entries."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {attachmentsCreated} attachments."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {conversationsCreated} conversations."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {created} tickets and {plansCreated} plans. Already imported tickets: {skipped}."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {linksCreated} ticket relationships."
+msgstr ""
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Imported history"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported: {created}. Already imported: {skipped}."
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
@@ -8283,7 +8922,10 @@ msgstr "Đang gọi · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "In progress"
 msgstr "Đang thực hiện"
 
@@ -8323,10 +8965,13 @@ msgid "In your browser, sign in and paste this code when asked. Then return to R
 msgstr "Trong trình duyệt, hãy đăng nhập và dán mã này khi được hỏi. Sau đó quay lại Rakazo."
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Inactive"
 msgstr "Không hoạt động"
 
 #: apps/mobile/app/mail/index.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Inbox"
 msgstr "Hộp thư đến"
@@ -8515,6 +9160,14 @@ msgstr "Đã mời"
 msgid "invoice, past due"
 msgstr "hoá đơn, quá hạn"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward description"
+msgstr ""
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Isolated"
 msgstr "Tách biệt"
@@ -8535,6 +9188,10 @@ msgstr "Không mở được. Thử lại từ thanh bên."
 #: apps/web/src/pages/PageAppPage.tsx
 msgid "It may have been deleted, or it belongs to someone else."
 msgstr "Có thể nó đã bị xoá, hoặc thuộc về người khác."
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "It takes a new number there"
+msgstr ""
 
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
@@ -8659,6 +9316,11 @@ msgstr "Giữ bộ nhớ"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Keep tool results whole"
 msgstr "Giữ nguyên kết quả công cụ"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Key"
+msgstr ""
 
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 msgid "Key name"
@@ -8814,6 +9476,31 @@ msgstr "Cho phép trợ lý đọc mức sử dụng ứng dụng"
 msgid "Let bots use this computer"
 msgstr "Cho trợ lý dùng máy tính này"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Libraries"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library access"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library creator and space owners"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library name"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Library root"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library settings"
+msgstr ""
+
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
@@ -8847,6 +9534,10 @@ msgstr "Liên kết {0}"
 msgid "Link {providerName}"
 msgstr "Liên kết {providerName}"
 
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Link conversation"
+msgstr ""
+
 #: apps/web/src/components/pages/PublicPageShell.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Link copied"
@@ -8856,6 +9547,27 @@ msgstr "Đã sao chép link"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Link DMs"
 msgstr "Liên kết tin nhắn riêng"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Link ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link type saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Link types"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link types describe how two tickets relate, read in both directions."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Linked another ticket"
+msgstr ""
 
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Linked records"
@@ -8891,6 +9603,10 @@ msgstr "Đang nghe…"
 msgid "Live board updates are unavailable."
 msgstr "Không có cập nhật trực tiếp cho bảng."
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Live document updates are unavailable."
+msgstr ""
+
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Live update settings"
 msgstr "Cài đặt cập nhật trực tiếp"
@@ -8904,8 +9620,10 @@ msgstr "Trạng thái làm việc trực tiếp"
 msgid "Load earlier messages"
 msgstr "Tải tin nhắn cũ hơn"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/components/audit/AuditLog.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Load more"
 msgstr "Tải thêm"
 
@@ -8921,6 +9639,9 @@ msgstr "Tự tải ảnh web"
 
 #: apps/mobile/components/ui/loading-indicator.tsx
 #: apps/web/src/components/I18nBootstrap.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Loading"
 msgstr "Đang tải"
 
@@ -9037,6 +9758,7 @@ msgstr "Đang tải nhà cung cấp giọng nói…"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/chat/transcript.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/computer-usage.ts
 msgid "Loading…"
 msgstr "Đang tải…"
@@ -9382,6 +10104,12 @@ msgstr "Link cuộc họp"
 msgid "Meetings"
 msgstr "Cuộc họp"
 
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Member"
 msgstr "Thành viên"
@@ -9462,6 +10190,7 @@ msgstr "Lượt nhắc: {mentions}"
 #: apps/web/src/pages/shell/chat/chat-shared.ts
 #: apps/web/src/pages/shell/chat/message-pins.tsx
 #: apps/web/src/pages/shell/composer/composer.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 #: packages/i18n/src/search.ts
 msgid "Message"
@@ -9743,8 +10472,19 @@ msgstr "Nhà cung cấp khác"
 msgid "Morning briefing"
 msgstr "Bản tin buổi sáng"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move"
+msgstr ""
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Move {0}"
+msgstr ""
+
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move down"
 msgstr "Chuyển xuống"
 
@@ -9763,6 +10503,14 @@ msgstr "Chuyển chúng vào bộ nhớ dùng chung."
 msgid "Move to"
 msgstr "Chuyển đến"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Move to {name}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move to another space"
+msgstr ""
+
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
@@ -9775,8 +10523,24 @@ msgstr "Chuyển vào hộp thư đến (e)"
 
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move up"
 msgstr "Chuyển lên"
+
+#. placeholder {0}: String(meta.fromStatus ?? "")
+#. placeholder {1}: String(meta.toStatus ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved from {0} to {1}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved the ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Multiple select"
+msgstr ""
 
 #: apps/mobile/components/calls/CallCard.tsx
 #: apps/web/src/components/call/CallCard.tsx
@@ -9786,6 +10550,23 @@ msgstr "Tắt tiếng"
 #: apps/web/src/components/call/CallCard.tsx
 msgid "Muted"
 msgstr "Đã tắt tiếng"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "My documents"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "My tickets"
+msgstr ""
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+msgid "My tickets across spaces"
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/(settings)/mcp-server.tsx
@@ -9824,7 +10605,12 @@ msgstr "Đã tắt tiếng"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Name"
 msgstr "Tên"
@@ -9918,6 +10704,11 @@ msgstr "Cần đăng nhập"
 msgid "Needs takeover"
 msgstr "Cần tiếp quản"
 
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Needs triage"
+msgstr ""
+
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
 #: apps/web/src/lib/chat/roster-status.ts
@@ -9927,6 +10718,10 @@ msgstr "Cần bạn"
 #: packages/i18n/src/import-need.ts
 msgid "Needs: {names}"
 msgstr "Cần: {names}"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Never"
+msgstr ""
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -9948,6 +10743,10 @@ msgstr "Mới"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New API key"
 msgstr "API key mới"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "New automation"
+msgstr ""
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 msgid "New bearer token"
@@ -9974,6 +10773,16 @@ msgstr "Thẻ mới"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New contact"
 msgstr "Liên hệ mới"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document library"
+msgstr ""
 
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 msgid "New email"
@@ -10095,6 +10904,7 @@ msgstr "Không gian mới"
 #: apps/mobile/app/board.tsx
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "New ticket"
 msgstr "Phiếu mới"
 
@@ -10160,7 +10970,10 @@ msgid "Next week"
 msgstr "Tuần sau"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "No"
 msgstr "Không"
 
@@ -10199,6 +11012,14 @@ msgstr "Không xác thực"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "No authentication"
 msgstr "Không xác thực"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations match this filter"
+msgstr ""
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations yet"
+msgstr ""
 
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -10246,10 +11067,30 @@ msgstr "Không có cuộc trò chuyện"
 msgid "No CRM lists yet"
 msgstr "Chưa có danh sách CRM nào"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No documents found"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "No fields yet"
+msgstr ""
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
 msgid "No items yet."
 msgstr "Chưa có mục nào."
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No libraries yet"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "No link types yet"
+msgstr ""
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+msgid "No linked conversations"
+msgstr ""
 
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 msgid "No local network IP was found. Connect this computer to Wi-Fi or Ethernet."
@@ -10297,7 +11138,9 @@ msgid "No matching models"
 msgstr "Không có mô hình phù hợp"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "No matching tickets"
 msgstr "Không có ticket phù hợp"
 
@@ -10321,9 +11164,21 @@ msgstr "Chưa có tin nhắn"
 msgid "No model catalog is available."
 msgstr "Không có danh mục mô hình."
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "No notifications"
+msgstr ""
+
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
 msgstr "Không tìm thấy tài liệu OpenClaw, Hermes hay tài liệu trợ lý nào."
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization fields yet."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization statuses yet."
+msgstr ""
 
 #: apps/web/src/components/pages/PagesList.tsx
 msgid "No pages match “{query}”."
@@ -10391,6 +11246,7 @@ msgstr "Không có lượt chạy nào khớp bộ lọc."
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "No runs yet"
 msgstr "Chưa có lượt chạy"
 
@@ -10419,9 +11275,22 @@ msgstr "Không có kỹ năng nào khớp tìm kiếm."
 msgid "No skills yet"
 msgstr "Chưa có kỹ năng"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses yet"
+msgstr ""
+
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "No submissions"
 msgstr "Chưa có bài gửi"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "No ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "No tickets in this sprint yet."
+msgstr ""
 
 #: apps/web/src/pages/space/Board.tsx
 msgid "No tickets yet"
@@ -10454,10 +11323,12 @@ msgstr "Không tìm thấy cột trang web và mật khẩu."
 #: apps/mobile/components/cards/ToolQuestionCard.tsx
 #: apps/mobile/components/settings/spending-limit-row.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 #: apps/web/src/components/messages/ToolQuestionCard.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "None"
 msgstr "Không có"
@@ -10671,6 +11542,8 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "Báo cho tôi khi \"{title}\" có hàng lại: {url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "Số"
 
@@ -10791,6 +11664,7 @@ msgstr "Chỉ dành cho Rakazo chạy cục bộ trên máy tính của bạn. N
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
 msgid "Only me"
 msgstr "Chỉ mình tôi"
 
@@ -10903,6 +11777,10 @@ msgstr "Mở cài đặt máy tính"
 msgid "Open conversation"
 msgstr "Mở hội thoại"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Open crew chat"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
 msgid "Open external link?"
@@ -10952,12 +11830,18 @@ msgstr "Mở Rakazo"
 msgid "Open settings"
 msgstr "Mở cài đặt"
 
+#: apps/mobile/app/my-tickets.tsx
+msgid "Open space board"
+msgstr ""
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Open the setup link from your server."
 msgstr "Mở liên kết thiết lập từ máy chủ của bạn."
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Open tickets"
 msgstr "Ticket đang mở"
 
@@ -10989,6 +11873,10 @@ msgstr "OpenAPI JSON"
 msgid "Opens your browser's print dialog. Choose Save as PDF as the destination."
 msgstr "Mở hộp thoại in của trình duyệt. Chọn Lưu dạng PDF làm đích."
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Option name"
+msgstr ""
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/mobile/app/(settings)/voice.tsx
@@ -11003,6 +11891,10 @@ msgstr "Tuỳ chọn"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Optional header value"
 msgstr "Giá trị header (tuỳ chọn)"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Options"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
@@ -11019,6 +11911,10 @@ msgstr "Hoặc kết nối bằng API key"
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
 msgid "Or paste an API key"
 msgstr "Hoặc dán API key"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Order follows the organization statuses. Change it in organization settings."
+msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -11057,6 +11953,8 @@ msgid "Organization options"
 msgstr "Tuỳ chọn tổ chức"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "Cài đặt tổ chức"
 
@@ -11116,6 +12014,18 @@ msgstr "Hết hàng"
 msgid "Output"
 msgstr "Đầu ra"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward description"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward reads from the ticket that carries the link, inward from the ticket it points to."
+msgstr ""
+
 #: apps/mobile/app/bot-settings.tsx
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 msgid "Own computer"
@@ -11134,7 +12044,7 @@ msgstr "Hình dạng riêng"
 #: apps/web/src/components/spaces/OrganizationMembersSettings.tsx
 #: apps/web/src/components/spaces/SpaceMembersSettings.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Owner"
 msgstr "Chủ sở hữu"
@@ -11271,6 +12181,14 @@ msgstr "Không nhận được phiên sau khi ghép nối"
 msgid "Pairing link"
 msgstr "Liên kết ghép nối"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Parent folder"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Parent ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 msgid "Passkey"
@@ -11380,6 +12298,7 @@ msgstr "Tạm dừng {name}"
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/import-need.ts
 #: packages/i18n/src/routine-approval.ts
 msgid "Paused"
@@ -11422,6 +12341,10 @@ msgstr "Cá nhân"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Personal access token"
 msgstr "Token truy cập cá nhân"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Personal views"
+msgstr ""
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -11543,6 +12466,7 @@ msgid "Plan"
 msgstr "Gói"
 
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Planned"
 msgstr "Đã lên kế hoạch"
 
@@ -11698,7 +12622,8 @@ msgstr "Trước đây: {value}"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Priority"
 msgstr "Độ ưu tiên"
 
@@ -11759,11 +12684,20 @@ msgstr "Hồ sơ"
 msgid "Program: {name}"
 msgstr "Chương trình: {name}"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Project"
+msgstr ""
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
 #: apps/web/src/pages/onboarding/model-step.tsx
 msgid "Project ID"
 msgstr "ID dự án"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Projects and sprints"
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 msgid "Prompt copied"
@@ -11893,11 +12827,25 @@ msgstr "rakazo-shared và các ID bắt đầu bằng bot- được dành riêng
 msgid "Rate Rakazo"
 msgstr "Đánh giá Rakazo"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rate this crew's work"
+msgstr ""
+
 #. placeholder {0}: number.format(rating)
 #: apps/mobile/components/thread/products-block.tsx
 #: apps/web/src/pages/shell/chat/products-block.tsx
 msgid "Rated {0} out of 5"
 msgstr "Đánh giá {0} trên 5"
+
+#. placeholder {0}: String(meta.memberName ?? "")
+#. placeholder {1}: String(meta.note ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Rated {stars} {0} {1}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rating"
+msgstr ""
 
 #: packages/i18n/src/phone-call.ts
 msgid "Reached the time limit"
@@ -12001,6 +12949,11 @@ msgstr "Cuộc họp gần đây"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Recent payments"
 msgstr "Thanh toán gần đây"
+
+#. placeholder {0}: routine.name
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Recent runs of {0}"
+msgstr ""
 
 #: apps/mobile/app/server.tsx
 msgid "Recent servers"
@@ -12190,6 +13143,14 @@ msgstr "Đã từ chối"
 msgid "Rejecting…"
 msgstr "Đang từ chối…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Related ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Relationship type"
+msgstr ""
+
 #: apps/web/src/lib/platform/client-update.ts
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
@@ -12374,6 +13335,10 @@ msgstr "Gỡ header"
 msgid "Remove message trigger"
 msgstr "Gỡ kích hoạt qua tin nhắn"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Remove option"
+msgstr ""
+
 #: apps/mobile/app/bot-settings.tsx
 msgid "Remove photo"
 msgstr "Gỡ ảnh"
@@ -12410,8 +13375,21 @@ msgid "Remove this saved session?"
 msgstr "Gỡ phiên đã lưu này?"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove ticket trigger"
+msgstr ""
+
+#. placeholder {0}: view.name
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Remove view {0}"
+msgstr ""
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove webhook"
 msgstr "Gỡ webhook"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Removed a ticket link"
+msgstr ""
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -12559,6 +13537,10 @@ msgstr "Đang trả lời {replyName}"
 msgid "Report unchanged checks"
 msgstr "Báo cả lần kiểm tra không thay đổi"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Reported a failed run"
+msgstr ""
+
 #: packages/i18n/src/routine-event-messages.ts
 msgid "repository"
 msgstr "kho mã"
@@ -12579,6 +13561,11 @@ msgstr "Yêu cầu quá thời gian"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Requests"
 msgstr "Yêu cầu"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Required"
+msgstr ""
 
 #. placeholder {0}: requiredInJson.join(", ")
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
@@ -12682,6 +13669,8 @@ msgstr "Khởi động lại để cập nhật"
 #: apps/web/src/components/computers/ComputerMaintenanceActions.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Restore"
 msgstr "Khôi phục"
 
@@ -12798,6 +13787,10 @@ msgstr "Quay lại hộp thư"
 msgid "Return to Rakazo"
 msgstr "Quay lại Rakazo"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Return to triage"
+msgstr ""
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: row.name
 #: apps/mobile/app/(settings)/agent-import.tsx
@@ -12842,6 +13835,11 @@ msgstr "Thu hồi phiên"
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Revoked"
 msgstr "Đã thu hồi"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Rich text"
+msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Right"
@@ -12947,6 +13945,7 @@ msgstr "Đang chạy"
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Running"
 msgstr "Đang chạy"
 
@@ -12970,6 +13969,10 @@ msgstr "Lượt chạy"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Runs on your {0} account."
 msgstr "Chạy trên tài khoản {0} của bạn."
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Runs when a ticket in this Space is created, changes status or assignee, or is commented on."
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
@@ -13066,11 +14069,17 @@ msgstr "Thứ Bảy"
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Save"
 msgstr "Lưu"
 
@@ -13084,6 +14093,10 @@ msgstr "Lưu quyền truy cập"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Save and sign in"
 msgstr "Lưu và đăng nhập"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Save current view"
+msgstr ""
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 msgid "Save mine"
@@ -13104,6 +14117,10 @@ msgstr "Lưu phiên"
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Save skill"
 msgstr "Lưu kỹ năng"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Save ticket fields"
+msgstr ""
 
 #: apps/mobile/components/cards/secret-ask-sheet.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
@@ -13139,6 +14156,11 @@ msgstr "Lưu lúc"
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 msgid "Saved to Photos"
 msgstr "Đã lưu vào Ảnh"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Saved views"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -13217,6 +14239,7 @@ msgstr "Quét bằng điện thoại để kết nối qua HTTPS. Mã chỉ dùn
 msgid "Scarf"
 msgstr "Khăn quàng"
 
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Schedule"
 msgstr "Lịch"
@@ -13244,6 +14267,10 @@ msgstr "Tác vụ định kỳ đã lên lịch"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Scheduled tasks"
 msgstr "Tác vụ đã lên lịch"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Scope"
+msgstr ""
 
 #: apps/mobile/components/integrations/mcp-oauth-client-group.tsx
 #: apps/web/src/components/integrations/McpDefaultClientsSettings.tsx
@@ -13274,6 +14301,9 @@ msgstr "Chưa kết nối màn hình"
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Search"
 msgstr "Tìm kiếm"
 
@@ -13305,6 +14335,14 @@ msgstr "Tìm trợ lý, thao tác và cài đặt"
 #: apps/web/src/pages/plugins/domain-search.tsx
 msgid "Search by domain"
 msgstr "Tìm theo tên miền"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search documents"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search folders"
+msgstr ""
 
 #: apps/web/src/components/integrations/IntegrationSetup.tsx
 msgid "Search integrations.sh"
@@ -13355,6 +14393,13 @@ msgstr "Tìm “{0}” trên skills.sh"
 #: apps/mobile/app/(settings)/skills.tsx
 msgid "Search skills.sh for “{query}”"
 msgstr "Tìm “{query}” trên skills.sh"
+
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Search tickets"
+msgstr ""
 
 #: apps/mobile/app/(settings)/approval-rule-add.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -13527,6 +14572,10 @@ msgstr "Gửi prompt này tới {assistantName}"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Send this prompt to your assistant"
 msgstr "Gửi prompt này tới trợ lý của bạn"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Send to triage"
+msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
@@ -13856,6 +14905,10 @@ msgstr "Hiện trợ lý"
 msgid "Show chats"
 msgstr "Hiện hội thoại"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Show in table by default"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Show key"
 msgstr "Hiện key"
@@ -13878,6 +14931,7 @@ msgstr "Hiện danh sách"
 #: apps/web/src/components/pages/PagesList.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Show more"
@@ -14083,6 +15137,11 @@ msgstr "Đăng xuất sẽ xoá các tin nhắn chưa gửi."
 msgid "Silence notifications"
 msgstr "Tắt thông báo"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Single select"
+msgstr ""
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -14191,10 +15250,27 @@ msgstr "Vuốt lên để khoá"
 msgid "Snooze"
 msgstr "Tạm hoãn"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Snooze 1 hour"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 24 hours"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 7 days"
+msgstr ""
+
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Snoozed"
 msgstr "Đã tạm hoãn"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Snoozed triage"
+msgstr ""
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
@@ -14291,6 +15367,11 @@ msgstr "Âm thanh cho cảnh báo cần chú ý"
 msgid "Source"
 msgstr "Nguồn"
 
+#. placeholder {0}: ticket.sourceRef
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Source: {0}"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-section.tsx
@@ -14315,11 +15396,20 @@ msgstr "Đã tạo không gian"
 msgid "Space limit reached"
 msgstr "Đã đạt giới hạn không gian"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Space members"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Spaces"
 msgstr "Không gian"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Spaces in this project"
+msgstr ""
 
 #: apps/mobile/app/(settings)/spaces.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -14365,6 +15455,14 @@ msgstr "Hạn mức chi tiêu"
 msgid "Split view"
 msgstr "Chế độ xem chia đôi"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint burn-up chart"
+msgstr ""
+
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
 msgstr "Mầm cây"
@@ -14377,6 +15475,11 @@ msgstr "SSO"
 #: packages/i18n/src/user-error.ts
 msgid "SSO is temporarily unavailable. Try again."
 msgstr "SSO tạm thời không khả dụng. Thử lại."
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Stage"
+msgstr ""
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Standard"
@@ -14392,6 +15495,7 @@ msgid "Star on GitHub"
 msgstr "Gắn sao trên GitHub"
 
 #: apps/web/src/pages/shell/computers/computer-overlay.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Start"
 msgstr "Bắt đầu"
 
@@ -14399,6 +15503,10 @@ msgstr "Bắt đầu"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Start {trialDays}-day free trial"
 msgstr "Bắt đầu dùng thử miễn phí {trialDays} ngày"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Start date"
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "Start free trial"
@@ -14450,6 +15558,10 @@ msgstr "Bắt đầu trễ {count} giờ"
 msgid "Started {count}m late"
 msgstr "Bắt đầu trễ {count} phút"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Started a run"
+msgstr ""
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-status.ts
 msgid "Starting"
@@ -14476,12 +15588,24 @@ msgstr "Tỉnh/bang hoặc khu vực"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Status"
 msgstr "Trạng thái"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Status saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Statuses"
+msgstr ""
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Steps"
@@ -14571,6 +15695,10 @@ msgstr "Gửi"
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Submit a plugin"
 msgstr "Gửi một tiện ích mở rộng"
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Submit evaluation"
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/components/billing/CreditChoice.tsx
@@ -14710,6 +15838,7 @@ msgstr "Đang chuyển…"
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "System"
 msgstr "Hệ thống"
 
@@ -14726,6 +15855,10 @@ msgstr "Tab"
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Table"
 msgstr "Bảng"
+
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+msgid "Table columns"
+msgstr ""
 
 #: apps/mobile/app/computer.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -14748,6 +15881,10 @@ msgstr "Chạm để mở"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Target"
 msgstr "Đích"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Target ticket"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Teach a task"
@@ -14787,6 +15924,11 @@ msgstr "Điều khoản"
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "Kiểm tra kết nối"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Text"
+msgstr ""
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you <0>self-host</0>."
@@ -15001,6 +16143,14 @@ msgstr "Link chia sẻ sẽ ngừng hoạt động"
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "Token đăng nhập đã hết hạn hoặc bị thu hồi. Hãy kết nối lại nhà cung cấp mô hình đó."
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. Move the tickets below to another status before archiving."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. This cannot be undone."
+msgstr ""
+
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
 msgid "The transcript will be removed from Rakazo."
@@ -15183,6 +16333,14 @@ msgstr "Thao tác này xoá toàn bộ {0} phiên bản của tác phẩm. Khôn
 msgid "This deletes all {count} versions of this artifact. This can't be undone."
 msgstr "Thao tác này xoá toàn bộ {count} phiên bản của tác phẩm. Không thể hoàn tác."
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the folder and everything inside it."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the library and all of its documents."
+msgstr ""
+
 #: apps/mobile/app/(settings)/voice.tsx
 msgid "This device"
 msgstr "Thiết bị này"
@@ -15209,6 +16367,19 @@ msgstr "Bản xuất này quá lớn để nhập."
 #: packages/i18n/src/vault.ts
 msgid "This file can't be read as CSV."
 msgstr "Không đọc được tệp này dạng CSV."
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file does not contain valid JSON."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "This file is not a valid document import."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file is not a valid ticket import."
+msgstr ""
 
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "This file is not valid UTF-8 text."
@@ -15455,13 +16626,50 @@ msgstr "Luồng"
 msgid "Thursday"
 msgstr "Thứ Năm"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Ticket"
 msgstr "Phiếu"
 
 #: apps/mobile/lib/board/board-list.tsx
 msgid "Ticket actions"
 msgstr "Thao tác với ticket"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/mobile/lib/board/board-list.ios.tsx
+#: apps/mobile/lib/board/board-list.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Ticket conversations"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Ticket import file"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket not found."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Ticket relationships"
+msgstr ""
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ticket types"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Ticket types and stages"
+msgstr ""
 
 #: packages/i18n/src/app-icon.ts
 msgid "Tie"
@@ -15494,9 +16702,9 @@ msgstr "Thời gian có thể khác"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/views/table-view.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Title"
 msgstr "Tiêu đề"
 
@@ -15612,6 +16820,7 @@ msgstr "Theo dõi chủ đề"
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Total"
 msgstr "Tổng"
 
@@ -15679,6 +16888,15 @@ msgstr "Phương thức truyền"
 msgid "Treat like a person"
 msgstr "Đối xử như một người"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Triage"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Triage action"
+msgstr ""
+
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
 msgid "Trial"
 msgstr "Dùng thử"
@@ -15745,12 +16963,14 @@ msgstr "Thử lại"
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-calendar.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/peer-chat.tsx
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/space-members.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/mobile/components/inbox/account-switching.ts
 #: apps/mobile/components/inbox/organization-menu.tsx
@@ -15778,6 +16998,10 @@ msgstr "Thử lại"
 msgid "Try again."
 msgstr "Thử lại."
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Try another filter to see the rest of the space's automations."
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Try it"
 msgstr "Dùng thử"
@@ -15788,6 +17012,7 @@ msgstr "Thứ Ba"
 
 #. placeholder {0}: routine.name
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Turn {0} on or off"
 msgstr "Bật hoặc tắt {0}"
 
@@ -15803,6 +17028,8 @@ msgstr "Bật"
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Type"
 msgstr "Loại"
 
@@ -15810,6 +17037,10 @@ msgstr "Loại"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Type {name} to confirm"
 msgstr "Gõ {name} để xác nhận"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Type name"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Type without recording"
@@ -15821,10 +17052,14 @@ msgstr "Nhập câu trả lời"
 
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/chat-menu-items.ios.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/components/views/board-view.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 #: apps/web/src/pages/shell/sidebar/use-sidebar-view.ts
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Unassigned"
 msgstr "Chưa gán"
 
@@ -15832,6 +17067,10 @@ msgstr "Chưa gán"
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Unavailable organization model"
 msgstr "Mô hình tổ chức không khả dụng"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Unbind the field from its ticket types before archiving it."
+msgstr ""
 
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
@@ -15849,8 +17088,14 @@ msgstr "Gỡ cài đặt"
 msgid "Unit"
 msgstr "Đơn vị"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Unknown agent"
+msgstr ""
+
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Unlink"
 msgstr "Huỷ liên kết"
 
@@ -15890,6 +17135,7 @@ msgstr "chưa đọc"
 #: apps/mobile/app/mail/index.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Unread"
@@ -15910,6 +17156,11 @@ msgstr "Bỏ tạm hoãn"
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
 msgid "Unsnooze {0}"
 msgstr "Bỏ tạm hoãn {0}"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Unstarted"
+msgstr ""
 
 #. placeholder {0}: pending.file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
@@ -16076,6 +17327,8 @@ msgid "Urgent"
 msgstr "Khẩn cấp"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
 
@@ -16146,6 +17399,10 @@ msgstr "Dùng URL http hoặc https"
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Use cloud only"
 msgstr "Chỉ dùng đám mây"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Use color {color}"
+msgstr ""
 
 #: apps/mobile/app/server.tsx
 msgid "Use default server"
@@ -16242,6 +17499,11 @@ msgstr "Đã dùng tháng này"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "user"
 msgstr "người dùng"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "User"
+msgstr ""
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "User peer"
@@ -16364,10 +17626,22 @@ msgstr "Qua {0}"
 msgid "Video model"
 msgstr "Mô hình video"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View access"
+msgstr ""
+
 #: apps/mobile/components/integrations/integration-plugins.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "View all"
 msgstr "Xem tất cả"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "View log"
+msgstr ""
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View name"
+msgstr ""
 
 #: apps/mobile/app/page-review.tsx
 msgid "View page"
@@ -16480,6 +17754,10 @@ msgstr "Đánh thức"
 msgid "Wallet"
 msgstr "Ví"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Warning"
+msgstr ""
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Web, desktop and mobile"
 msgstr "Web, máy tính và di động"
@@ -16492,6 +17770,7 @@ msgstr "Ứng dụng web, máy tính và di động"
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Webhook"
 msgstr "Webhook"
 
@@ -16587,6 +17866,10 @@ msgstr "Trợ lý này làm gì"
 msgid "What this bot is for"
 msgstr "Trợ lý này dùng để làm gì"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "What to ask"
+msgstr ""
+
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "What to recall"
 msgstr "Truy xuất những gì"
@@ -16595,6 +17878,10 @@ msgstr "Truy xuất những gì"
 msgid "What to watch"
 msgstr "Theo dõi những gì"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "What went well, and what should change next time?"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "What you get back"
 msgstr "Bạn nhận lại được gì"
@@ -16602,6 +17889,11 @@ msgstr "Bạn nhận lại được gì"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "What your bots remember between chats."
 msgstr "Những gì trợ lý của bạn ghi nhớ giữa các hội thoại."
+
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "When a ticket changes"
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
@@ -16663,6 +17955,10 @@ msgstr "Nguồn thanh toán cho trợ lý của bạn."
 msgid "Which LLMs your bots use."
 msgstr "Các LLM mà trợ lý của bạn dùng."
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Who can edit documents"
+msgstr ""
+
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Who can open this page"
 msgstr "Ai được mở trang này"
@@ -16675,6 +17971,10 @@ msgstr "Ai được khởi chạy nó"
 #: apps/mobile/app/page-share.tsx
 msgid "Who can view"
 msgstr "Ai được xem"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Who to ask"
+msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "Withdraw"
@@ -16782,7 +18082,10 @@ msgid "Yearly −{percent}%"
 msgstr "Theo năm −{percent}%"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "Yes"
 msgstr "Có"
 

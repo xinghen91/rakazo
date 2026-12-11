@@ -29,6 +29,8 @@ interface TableSpec {
     | "routineItem"
     | "pageReaderState"
     | "collectionRecord"
+    | "docItem"
+    | "ticketConversation"
     | "task";
   /** Scans return them in this order as `values`. */
   columns: string[];
@@ -96,6 +98,29 @@ const TABLES: TableSpec[] = [
     writePlaintext: (id, row) => Prisma.sql`
       UPDATE collection_records SET "values" = ${JSON.stringify(row.values)}::jsonb,
         "searchTokens" = ARRAY[]::INTEGER[] WHERE id = ${id}`,
+  },
+  {
+    model: "DocItem",
+    delegate: "docItem",
+    columns: ["body"],
+    json: false,
+    updatedAt: true,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(body) AS values, "spaceId", "libraryId" AS owner
+      FROM doc_items WHERE id > ${cursor} AND body IS NOT NULL ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, row) => Prisma.sql`
+      UPDATE doc_items SET body = ${row.body as string} WHERE id = ${id}`,
+  },
+  {
+    model: "TicketConversation",
+    delegate: "ticketConversation",
+    columns: ["body"],
+    json: false,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(body) AS values, "spaceId", "ticketId" AS owner
+      FROM ticket_conversations WHERE id > ${cursor} AND body IS NOT NULL ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, row) => Prisma.sql`
+      UPDATE ticket_conversations SET body = ${row.body as string} WHERE id = ${id}`,
   },
   {
     model: "MeetingSession",
@@ -550,6 +575,12 @@ export async function contentEncryptionStatus(
       WHEN 'array' THEN jsonb_array_length("values") = 0 OR jsonb_exists("values"->0, '$sealed')
       ELSE false END)
       FROM collection_records
+    UNION ALL
+    SELECT 'doc_items', count(*) FILTER (WHERE body IS NOT NULL),
+      count(*) FILTER (WHERE body NOT LIKE 'rkz1:%') FROM doc_items
+    UNION ALL
+    SELECT 'ticket_conversations', count(*) FILTER (WHERE body IS NOT NULL),
+      count(*) FILTER (WHERE body NOT LIKE 'rkz1:%') FROM ticket_conversations
     UNION ALL
     SELECT 'phone_calls', count(*), count(*) FILTER (WHERE "toNumber" NOT LIKE 'rkz1:%'
       OR "toLabel" NOT LIKE 'rkz1:%' OR goal NOT LIKE 'rkz1:%' OR outcome NOT LIKE 'rkz1:%'

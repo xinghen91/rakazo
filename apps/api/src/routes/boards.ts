@@ -1,19 +1,87 @@
 import { ORPCError } from "@orpc/server";
-import { commentTicket, createTicket, updateTicket } from "@rakazo/adapters";
-import { parseTicketRef, TICKET_COMPLETED_STATUSES } from "@rakazo/contracts";
+import {
+  commentTicket,
+  createTicket,
+  summonTicket,
+  updateTicket,
+} from "@rakazo/adapters";
+import {
+  parseTicketRef,
+  SavedBoardView,
+  TICKET_COMPLETED_STATUSES,
+  TicketFieldValues,
+} from "@rakazo/contracts";
 import { escapeSearchWildcards } from "@rakazo/core";
-import type { Board as BoardRow, Prisma, PrismaClient } from "@rakazo/db";
+import type { Board as BoardRow, PrismaClient } from "@rakazo/db";
 import {
   ensureBoard,
   findTicket,
   IsolationError,
+  isSpaceOwner,
   listBoards,
   listTicketComments,
+  Prisma,
+  requireSpaceOwner,
+  runAsSystem,
   toBoardDto,
   toTicketCommentDto,
   toTicketDto,
+  workflowDto,
 } from "@rakazo/db";
+import { listMyTickets, myTicketSpaces } from "../content/my-tickets.js";
+import { listCrewEvaluations, saveCrewEvaluation } from "../content/crew-evaluations.js";
+import { wakeTaskEventRoutines } from "../tasks/task-event-routines.js";
+import {
+  addTicketAttachments,
+  getTicketAttachment,
+  listTicketAttachments,
+} from "../content/ticket-attachments.js";
+import {
+  getTicketConversationArchive,
+  linkTicketConversation,
+  listTicketConversations,
+  unlinkTicketConversation,
+} from "../content/ticket-conversations.js";
+import { importBoardTickets } from "../content/ticket-import.js";
+import { listTicketLinks, updateTicketLink } from "../content/ticket-links.js";
+import {
+  assignTicketPlan,
+  listTicketPlans,
+  saveProjectSpaces,
+  saveTicketPlan,
+  sprintBurnup,
+} from "../content/ticket-plans.js";
+import { moveTicketSpace } from "../content/ticket-move-space.js";
+import {
+  getTicketFields,
+  listTicketWorkflows,
+  saveTicketWorkflow,
+} from "../content/ticket-workflows.js";
+import {
+  clearInbox,
+  inboxStats,
+  listInbox,
+  listTicketTimeline,
+  markInboxRead,
+  readAllInbox,
+  snoozeInbox,
+} from "../content/ticket-activity.js";
+import {
+  archiveCustomField,
+  archiveLinkType,
+  archiveTaskStatus,
+  listCustomFields,
+  listLinkTypes,
+  listTaskStatuses,
+  reorderTaskStatuses,
+  saveCustomField,
+  saveLinkType,
+  saveTaskStatus,
+  saveTypeFields,
+  saveTypeStatuses,
+} from "../content/task-config.js";
 import type { RouterContext } from "./context.js";
+import { HEARTBEAT, mergeStreams, withHeartbeats } from "./shared.js";
 
 async function resolveSpaceBoard(
   prisma: PrismaClient,
@@ -39,6 +107,158 @@ export function boardsRoutes(ctx: RouterContext) {
       get: boardEnabled.boards.get.handler(async ({ context }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
         return toBoardDto(board);
+      }),
+      workflows: boardEnabled.boards.workflows.handler(({ context }) =>
+        listTicketWorkflows(deps.prisma, context.actor),
+      ),
+      saveWorkflow: boardEnabled.boards.saveWorkflow.handler(async ({ context, input }) => {
+        const value = await saveTicketWorkflow(deps.prisma, context.actor, input);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      taskStatuses: boardEnabled.boards.taskStatuses.handler(({ context }) =>
+        listTaskStatuses(deps.prisma, context.actor),
+      ),
+      saveTaskStatus: boardEnabled.boards.saveTaskStatus.handler(async ({ context, input }) => {
+        const value = await saveTaskStatus(deps.prisma, context.actor, input);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      archiveTaskStatus: boardEnabled.boards.archiveTaskStatus.handler(async ({ context, input }) => {
+        const value = await archiveTaskStatus(deps.prisma, context.actor, input.id);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      reorderTaskStatuses: boardEnabled.boards.reorderTaskStatuses.handler(
+        async ({ context, input }) => {
+          const value = await reorderTaskStatuses(
+            deps.prisma,
+            context.actor,
+            input.statusIds,
+          );
+          await deps.boardEvents.notify(context.actor.spaceId);
+          return value;
+        },
+      ),
+      customFields: boardEnabled.boards.customFields.handler(({ context }) =>
+        listCustomFields(deps.prisma, context.actor),
+      ),
+      saveCustomField: boardEnabled.boards.saveCustomField.handler(async ({ context, input }) => {
+        const value = await saveCustomField(deps.prisma, context.actor, input);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      archiveCustomField: boardEnabled.boards.archiveCustomField.handler(async ({ context, input }) => {
+        const value = await archiveCustomField(deps.prisma, context.actor, input.id);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      linkTypes: boardEnabled.boards.linkTypes.handler(({ context }) =>
+        listLinkTypes(deps.prisma, context.actor),
+      ),
+      saveLinkType: boardEnabled.boards.saveLinkType.handler(async ({ context, input }) => {
+        const value = await saveLinkType(deps.prisma, context.actor, input);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      archiveLinkType: boardEnabled.boards.archiveLinkType.handler(async ({ context, input }) => {
+        const value = await archiveLinkType(deps.prisma, context.actor, input.id);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      saveTypeStatuses: boardEnabled.boards.saveTypeStatuses.handler(async ({ context, input }) => {
+        const value = await saveTypeStatuses(deps.prisma, context.actor, input);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      saveTypeFields: boardEnabled.boards.saveTypeFields.handler(async ({ context, input }) => {
+        const value = await saveTypeFields(deps.prisma, context.actor, input);
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+      plans: boardEnabled.boards.plans.handler(({ context }) =>
+        listTicketPlans(deps.prisma, context.actor.spaceId),
+      ),
+      savePlan: boardEnabled.boards.savePlan.handler(async ({ context, input }) => {
+        const { spaceId } = context.actor;
+        const result = await saveTicketPlan(deps.prisma, spaceId, input);
+        await deps.boardEvents.notify(spaceId);
+        return result;
+      }),
+      saveProjectSpaces: boardEnabled.boards.saveProjectSpaces.handler(
+        async ({ context, input }) => {
+          const result = await saveProjectSpaces(deps.prisma, context.actor, input);
+          await deps.boardEvents.notify(context.actor.spaceId);
+          return result;
+        },
+      ),
+      assignPlan: boardEnabled.boards.assignPlan.handler(async ({ context, input }) => {
+        const { spaceId } = context.actor;
+        await assignTicketPlan(deps.prisma, spaceId, input);
+        await deps.boardEvents.notify(spaceId);
+        return { assigned: true as const };
+      }),
+      sprintBurnup: boardEnabled.boards.sprintBurnup.handler(({ context, input }) =>
+        sprintBurnup(deps.prisma, context.actor.spaceId, input.sprintId),
+      ),
+      views: boardEnabled.boards.views.handler(async ({ context }) => {
+        const { userId, spaceId } = context.actor;
+        const rows = await deps.prisma.boardView.findMany({
+          where: { userId, spaceId },
+          orderBy: { name: "asc" },
+        });
+        return rows.map((row) => SavedBoardView.parse(row));
+      }),
+      saveView: boardEnabled.boards.saveView.handler(async ({ context, input }) => {
+        const { userId, spaceId } = context.actor;
+        const key = { userId, spaceId, name: input.name };
+        const row = await deps.prisma.boardView.upsert({
+          where: { spaceId_userId_name: key },
+          create: { ...key, filters: input.filters },
+          update: { filters: input.filters },
+        });
+        await deps.boardEvents.notify(spaceId);
+        return SavedBoardView.parse(row);
+      }),
+      removeView: boardEnabled.boards.removeView.handler(async ({ context, input }) => {
+        const { userId, spaceId } = context.actor;
+        const result = await deps.prisma.boardView.deleteMany({
+          where: { id: input.id, userId, spaceId },
+        });
+        if (result.count) await deps.boardEvents.notify(spaceId);
+        return { removed: result.count > 0 };
+      }),
+      sharedViews: boardEnabled.boards.sharedViews.handler(async ({ context }) => {
+        const { actor } = context;
+        const [canManage, rows] = await Promise.all([
+          isSpaceOwner(deps.prisma, actor),
+          deps.prisma.sharedBoardView.findMany({
+            where: { spaceId: actor.spaceId },
+            orderBy: { name: "asc" },
+          }),
+        ]);
+        return { canManage, views: rows.map((row) => SavedBoardView.parse(row)) };
+      }),
+      saveSharedView: boardEnabled.boards.saveSharedView.handler(async ({ context, input }) => {
+        const { actor } = context;
+        await requireSpaceOwner(deps.prisma, actor);
+        const key = { spaceId: actor.spaceId, name: input.name };
+        const row = await deps.prisma.sharedBoardView.upsert({
+          where: { spaceId_name: key },
+          create: { ...key, filters: input.filters },
+          update: { filters: input.filters },
+        });
+        await deps.boardEvents.notify(actor.spaceId);
+        return SavedBoardView.parse(row);
+      }),
+      removeSharedView: boardEnabled.boards.removeSharedView.handler(async ({ context, input }) => {
+        const { actor } = context;
+        await requireSpaceOwner(deps.prisma, actor);
+        const result = await deps.prisma.sharedBoardView.deleteMany({
+          where: { id: input.id, spaceId: actor.spaceId },
+        });
+        if (result.count) await deps.boardEvents.notify(actor.spaceId);
+        return { removed: result.count > 0 };
       }),
       rename: boardEnabled.boards.rename.handler(async ({ context, input }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
@@ -91,6 +311,48 @@ export function boardsRoutes(ctx: RouterContext) {
       }),
     },
     tickets: {
+      fields: boardEnabled.tickets.fields.handler(({ context, input }) =>
+        getTicketFields(deps.prisma, context.actor, input.ticketId),
+      ),
+      mine: boardEnabled.tickets.mine.handler(({ context, input }) =>
+        listMyTickets(deps.prisma, context.actor, input),
+      ),
+      mineChanges: boardEnabled.tickets.mineChanges.handler(async function* ({ context }) {
+        const { followRosterChanges, followSpaceChanges } = deps.events;
+        if (!followSpaceChanges) throw new ORPCError("NOT_FOUND");
+        const { actor } = context;
+        const loadSpaces = () =>
+          runAsSystem("find the member's subscribed board spaces", () =>
+            myTicketSpaces(deps.prisma, actor),
+          );
+        const spaces = await loadSpaces();
+        async function* boardChanges(spaceId: string, signal: AbortSignal) {
+          if (!followSpaceChanges) return;
+          for await (const change of followSpaceChanges(spaceId, signal)) {
+            if (change === "board") yield spaceId;
+          }
+        }
+        async function* rosterChanges(signal: AbortSignal) {
+          if (!followRosterChanges) return;
+          for await (const _ of followRosterChanges(actor.userId, signal)) yield null;
+        }
+        const changes = withHeartbeats(context, (signal) =>
+          mergeStreams(
+            ...spaces.map((spaceId) => boardChanges(spaceId, signal)),
+            rosterChanges(signal),
+          ),
+        );
+        for await (const change of changes) {
+          if (change === HEARTBEAT) {
+            yield "heartbeat" as const;
+          } else {
+            const current = await loadSpaces();
+            if (change === null || current.includes(change)) yield "changed" as const;
+            if (current.length !== spaces.length || current.some((id) => !spaces.includes(id)))
+              return;
+          }
+        }
+      }),
       list: boardEnabled.tickets.list.handler(async ({ context, input }) => {
         const board = await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
         const q = input.q?.trim();
@@ -98,6 +360,8 @@ export function boardsRoutes(ctx: RouterContext) {
         // would otherwise widen the match, and a `\` would swallow the
         // character after it.
         const likeQ = q ? escapeSearchWildcards(q) : q;
+        const matchingRef = q ? parseTicketRef(q, board.ticketPrefix) : null;
+        const now = new Date();
         const where: Prisma.TicketWhereInput = {
           spaceId: context.actor.spaceId,
           boardId: board.id,
@@ -106,11 +370,43 @@ export function boardsRoutes(ctx: RouterContext) {
             ? { NOT: { status: { in: [...TICKET_COMPLETED_STATUSES] } } }
             : {}),
           ...(input.status ? { status: input.status } : {}),
-          ...(input.assigneeBotId ? { assigneeBotId: input.assigneeBotId } : {}),
+          ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+          ...(input.stageKey ? { stageKey: input.stageKey } : {}),
+          ...(input.field
+            ? {
+                fieldValues: {
+                  path: [input.field.key],
+                  equals: input.field.value ?? Prisma.AnyNull,
+                },
+              }
+            : {}),
+          ...(input.projectId ? { projectId: input.projectId } : {}),
+          ...(input.sprintId ? { sprintId: input.sprintId } : {}),
+          ...(input.triage
+            ? {
+                triagePending: true,
+                AND: [
+                  input.triage === "snoozed"
+                    ? { triageSnoozedUntil: { gt: now } }
+                    : { OR: [{ triageSnoozedUntil: null }, { triageSnoozedUntil: { lte: now } }] },
+                ],
+              }
+            : {}),
+          ...(input.assigneeBotId === undefined ? {} : { assigneeBotId: input.assigneeBotId }),
+          ...(input.assigneeGroupId === undefined
+            ? {}
+            : { assigneeGroupId: input.assigneeGroupId }),
+          ...(input.assignee === "me"
+            ? { assigneeUserId: context.actor.userId }
+            : input.assignee === "unassigned"
+              ? { assigneeUserId: null, assigneeBotId: null, assigneeGroupId: null }
+              : {}),
           ...(q
             ? {
                 OR: [
                   { title: { contains: likeQ, mode: "insensitive" } },
+                  { sourceRef: { contains: likeQ, mode: "insensitive" } },
+                  ...(matchingRef ? [{ number: matchingRef.number }] : []),
                   { description: { contains: likeQ, mode: "insensitive" } },
                 ],
               }
@@ -120,7 +416,35 @@ export function boardsRoutes(ctx: RouterContext) {
           where,
           orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
         });
-        return { tickets: rows.map((row) => toTicketDto(row, board.ticketPrefix)) };
+        const fieldColumns = (input.columns ?? []).flatMap((column) =>
+          column.startsWith("field:") ? [column.slice(6)] : [],
+        );
+        const columns =
+          input.workflowId && fieldColumns.length
+            ? await deps.prisma.ticketWorkflow.findFirst({
+                where: { id: input.workflowId, spaceId: context.actor.spaceId },
+              })
+            : null;
+        const fields = columns
+          ? workflowDto(columns).fields.filter(({ key }) => fieldColumns.includes(key))
+          : [];
+        return {
+          tickets: rows.map((row) => {
+            const dto = toTicketDto(row, board.ticketPrefix);
+            const values = TicketFieldValues.safeParse(row.fieldValues);
+            return fields.length && row.workflowId === columns?.id && values.success
+              ? {
+                  ...dto,
+                  fieldValues: Object.fromEntries(
+                    fields.flatMap(({ key }) => {
+                      const value = values.data[key];
+                      return value === undefined ? [] : [[key, value] as const];
+                    }),
+                  ),
+                }
+              : dto;
+          }),
+        };
       }),
       get: boardEnabled.tickets.get.handler(async ({ context, input }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
@@ -135,7 +459,7 @@ export function boardsRoutes(ctx: RouterContext) {
       }),
       create: boardEnabled.tickets.create.handler(async ({ context, input }) => {
         await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
-        await repos.getBot(context.actor, input.assigneeBotId);
+        if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
         const result = await createTicket(ticketDeps, {
           ...input,
           spaceId: context.actor.spaceId,
@@ -143,7 +467,32 @@ export function boardsRoutes(ctx: RouterContext) {
           ownerBotId: input.assigneeBotId,
         });
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
+        await wakeTaskEventRoutines(deps, {
+          spaceId: context.actor.spaceId,
+          ticketId: result.ticket.id,
+          ref: result.ticket.ref,
+          title: result.ticket.title,
+          kind: "created",
+          status: result.ticket.status,
+          priority: result.ticket.priority,
+          assignee: result.ticket.assigneeBotId ?? result.ticket.assigneeGroupId,
+          detail: "was created",
+        });
         return result.ticket;
+      }),
+      import: boardEnabled.tickets.import.handler(async ({ context, input }) => {
+        const result = await importBoardTickets(deps.prisma, context.actor, input);
+        if (
+          result.created > 0 ||
+          result.plansCreated ||
+          result.attachmentsCreated ||
+          result.linksCreated ||
+          result.conversationsCreated ||
+          result.workflowsCreated ||
+          result.ticketsTyped
+        )
+          await deps.boardEvents.notify(context.actor.spaceId);
+        return result;
       }),
       update: boardEnabled.tickets.update.handler(async ({ context, input }) => {
         if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
@@ -154,6 +503,17 @@ export function boardsRoutes(ctx: RouterContext) {
           ownerBotId: input.assigneeBotId,
         });
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
+        await wakeTaskEventRoutines(deps, {
+          spaceId: context.actor.spaceId,
+          ticketId: result.ticket.id,
+          ref: result.ticket.ref,
+          title: result.ticket.title,
+          kind: input.status || input.stageKey ? "status_changed" : "assignee_changed",
+          status: result.ticket.status,
+          priority: result.ticket.priority,
+          assignee: result.ticket.assigneeBotId ?? result.ticket.assigneeGroupId,
+          detail: input.status ? `moved to ${input.status}` : "was updated",
+        });
         return result.ticket;
       }),
       move: boardEnabled.tickets.move.handler(async ({ context, input }) => {
@@ -165,6 +525,14 @@ export function boardsRoutes(ctx: RouterContext) {
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
         return result.ticket;
       }),
+      moveSpace: boardEnabled.tickets.moveSpace.handler(async ({ context, input }) => {
+        const ticket = await moveTicketSpace(deps.prisma, context.actor, input);
+        await Promise.all([
+          deps.boardEvents.notify(context.actor.spaceId),
+          deps.boardEvents.notify(input.targetSpaceId),
+        ]);
+        return ticket;
+      }),
       comment: boardEnabled.tickets.comment.handler(async ({ context, input }) => {
         const result = await commentTicket(ticketDeps, {
           id: input.ticketId,
@@ -173,7 +541,76 @@ export function boardsRoutes(ctx: RouterContext) {
           userId: context.actor.userId,
         });
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
+        const ticket = await deps.prisma.ticket.findFirst({
+          where: { id: result.comment.ticketId, spaceId: context.actor.spaceId },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            priority: true,
+            number: true,
+            assigneeBotId: true,
+            assigneeGroupId: true,
+            board: { select: { ticketPrefix: true } },
+          },
+        });
+        if (ticket)
+          await wakeTaskEventRoutines(deps, {
+            spaceId: context.actor.spaceId,
+            ticketId: ticket.id,
+            ref: `${ticket.board.ticketPrefix}-${ticket.number}`,
+            title: ticket.title,
+            kind: "commented",
+            status: ticket.status,
+            priority: ticket.priority ?? "normal",
+            assignee: ticket.assigneeBotId ?? ticket.assigneeGroupId,
+            detail: `received a comment: ${input.body.slice(0, 200)}`,
+          });
         return result.comment;
+      }),
+      links: boardEnabled.tickets.links.handler(({ context, input }) =>
+        listTicketLinks(deps.prisma, context.actor.spaceId, input.ticketId),
+      ),
+      changeLink: boardEnabled.tickets.changeLink.handler(async ({ context, input }) => {
+        const { spaceId } = context.actor;
+        const changed = await updateTicketLink(deps.prisma, spaceId, input);
+        if (changed) await deps.boardEvents.notify(spaceId);
+        return { changed };
+      }),
+      conversations: boardEnabled.tickets.conversations.handler(({ context, input }) =>
+        listTicketConversations(deps.prisma, context.actor, input.ticketId),
+      ),
+      conversationArchive: boardEnabled.tickets.conversationArchive.handler(({ context, input }) =>
+        getTicketConversationArchive(deps.prisma, context.actor, input),
+      ),
+      linkConversation: boardEnabled.tickets.linkConversation.handler(
+        async ({ context, input }) => {
+          const changed = await linkTicketConversation(deps.prisma, context.actor, input);
+          if (changed) await deps.boardEvents.notify(context.actor.spaceId);
+          return { changed };
+        },
+      ),
+      unlinkConversation: boardEnabled.tickets.unlinkConversation.handler(
+        async ({ context, input }) => {
+          const changed = await unlinkTicketConversation(deps.prisma, context.actor, input);
+          if (changed) await deps.boardEvents.notify(context.actor.spaceId);
+          return { changed };
+        },
+      ),
+      attachments: boardEnabled.tickets.attachments.handler(({ context, input }) =>
+        listTicketAttachments(deps.prisma, context.actor.spaceId, input.ticketId),
+      ),
+      attachment: boardEnabled.tickets.attachment.handler(({ context, input }) =>
+        getTicketAttachment(deps.prisma, context.actor.spaceId, input.ticketId, input.attachmentId),
+      ),
+      attach: boardEnabled.tickets.attach.handler(async ({ context, input }) => {
+        const { spaceId } = context.actor;
+        const { ticketId, ...file } = input;
+        const [attachment] = await deps.prisma.$transaction((tx) =>
+          addTicketAttachments(tx, spaceId, ticketId, [file]),
+        );
+        await deps.boardEvents.notify(spaceId);
+        return attachment!;
       }),
       comments: boardEnabled.tickets.comments.handler(async ({ context, input }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
@@ -184,6 +621,61 @@ export function boardsRoutes(ctx: RouterContext) {
         const rows = await listTicketComments(deps.prisma, context.actor.spaceId, ticket.id);
         return rows.map(toTicketCommentDto);
       }),
+      timeline: boardEnabled.tickets.timeline.handler(({ context, input }) =>
+        listTicketTimeline(deps.prisma, context.actor, input.ticketId),
+      ),
+      saveCrewEvaluation: boardEnabled.tickets.saveCrewEvaluation.handler(
+        async ({ context, input }) => {
+          const value = await saveCrewEvaluation(deps.prisma, context.actor, input);
+          await deps.boardEvents.notify(context.actor.spaceId);
+          return value;
+        },
+      ),
+      crewEvaluations: boardEnabled.tickets.crewEvaluations.handler(({ context, input }) =>
+        listCrewEvaluations(deps.prisma, context.actor.spaceId, input.ticketId),
+      ),
+      summon: boardEnabled.tickets.summon.handler(async ({ context, input }) => {
+        const value = await summonTicket(
+          { prisma: deps.prisma, jobs: deps.jobs },
+          {
+            spaceId: context.actor.spaceId,
+            userId: context.actor.userId,
+            ...input,
+          },
+        );
+        await deps.boardEvents.notify(context.actor.spaceId);
+        return value;
+      }),
+    },
+    inbox: {
+      list: boardEnabled.inbox.list.handler(({ context, input }) =>
+        listInbox(deps.prisma, context.actor, input),
+      ),
+      stats: boardEnabled.inbox.stats.handler(({ context }) =>
+        inboxStats(deps.prisma, context.actor),
+      ),
+      read: boardEnabled.inbox.read.handler(async ({ context, input }) => {
+        await markInboxRead(deps.prisma, context.actor, input.id, true);
+        return { read: true as const };
+      }),
+      unread: boardEnabled.inbox.unread.handler(async ({ context, input }) => {
+        await markInboxRead(deps.prisma, context.actor, input.id, false);
+        return { read: false as const };
+      }),
+      snooze: boardEnabled.inbox.snooze.handler(async ({ context, input }) =>
+        snoozeInbox(deps.prisma, context.actor, input.id, input.until),
+      ),
+      clear: boardEnabled.inbox.clear.handler(async ({ context, input }) => {
+        await clearInbox(deps.prisma, context.actor, input.id, true);
+        return { cleared: true as const };
+      }),
+      restore: boardEnabled.inbox.restore.handler(async ({ context, input }) => {
+        await clearInbox(deps.prisma, context.actor, input.id, false);
+        return { cleared: false as const };
+      }),
+      readAll: boardEnabled.inbox.readAll.handler(async ({ context }) =>
+        readAllInbox(deps.prisma, context.actor),
+      ),
     },
   };
 }

@@ -19,10 +19,10 @@ import {
   NATIVE_PORTS_FILE,
   NativeStackController,
   POSTGRES_IMAGE,
-  postgresAnswers,
 } from "./native-stack.js";
 import type { SpawnProcess } from "./native-stack-processes.js";
 import { restartDelay } from "./native-stack-processes.js";
+import { postgresAnswers } from "./postgres-ready.js";
 
 const TEMPLATE = `POSTGRES_USER=rakazo
 POSTGRES_PASSWORD=
@@ -110,7 +110,7 @@ function harness(
   const spawn: SpawnProcess = (_command, args, options) => {
     const child = new FakeChild(nextPid++, args, options.env);
     children.push(child);
-    if (args.join(" ") === `start --attach ${DATABASE_CONTAINER}`) {
+    if (args[0] === "start" && args[1] === "--attach") {
       const database = runtime.database;
       if (database) database.running = true;
       child.once("exit", () => {
@@ -142,7 +142,7 @@ function harness(
     const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
     if (binary !== CLI) return ok();
     const command = args.join(" ");
-    if (command === `inspect ${DATABASE_CONTAINER}`) {
+    if (args[0] === "inspect" && args[1]?.startsWith(DATABASE_CONTAINER)) {
       const database = runtime.database;
       if (!database)
         return { code: 1, stdout: "", stderr: `Error: container not found: ${DATABASE_CONTAINER}` };
@@ -229,6 +229,29 @@ describe("choosePort", () => {
 });
 
 describe("NativeStackController", () => {
+  it("isolates the database container and volume for an explicitly overridden profile", async () => {
+    const firstProfile = path.join(stackDir, "first");
+    const secondProfile = path.join(stackDir, "second");
+    const first = harness({
+      env: { RAKAZO_PERFORMANCE_USER_DATA: firstProfile },
+      stackDir: path.join(firstProfile, "stack"),
+    });
+    const second = harness({
+      env: { RAKAZO_PERFORMANCE_USER_DATA: secondProfile },
+      stackDir: path.join(secondProfile, "stack"),
+    });
+    const names = await Promise.all(
+      [first, second].map(async ({ deps, runs }) => {
+        expect((await new NativeStackController(deps).start()).phase).toBe("ready");
+        const args = runs.find((call) => call.args[0] === "create")!.args;
+        const name = args[args.indexOf("--name") + 1];
+        expect(name).toMatch(new RegExp(`^${DATABASE_CONTAINER}-[a-f0-9]{12}$`));
+        expect(args).toContain(`${name}:/var/lib/postgresql/data`);
+        return name;
+      }),
+    );
+    expect(names[0]).not.toBe(names[1]);
+  });
   it("offers a stop for a native stack reclaimed at a saved alias", async () => {
     const { deps } = harness();
     const stack = new NativeStackController({ ...deps, verifyAlias: async () => true });

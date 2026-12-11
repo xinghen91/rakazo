@@ -264,6 +264,12 @@ export function ArtifactsPage() {
             <Trans>Artifacts</Trans>
           </h1>
         </div>
+        <Link
+          to="/app/documents"
+          className={buttonVariants({ variant: "secondary", className: "app-no-drag" })}
+        >
+          <Trans>Document library</Trans>
+        </Link>
         {showFilters ? (
           <div className="app-no-drag flex flex-wrap items-center gap-2">
             <SearchToggle query={searchQuery} onQueryChange={setSearchQuery} />

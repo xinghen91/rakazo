@@ -13,6 +13,8 @@ export * from "./artifacts/board-live.js";
 export * from "./artifacts/calendar.js";
 export * from "./artifacts/collections.js";
 export * from "./artifacts/page-shares.js";
+export * from "./artifacts/ticket-workflows.js";
+export * from "./artifacts/ticket-events.js";
 export * from "./billing/billing.js";
 export * from "./billing/media-charges.js";
 export * from "./billing/model-credit-cap.js";

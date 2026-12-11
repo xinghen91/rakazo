@@ -33,6 +33,7 @@ export type BoardListProps = {
   moving?: boolean;
   onMove: (ticket: Ticket, status: TicketStatus) => void;
   onArchive: (ticket: Ticket) => void;
+  onViewConversations?: (ticket: Ticket) => void;
   onRefresh: () => Promise<void>;
 };
 
@@ -44,6 +45,7 @@ export function BoardList({
   moving = false,
   onMove,
   onArchive,
+  onViewConversations,
   onRefresh,
 }: BoardListProps) {
   const styles = useThemedStyles(createStyles);
@@ -85,6 +87,7 @@ export function BoardList({
               moving={moving}
               onMove={onMove}
               onArchive={onArchive}
+              onViewConversations={onViewConversations}
             />
           ))}
         </SettingsGroup>
@@ -99,7 +102,8 @@ function TicketMoveRow({
   moving,
   onMove,
   onArchive,
-}: Pick<BoardListProps, "onMove" | "onArchive"> & {
+  onViewConversations,
+}: Pick<BoardListProps, "onMove" | "onArchive" | "onViewConversations"> & {
   ticket: Ticket;
   colorScheme: ResolvedAppearance;
   moving: boolean;
@@ -120,12 +124,14 @@ function TicketMoveRow({
     <MenuView
       ref={menu}
       actions={[
+        ...(onViewConversations ? [{ id: "conversations", title: t`Ticket conversations` }] : []),
         ...statuses.map((status) => ({ id: status, title: ticketStatusLabel(status) })),
         ...archive,
       ]}
       colorScheme={colorScheme}
       onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "archive") onArchive(ticket);
+        if (nativeEvent.event === "conversations") onViewConversations?.(ticket);
+        else if (nativeEvent.event === "archive") onArchive(ticket);
         else {
           const status = TicketStatusSchema.safeParse(nativeEvent.event);
           if (status.success) onMove(ticket, status.data);

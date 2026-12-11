@@ -126,6 +126,12 @@ msgstr "{0, plural, one {Pokaż # obraz} few {Pokaż wszystkie # obrazy} many {P
 msgid "{0, plural, one {The code expires in about # minute.} other {The code expires in about # minutes.}}"
 msgstr "{0, plural, one {Kod wygaśnie za około # minutę.} few {Kod wygaśnie za około # minuty.} many {Kod wygaśnie za około # minut.} other {Kod wygaśnie za około # minuty.}}"
 
+#. placeholder {0}: ticket.title
+#. placeholder {1}: ticket.ref
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "{0} ({1})"
+msgstr ""
+
 #. placeholder {0}: file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
 msgid "{0} (max {ATTACHMENT_MAX_COUNT} attachments)"
@@ -223,6 +229,18 @@ msgstr "Liczba wystąpień: {0}"
 msgid "{0} of {1} left"
 msgstr "Pozostało {0} z {1}"
 
+#. placeholder {0}: last.completed
+#. placeholder {1}: last.total
+#. placeholder {2}: last.date
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0} of {1} tickets complete on {2}."
+msgstr ""
+
+#. placeholder {0}: row.rating
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "{0} of 5 stars"
+msgstr ""
+
 #. placeholder {0}: entry.label
 #: apps/web/src/pages/settings/OrganizationModelsSettings.tsx
 msgid "{0} options"
@@ -246,10 +264,26 @@ msgstr "Odpowiedź: {0}"
 msgid "{0} rollup hours"
 msgstr "Godziny podsumowań {0}"
 
+#. placeholder {0}: stats.data.snoozed
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} snoozed"
+msgstr ""
+
 #. placeholder {0}: parts.amount
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} TB"
 msgstr "{0} TB"
+
+#. placeholder {0}: row.typeUsageCount
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{0} types"
+msgstr ""
+
+#. placeholder {0}: stats.data.unread
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "{0} unread"
+msgstr ""
 
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -274,6 +308,12 @@ msgstr "{0}: {1}"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{0}: {1} tokens, {2}"
 msgstr "{0}: tokeny – {1}, {2}"
+
+#. placeholder {0}: plan.completed
+#. placeholder {1}: plan.tickets
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "{0}/{1} complete"
+msgstr ""
 
 #. placeholder {0}: Math.round(Math.max(0, 100 - used))
 #: apps/web/src/components/billing/PlanUsage.tsx
@@ -466,6 +506,11 @@ msgstr "Wymagają uwagi: {count}"
 msgid "{count} on"
 msgstr "Włączone: {count}"
 
+#. placeholder {0}: count === 1 ? "" : "s"
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "{count} ticket{0}"
+msgstr ""
+
 #: apps/mobile/components/inbox/unread-jump-overlay.tsx
 msgid "{count} unread"
 msgstr "Nieprzeczytane: {count}"
@@ -604,6 +649,10 @@ msgstr "{name} (kopia)"
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "{name} (could not read)"
 msgstr "{name} (nie udało się odczytać)"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "{name} (crew)"
+msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{name} (deleted)"
@@ -1285,6 +1334,13 @@ msgstr "Konta"
 msgid "action"
 msgstr "akcja"
 
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Actions"
+msgstr ""
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: page.title
 #. placeholder {0}: section.name
@@ -1324,6 +1380,7 @@ msgstr "Aktywne: {name}"
 #: apps/web/src/components/vault/VaultItemActivity.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "Activity"
 msgstr "Aktywność"
 
@@ -1504,6 +1561,7 @@ msgstr "Dodaj model zapasowy"
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/web/src/components/vault/LoginFieldsInput.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
 msgid "Add field"
 msgstr "Dodaj pole"
 
@@ -1519,6 +1577,10 @@ msgstr "Dodaj element"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Add label"
 msgstr "Dodaj etykietę"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Add link type"
+msgstr ""
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Add login"
@@ -1541,6 +1603,10 @@ msgstr "Dodaj model"
 msgid "Add open work"
 msgstr "Dodaj zadanie w toku"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Add option"
+msgstr ""
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Add other sites"
@@ -1553,11 +1619,19 @@ msgstr "Dodaj inne witryny"
 msgid "Add passkey"
 msgstr "Dodaj klucz dostępu"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Add plan"
+msgstr ""
+
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/model-providers.tsx
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Add provider"
 msgstr "Dodaj dostawcę"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Add relationship"
+msgstr ""
 
 #: apps/mobile/lib/personal-calendar/device-calendar.ts
 msgid "Add reminder?"
@@ -1587,9 +1661,17 @@ msgstr "Dodaj serwer…"
 msgid "Add skills"
 msgstr "Dodaj umiejętności"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Add status"
+msgstr ""
+
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Add the OAuth client's authorization server."
 msgstr "Dodaj serwer autoryzacji klienta OAuth."
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Add ticket type"
+msgstr ""
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Add to routine"
@@ -1681,7 +1763,9 @@ msgstr "Zaawansowane..."
 msgid "Agenda"
 msgstr "Plan dnia"
 
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/thread/thread-list-controls.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
 msgid "Agent"
 msgstr "Agent"
 
@@ -1728,6 +1812,8 @@ msgstr "Użycie AI w tym miesiącu"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "All"
 msgstr "Wszystkie"
 
@@ -1779,7 +1865,9 @@ msgid "All statuses"
 msgstr "Wszystkie statusy"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "All tickets"
 msgstr "Wszystkie zgłoszenia"
 
@@ -2036,9 +2124,29 @@ msgstr "Anthropic Messages"
 msgid "Any"
 msgstr "Dowolne"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any custom field"
+msgstr ""
+
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Any model, with your own key"
 msgstr "Dowolny model z własnym kluczem"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any owner"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any stage"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Any triage state"
+msgstr ""
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 msgid "Anyone at @{domain}"
@@ -2134,6 +2242,10 @@ msgstr "Zacznie obowiązywać przy następnym uruchomieniu."
 msgid "Apply"
 msgstr "Zastosuj"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Apply filter"
+msgstr ""
+
 #: apps/mobile/lib/cards/ask-action-label.ts
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Apply now"
@@ -2215,12 +2327,26 @@ msgstr "Aplikacje"
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archive"
 msgstr "Archiwizuj"
 
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Archive (e)"
 msgstr "Archiwizuj (e)"
+
+#. placeholder {0}: archiving.name
+#. placeholder {0}: row.name
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive {0}?"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Archive field"
+msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record"
@@ -2229,6 +2355,10 @@ msgstr "Archiwizuj rekord"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 msgid "Archive record?"
 msgstr "Zarchiwizować rekord?"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Archive status"
+msgstr ""
 
 #: apps/mobile/lib/board/board-list.ios.tsx
 #: apps/mobile/lib/board/board-list.tsx
@@ -2245,12 +2375,16 @@ msgstr "zarchiwizowane"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/board.tsx
 #: apps/mobile/app/mail/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/components/inbox/inbox-rows.tsx
 #: apps/web/src/components/vault/VaultItemAccess.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
 #: apps/web/src/pages/space/Mail.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Archived"
 msgstr "Zarchiwizowane"
 
@@ -2324,6 +2458,14 @@ msgstr "Uśpiony"
 msgid "Assign an MCP server to this bot first"
 msgstr "Najpierw przypisz serwer MCP do tego bota"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Assign to a project or sprint"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Assignee"
+msgstr ""
+
 #: packages/i18n/src/phone-call.ts
 msgid "Assistant"
 msgstr "Asystent"
@@ -2339,6 +2481,10 @@ msgstr "o {times} i {last}"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "at {timeSelect}"
 msgstr "godz. {timeSelect}"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Attach a file"
+msgstr ""
 
 #: apps/web/src/pages/shell/composer/composer.tsx
 msgid "Attach as file"
@@ -2420,6 +2566,11 @@ msgstr "Autodołączanie"
 msgid "Automated senders"
 msgstr "Automatyczni nadawcy"
 
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/Board.tsx
+msgid "Automations"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Available after saving"
 msgstr "Dostępne po zapisaniu"
@@ -2429,10 +2580,18 @@ msgstr "Dostępne po zapisaniu"
 msgid "Available credits"
 msgstr "Dostępne środki"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available for new tickets"
+msgstr ""
+
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
 msgid "Available in"
 msgstr "Dostępne w"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Available statuses"
+msgstr ""
 
 #: apps/mobile/components/integrations/connection-owner-picker.tsx
 #: apps/web/src/components/integrations/connection-owner-picker.tsx
@@ -2486,7 +2645,9 @@ msgstr "Poza domem"
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Back"
 msgstr "Wstecz"
 
@@ -2501,6 +2662,11 @@ msgstr "Wstecz lub dalej"
 #: apps/mobile/app/sign-in.tsx
 msgid "Back to {email}"
 msgstr "Wróć do {email}"
+
+#: apps/web/src/pages/space/Automations.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Back to board"
+msgstr ""
 
 #: apps/web/src/components/pages/PageNotice.tsx
 msgid "Back to chat"
@@ -2537,6 +2703,11 @@ msgstr "Wróć do spotkań"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Back to sign in"
 msgstr "Wróć do logowania"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Backlog"
+msgstr ""
 
 #: apps/mobile/app/(settings)/organization/models.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -2615,12 +2786,30 @@ msgstr "Zablokuj"
 msgid "Blocked"
 msgstr "Zablokowane"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocked by"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocked by"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "blocks"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Blocks"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/board.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 #: packages/i18n/src/workspace-apps.ts
 msgid "Board"
 msgstr "Tablica"
@@ -2628,6 +2817,11 @@ msgstr "Tablica"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Board view"
 msgstr "Widok tablicy"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Boolean"
+msgstr ""
 
 #: apps/web/src/pages/shell/computers/use-computer-controls.tsx
 #: packages/i18n/src/computer-preview.ts
@@ -2690,6 +2884,10 @@ msgstr "Poproszono bota o wersję roboczą"
 #: apps/web/src/components/vault/BotEmailAddresses.tsx
 msgid "Bot email addresses"
 msgstr "Adresy e-mail botów"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Bot executor"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Bot is watching, not acting"
@@ -2844,8 +3042,13 @@ msgstr "Zgłoszenie błędu wysłane"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Built-in"
 msgstr "Wbudowane"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Burn-up"
+msgstr ""
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -3065,8 +3268,17 @@ msgstr "Nie odczytuje obrazów"
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Cancel"
 msgstr "Anuluj"
 
@@ -3095,6 +3307,9 @@ msgid "Cancel reply"
 msgstr "Anuluj odpowiedź"
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Canceled"
 msgstr "Anulowano"
 
@@ -3148,6 +3363,7 @@ msgid "Cards"
 msgstr "Karty"
 
 #: apps/mobile/app/(settings)/integrations.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Category"
 msgstr "Kategoria"
 
@@ -3197,11 +3413,23 @@ msgstr "Zmień plan"
 msgid "Change server"
 msgstr "Zmień serwer"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Changed the assignee"
+msgstr ""
+
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Changelog"
 msgstr "Lista zmian"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Changes"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Changing the key or type affects every ticket type that binds this field."
+msgstr ""
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Changing…"
@@ -3261,7 +3489,7 @@ msgid "Chat Settings"
 msgstr "Ustawienia czatu"
 
 #. placeholder {0}: ownerBot.name
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Chat with {0}"
 msgstr "Czat z {0}"
 
@@ -3354,6 +3582,10 @@ msgstr "Sprawdzanie lokalnego interfejsu CLI…"
 msgid "Checking…"
 msgstr "Sprawdzanie…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Child ticket"
+msgstr ""
+
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
 msgstr "Wybierz"
@@ -3365,6 +3597,30 @@ msgstr "Wybierz plik .zip lub plik eksportu"
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Wybierz kształt i kolor bota lub prześlij obraz"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Choose a conversation"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a document file."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a file between 1 byte and 1 MB."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Choose a file no larger than 256 KB."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Choose a JSON file under 2 MB."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Choose a JSON file under 4 MB."
+msgstr ""
 
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
@@ -3400,6 +3656,14 @@ msgstr "Wybierz dostawcę"
 msgid "Choose a section"
 msgstr "Wybierz sekcję"
 
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Choose a space"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Choose a ticket"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Choose a valid end date"
 msgstr "Wybierz prawidłową datę zakończenia"
@@ -3411,6 +3675,10 @@ msgstr "Wybierz prawidłową datę rozpoczęcia"
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose a value"
 msgstr "Wybierz wartość"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Choose an agent or crew"
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
 msgid "Choose an event"
@@ -3508,6 +3776,7 @@ msgstr "Uporządkuj"
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/components/messages/SecretAskCard.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Clear"
 msgstr "Wyczyść"
 
@@ -3539,6 +3808,14 @@ msgstr "Wyczyść filtr {label}"
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Clear filters"
 msgstr "Wyczyść filtry"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Clear plan filter"
+msgstr ""
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Cleared"
+msgstr ""
 
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Clearing…"
@@ -3707,6 +3984,7 @@ msgstr "Zwiń {name}"
 
 #: apps/mobile/components/bots/bot-look-picker.tsx
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Color"
 msgstr "Kolor"
 
@@ -3739,7 +4017,7 @@ msgstr "Menu poleceń"
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 #: apps/web/src/components/pages/PageReviewComments.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Comment"
 msgstr "Komentarz"
 
@@ -3750,6 +4028,10 @@ msgstr "Akcje komentarza"
 #: apps/web/src/pages/shell/composer/composer-quotes.tsx
 msgid "Comment on: {excerpt}"
 msgstr "Skomentuj: {excerpt}"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Commented"
+msgstr ""
 
 #: apps/mobile/app/page-review.tsx
 #: apps/web/src/components/pages/PageReviewHost.tsx
@@ -3777,8 +4059,15 @@ msgstr "Oznaczyć przypomnienie jako wykonane?"
 
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Completed"
 msgstr "Ukończono"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Completed a run"
+msgstr ""
 
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Compose"
@@ -3862,6 +4151,10 @@ msgstr "Komputery są dostępne. Odśwież stronę lub otwórz bota, aby kontynu
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
 msgid "Computers are off on this server."
 msgstr "Komputery są wyłączone na tym serwerze."
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Configuration sections"
+msgstr ""
 
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -4406,14 +4699,30 @@ msgstr "Nie udało się zatwierdzić tego serwera"
 msgid "Could not archive bot"
 msgstr "Nie udało się zarchiwizować bota"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not archive field"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not archive link type"
+msgstr ""
+
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Could not archive record"
 msgstr "Nie udało się zarchiwizować rekordu"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not archive status"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
 msgid "Could not archive the ticket"
 msgstr "Nie udało się zarchiwizować zgłoszenia"
+
+#: apps/web/src/pages/space/TicketAttachments.tsx
+msgid "Could not attach file"
+msgstr ""
 
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Could not attach files"
@@ -4678,6 +4987,10 @@ msgstr "Nie udało się usunąć konta"
 msgid "Could not delete bot"
 msgstr "Nie udało się usunąć bota"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not delete document"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not delete entry"
 msgstr "Nie udało się usunąć wpisu"
@@ -4835,6 +5148,14 @@ msgstr "Nie udało się tego usłyszeć."
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "Could not import"
 msgstr "Nie udało się zaimportować"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not import documents"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Could not import tickets"
+msgstr ""
 
 #: apps/web/src/pages/plugins/PluginsOverlay.tsx
 msgid "Could not install connector"
@@ -5069,6 +5390,7 @@ msgstr "Nie udało się wczytać rutyn"
 
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Could not load run history"
 msgstr "Nie udało się wczytać historii uruchomień"
 
@@ -5155,7 +5477,12 @@ msgstr "Nie udało się wczytać Twoich umiejętności"
 msgid "Could not log out. Try again."
 msgstr "Nie udało się wylogować. Spróbuj ponownie."
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Could not move document"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
 msgid "Could not move the ticket"
 msgstr "Nie udało się przenieść zadania"
 
@@ -5351,6 +5678,10 @@ msgstr "Nie udało się usunąć elementu"
 msgid "Could not remove the server"
 msgstr "Nie udało się usunąć serwera"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not remove view"
+msgstr ""
+
 #: apps/mobile/components/integrations/use-connection-actions.ts
 #: apps/web/src/pages/model-settings/providers-section.tsx
 #: apps/web/src/pages/plugins/use-plugin-connections.ts
@@ -5378,6 +5709,10 @@ msgstr "Nie udało się zmienić nazwy tej strony. Spróbuj ponownie."
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not render chart"
 msgstr "Nie udało się wyświetlić wykresu"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not reorder statuses"
+msgstr ""
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Could not reset password"
@@ -5466,10 +5801,26 @@ msgstr "Nie udało się zapisać routingu przeglądarki"
 msgid "Could not save computer settings"
 msgstr "Nie udało się zapisać ustawień komputera"
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Could not save document library"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Could not save field"
+msgstr ""
+
 #: apps/mobile/app/group-settings.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Could not save group"
 msgstr "Nie udało się zapisać grupy"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Could not save link type"
+msgstr ""
 
 #: apps/mobile/components/models/media-model-settings.tsx
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
@@ -5493,6 +5844,10 @@ msgstr "Nie udało się zapisać modelu organizacji"
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 msgid "Could not save permission"
 msgstr "Nie udało się zapisać uprawnienia"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not save plan"
+msgstr ""
 
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -5521,6 +5876,10 @@ msgstr "Nie udało się zapisać umiejętności"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Could not save spending limit"
 msgstr "Nie udało się zapisać limitu wydatków"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Could not save status"
+msgstr ""
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Could not save that choice"
@@ -5560,6 +5919,10 @@ msgstr "Nie udało się zapisać danych uwierzytelniających"
 msgid "Could not save the default space"
 msgstr "Nie udało się zapisać domyślnej przestrzeni"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Could not save the evaluation"
+msgstr ""
+
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the previous server session"
 msgstr "Nie udało się zapisać sesji poprzedniego serwera"
@@ -5571,6 +5934,18 @@ msgstr "Nie udało się zapisać adresu serwera"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Nie udało się zapisać tego wyboru"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Could not save ticket fields"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Could not save ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Could not save view"
+msgstr ""
 
 #: apps/mobile/lib/api/user-error.ts
 #: apps/mobile/lib/auth/api-auth.ts
@@ -5734,6 +6109,10 @@ msgstr "Nie udało się przesłać odpowiedzi"
 msgid "Could not submit this answer"
 msgstr "Nie udało się wysłać tej odpowiedzi"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Could not summon an agent"
+msgstr ""
+
 #: apps/mobile/components/settings/space-bots-model.tsx
 #: apps/web/src/pages/model-settings/space-bots-model.tsx
 msgid "Could not switch {failedNames}. Try again."
@@ -5753,11 +6132,14 @@ msgstr "Nie udało się przełączyć serwera"
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/index.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/thread.tsx
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/mobile/lib/spaces/organizations.ts
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Could not switch spaces"
 msgstr "Nie udało się zmienić przestrzeni"
 
@@ -5792,6 +6174,10 @@ msgstr "Nie udało się zaktualizować"
 msgid "Could not update allowed domains"
 msgstr "Nie udało się zaktualizować dozwolonych domen"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Could not update automation"
+msgstr ""
+
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Could not update billing"
@@ -5825,6 +6211,10 @@ msgstr "Nie udało się zaktualizować rozmowy"
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Could not update entry"
 msgstr "Nie udało się zaktualizować wpisu"
+
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Could not update linked conversations"
+msgstr ""
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -5864,6 +6254,18 @@ msgstr "Nie udało się zaktualizować rutyny"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not update the default memory scope"
 msgstr "Nie udało się zaktualizować domyślnego zakresu pamięci"
+
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Could not update the notification"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Could not update ticket links"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Could not update ticket plan"
+msgstr ""
 
 #: apps/mobile/app/(settings)/wallet.tsx
 msgid "Could not update wallet"
@@ -6032,8 +6434,8 @@ msgstr "Kraj"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Create"
 msgstr "Utwórz"
 
@@ -6046,10 +6448,6 @@ msgstr "Utwórz klienta OAuth {0}"
 #: apps/mobile/components/integrations/mcp-oauth-client-setup.tsx
 msgid "Create {name} OAuth client"
 msgstr "Utwórz klienta OAuth {name}"
-
-#: apps/mobile/lib/board/new-ticket-sheet.tsx
-msgid "Create a bot first to assign tickets."
-msgstr "Najpierw utwórz bota, aby przypisywać zgłoszenia."
 
 #: apps/mobile/app/collections/index.tsx
 #: apps/web/src/pages/space/Collections.tsx
@@ -6134,6 +6532,10 @@ msgstr "Utworzono"
 msgid "Created routine \"{name}\""
 msgstr "Utworzono rutynę \"{name}\""
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Created the ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-group.tsx
@@ -6179,6 +6581,18 @@ msgstr "Środki"
 msgid "Credits ($)"
 msgstr "Środki ($)"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Crew"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Crew evaluation"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Crew executor"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/mobile/app/collections/index.tsx
@@ -6196,6 +6610,14 @@ msgstr "Cron"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "Cron expression"
 msgstr "Wyrażenie cron"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV content"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "CSV table"
+msgstr ""
 
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
@@ -6220,6 +6642,10 @@ msgstr "Obecny plan"
 #: apps/web/src/pages/shell/bots/custom-avatars-option.tsx
 msgid "Custom"
 msgstr "Własny"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Custom color"
+msgstr ""
 
 #: apps/mobile/components/integrations/use-custom-source-form.ts
 msgid "Custom connector"
@@ -6287,6 +6713,8 @@ msgstr "Dane"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/web/src/components/views/table-view.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Date"
 msgstr "Data"
 
@@ -6315,6 +6743,10 @@ msgstr "Codzienna praca"
 #: packages/i18n/src/cron.ts
 msgid "days"
 msgstr "dni"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Days left"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/components/bots/memory-suggestions.tsx
@@ -6345,6 +6777,8 @@ msgstr "Odrzucono"
 #: apps/web/src/pages/model-settings/role-model-picker.tsx
 #: apps/web/src/pages/plugins/tool-permissions.tsx
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Default"
 msgstr "Domyślne"
 
@@ -6368,6 +6802,18 @@ msgstr "Domyślny model"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Default scope"
 msgstr "Domyślny zakres"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default stage"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Default ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Define fields once, then bind them to ticket types. Each type sets its own required flag."
+msgstr ""
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/memory-note.tsx
@@ -6406,6 +6852,7 @@ msgstr "Domyślny zakres"
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete"
@@ -6434,12 +6881,14 @@ msgstr "Usunąć \"{name}\"?"
 msgid "Delete {0}"
 msgstr "Usuń {0}"
 
+#. placeholder {0}: archiving.name
 #. placeholder {0}: bot.name
-#. placeholder {0}: deleting.name
-#. placeholder {0}: item.name
+#. placeholder {0}: deleteItem.name
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
 msgid "Delete {0}?"
 msgstr "Usunąć {0}?"
 
@@ -6491,6 +6940,14 @@ msgstr "Usuń etykietę {0}"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Delete label?"
 msgstr "Usunąć etykietę?"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Delete library"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Delete link type"
+msgstr ""
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Delete login"
@@ -6607,7 +7064,11 @@ msgid "Deny"
 msgstr "Odmów"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Description"
 msgstr "Opis"
 
@@ -6631,6 +7092,14 @@ msgstr "Identyfikator pulpitu"
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Desktop update"
 msgstr "Aktualizacja aplikacji komputerowej"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Destination folder"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Destination space"
+msgstr ""
 
 #: apps/mobile/components/thread/thread-error-notice.tsx
 #: apps/web/src/pages/routines/RoutineRunHistory.tsx
@@ -6861,10 +7330,36 @@ msgstr "Wyświetlana nazwa"
 msgid "Docs"
 msgstr "Dokumentacja"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document"
+msgstr ""
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document actions for {0}"
+msgstr ""
+
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Document changed. Reopen to edit the latest version."
 msgstr "Dokument się zmienił. Otwórz go ponownie, aby edytować najnowszą wersję."
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document file"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document import file"
+msgstr ""
+
+#: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Document library"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Document type"
+msgstr ""
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -6921,6 +7416,7 @@ msgstr "Niższy plan od odnowienia"
 #: apps/mobile/app/artifact.tsx
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Download"
 msgstr "Pobierz"
@@ -6932,6 +7428,7 @@ msgstr "Pobierz {0}"
 
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 msgid "Download {name}"
 msgstr "Pobierz {name}"
 
@@ -6942,6 +7439,10 @@ msgstr "Pobierz CSV"
 #: apps/web/src/components/pages/DownloadPdfButton.tsx
 msgid "Download PDF"
 msgstr "Pobierz PDF"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Download the CSV for the full table."
+msgstr ""
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Downloading…"
@@ -6970,6 +7471,8 @@ msgstr "Rysuj"
 
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Duplicate"
 msgstr "Duplikuj"
 
@@ -7008,6 +7511,8 @@ msgstr "Wcześniejsza wersja"
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Edit"
 msgstr "Edytuj"
 
@@ -7020,9 +7525,22 @@ msgstr "Edytuj awatar"
 msgid "Edit client for {0}"
 msgstr "Edytuj klienta dla {0}"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Edit document"
+msgstr ""
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Edit entry"
 msgstr "Edytuj wpis"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Edit field"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Edit link type"
+msgstr ""
 
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/mobile/app/bot-settings.tsx
@@ -7050,6 +7568,10 @@ msgstr "Edytuj rekord"
 msgid "Edit routine"
 msgstr "Edytuj rutynę"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Edit status"
+msgstr ""
+
 #: apps/mobile/components/bots/memory-suggestions.tsx
 #: apps/web/src/pages/shell/bots/memory-suggestions-section.tsx
 msgid "Edit suggestion"
@@ -7067,6 +7589,7 @@ msgstr "Edytuj sugestię"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 #: apps/web/src/pages/auth/Auth.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Email"
 msgstr "E-mail"
 
@@ -7139,8 +7662,13 @@ msgid "End call"
 msgstr "Zakończ połączenie"
 
 #: apps/mobile/components/routines/routine-end-date.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "End date"
 msgstr "Data zakończenia"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "End date must be on or after the start date."
+msgstr ""
 
 #: apps/mobile/components/cards/PhoneCallCard.tsx
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
@@ -7264,6 +7792,7 @@ msgstr "Zmienne środowiskowe: {names}"
 
 #: apps/web/src/lib/chat/roster-status.ts
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Error"
 msgstr "Błąd"
 
@@ -7353,6 +7882,10 @@ msgstr "Co poniedziałek"
 msgid "Every site"
 msgstr "Każda strona"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Every ticket type that offers this status shows the change at once."
+msgstr ""
+
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
 msgstr "Wszyscy tutaj widzą jej czaty, boty i pamięć"
@@ -7373,6 +7906,10 @@ msgstr "Np. Projekt Falcon"
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 msgid "exact-model-id"
 msgstr "dokladny-identyfikator-modelu"
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Existing links between tickets keep their key. This cannot be undone."
+msgstr ""
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Expand"
@@ -7534,6 +8071,16 @@ msgstr "Opinia wysłana"
 msgid "Feet"
 msgstr "Stopy"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Field saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Fields"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Fields to compare (optional)"
 msgstr "Pola do porównania (opcjonalnie)"
@@ -7542,6 +8089,7 @@ msgstr "Pola do porównania (opcjonalnie)"
 #: apps/mobile/components/thread/message-bubble.tsx
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: packages/i18n/src/search.ts
 msgid "File"
 msgstr "Plik"
@@ -7571,9 +8119,25 @@ msgstr "Filtruj boty"
 msgid "Filter by bot"
 msgstr "Filtruj według bota"
 
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by custom field"
+msgstr ""
+
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by date"
 msgstr "Filtruj według daty"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by owner"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by stage"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter by ticket type"
+msgstr ""
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
@@ -7581,9 +8145,15 @@ msgid "Filter by who made it"
 msgstr "Filtruj według autora"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Filter tickets"
 msgstr "Filtruj zgłoszenia"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Filter triage"
+msgstr ""
 
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 msgid "Filters"
@@ -7632,6 +8202,10 @@ msgstr "Dokończ konfigurację"
 msgid "Finish signing in to {0} in the browser. If the connection stays pending, select Reconnect."
 msgstr "Dokończ logowanie do {0} w przeglądarce. Jeśli połączenie nadal oczekuje, wybierz Połącz ponownie."
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Finish triage"
+msgstr ""
+
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/CloudAgentCard.tsx
 msgid "finished"
@@ -7653,6 +8227,10 @@ msgstr "Kwiat"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Focus message"
 msgstr "Przejdź do wiadomości"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Folder"
+msgstr ""
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
@@ -7745,6 +8323,10 @@ msgstr "Token bramy"
 msgid "Gateway URL"
 msgstr "Adres URL bramy"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Gather tickets from several spaces into one project. Only spaces in this organization can join."
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -7809,6 +8391,10 @@ msgstr "Przygotowywanie"
 msgid "Git event"
 msgstr "Zdarzenie Git"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "GitHub"
+msgstr ""
+
 #: apps/mobile/lib/api/client-update.ts
 msgid "GitHub APK"
 msgstr "GitHub APK"
@@ -7822,6 +8408,10 @@ msgstr "Dodaj adres e-mail w ustawieniach bota, aby czytać i wysyłać tutaj wi
 #: apps/web/src/components/spaces/InviteDialog.tsx
 msgid "Give a friend {weeks} weeks free"
 msgstr "Podaruj znajomemu {weeks} tyg. za darmo"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Give an agent a schedule or an event to react to, and it runs on its own."
+msgstr ""
 
 #: apps/web/src/pages/NotFound.tsx
 msgid "Go home"
@@ -8022,6 +8612,7 @@ msgid "Hidden from the bot"
 msgstr "Ukryte przed botem"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Hide"
 msgstr "Ukryj"
 
@@ -8032,6 +8623,10 @@ msgstr "Ukryj {field}"
 #: apps/mobile/components/thread/message-bubble.tsx
 msgid "Hide {label}"
 msgstr "Ukryj {label}"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Hide burn-up"
+msgstr ""
 
 #: apps/mobile/components/inbox/inbox-header.tsx
 msgid "Hide chats"
@@ -8185,6 +8780,10 @@ msgstr "Gotowe"
 msgid "Icon set"
 msgstr "Zestaw ikon"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Ideal"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "If something goes wrong"
 msgstr "Jeśli coś pójdzie nie tak"
@@ -8234,6 +8833,7 @@ msgstr "Obrazy i wideo"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/components/vault/VaultImport.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
 msgid "Import"
 msgstr "Importuj"
 
@@ -8265,11 +8865,50 @@ msgstr "Importuj CSV"
 msgid "Import data"
 msgstr "Importuj dane"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Import documents"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Import tickets"
+msgstr ""
+
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
 msgid "Imported"
 msgstr "Zaimportowano"
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Imported {added} documents and skipped {skipped} existing entries."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {attachmentsCreated} attachments."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {conversationsCreated} conversations."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {created} tickets and {plansCreated} plans. Already imported tickets: {skipped}."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported {linksCreated} ticket relationships."
+msgstr ""
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Imported history"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Imported: {created}. Already imported: {skipped}."
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/pages/shell/bots/bot-export-picker.tsx
@@ -8283,7 +8922,10 @@ msgstr "W trakcie połączenia · {clock}"
 #: apps/mobile/lib/board/board.ts
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
 #: apps/web/src/pages/space/ticket-status.ts
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "In progress"
 msgstr "W toku"
 
@@ -8323,10 +8965,13 @@ msgid "In your browser, sign in and paste this code when asked. Then return to R
 msgstr "W przeglądarce zaloguj się i wklej ten kod, gdy pojawi się prośba. Następnie wróć do Rakazo."
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Inactive"
 msgstr "Nieaktywne"
 
 #: apps/mobile/app/mail/index.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Inbox"
 msgstr "Odebrane"
@@ -8515,6 +9160,14 @@ msgstr "Zaproszony"
 msgid "invoice, past due"
 msgstr "faktura, po terminie"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Inward description"
+msgstr ""
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Isolated"
 msgstr "Odizolowane"
@@ -8535,6 +9188,10 @@ msgstr "Nie udało się otworzyć. Spróbuj ponownie z paska bocznego."
 #: apps/web/src/pages/PageAppPage.tsx
 msgid "It may have been deleted, or it belongs to someone else."
 msgstr "Mogła zostać usunięta lub należy do kogoś innego."
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "It takes a new number there"
+msgstr ""
 
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
@@ -8659,6 +9316,11 @@ msgstr "Zachowaj wspomnienia"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Keep tool results whole"
 msgstr "Zachowuj pełne wyniki narzędzi"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Key"
+msgstr ""
 
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 msgid "Key name"
@@ -8814,6 +9476,31 @@ msgstr "Pozwól botom odczytywać użycie aplikacji"
 msgid "Let bots use this computer"
 msgstr "Pozwól botom używać tego komputera"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Libraries"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library access"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library creator and space owners"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library name"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Library root"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Library settings"
+msgstr ""
+
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
@@ -8847,6 +9534,10 @@ msgstr "Połącz {0}"
 msgid "Link {providerName}"
 msgstr "Połącz {providerName}"
 
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Link conversation"
+msgstr ""
+
 #: apps/web/src/components/pages/PublicPageShell.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Link copied"
@@ -8856,6 +9547,27 @@ msgstr "Skopiowano link"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Link DMs"
 msgstr "Połącz wiadomości prywatne"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Link ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link type saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+msgid "Link types"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Link types describe how two tickets relate, read in both directions."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Linked another ticket"
+msgstr ""
 
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Linked records"
@@ -8891,6 +9603,10 @@ msgstr "Nasłuchiwanie…"
 msgid "Live board updates are unavailable."
 msgstr "Aktualizacje tablicy na żywo są niedostępne."
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Live document updates are unavailable."
+msgstr ""
+
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Live update settings"
 msgstr "Ustawienia aktualizacji na żywo"
@@ -8904,8 +9620,10 @@ msgstr "Stan pracy na żywo"
 msgid "Load earlier messages"
 msgstr "Wczytaj wcześniejsze wiadomości"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/components/audit/AuditLog.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Load more"
 msgstr "Wczytaj więcej"
 
@@ -8921,6 +9639,9 @@ msgstr "Automatycznie wczytuj obrazy z sieci"
 
 #: apps/mobile/components/ui/loading-indicator.tsx
 #: apps/web/src/components/I18nBootstrap.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Loading"
 msgstr "Wczytywanie"
 
@@ -9037,6 +9758,7 @@ msgstr "Wczytywanie dostawców głosu…"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/chat/transcript.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/computer-usage.ts
 msgid "Loading…"
 msgstr "Wczytywanie…"
@@ -9382,6 +10104,12 @@ msgstr "Link do spotkania"
 msgid "Meetings"
 msgstr "Spotkania"
 
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Member"
 msgstr "Członek"
@@ -9462,6 +10190,7 @@ msgstr "Wzmianki: {mentions}"
 #: apps/web/src/pages/shell/chat/chat-shared.ts
 #: apps/web/src/pages/shell/chat/message-pins.tsx
 #: apps/web/src/pages/shell/composer/composer.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 #: packages/i18n/src/search.ts
 msgid "Message"
@@ -9743,8 +10472,19 @@ msgstr "Więcej dostawców"
 msgid "Morning briefing"
 msgstr "Poranne podsumowanie"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move"
+msgstr ""
+
+#. placeholder {0}: item.name
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Move {0}"
+msgstr ""
+
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move down"
 msgstr "Przenieś w dół"
 
@@ -9763,6 +10503,14 @@ msgstr "Przenieś je do wspólnej pamięci."
 msgid "Move to"
 msgstr "Przenieś do"
 
+#: apps/web/src/pages/space/board-views.tsx
+msgid "Move to {name}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketMoveSpace.tsx
+msgid "Move to another space"
+msgstr ""
+
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 #: apps/web/src/pages/space/mail/MailViewers.tsx
@@ -9775,8 +10523,24 @@ msgstr "Przenieś do odebranych (e)"
 
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
 msgid "Move up"
 msgstr "Przenieś w górę"
+
+#. placeholder {0}: String(meta.fromStatus ?? "")
+#. placeholder {1}: String(meta.toStatus ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved from {0} to {1}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Moved the ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Multiple select"
+msgstr ""
 
 #: apps/mobile/components/calls/CallCard.tsx
 #: apps/web/src/components/call/CallCard.tsx
@@ -9786,6 +10550,23 @@ msgstr "Wycisz"
 #: apps/web/src/components/call/CallCard.tsx
 msgid "Muted"
 msgstr "Wyciszono"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "My documents"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "My tickets"
+msgstr ""
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+msgid "My tickets across spaces"
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/mobile/app/(settings)/mcp-server.tsx
@@ -9824,7 +10605,12 @@ msgstr "Wyciszono"
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Name"
 msgstr "Nazwa"
@@ -9918,6 +10704,11 @@ msgstr "Wymaga zalogowania"
 msgid "Needs takeover"
 msgstr "Wymaga przejęcia kontroli"
 
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Needs triage"
+msgstr ""
+
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
 #: apps/web/src/lib/chat/roster-status.ts
@@ -9927,6 +10718,10 @@ msgstr "Potrzebuje Cię"
 #: packages/i18n/src/import-need.ts
 msgid "Needs: {names}"
 msgstr "Wymaga: {names}"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Never"
+msgstr ""
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -9948,6 +10743,10 @@ msgstr "Nowe"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New API key"
 msgstr "Nowy klucz API"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "New automation"
+msgstr ""
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 msgid "New bearer token"
@@ -9974,6 +10773,16 @@ msgstr "Nowa karta"
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "New contact"
 msgstr "Nowy kontakt"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "New document library"
+msgstr ""
 
 #: apps/web/src/pages/space/mail/MailViewers.tsx
 msgid "New email"
@@ -10095,6 +10904,7 @@ msgstr "Nowa przestrzeń"
 #: apps/mobile/app/board.tsx
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "New ticket"
 msgstr "Nowe zgłoszenie"
 
@@ -10160,7 +10970,10 @@ msgid "Next week"
 msgstr "W przyszłym tygodniu"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "No"
 msgstr "Nie"
 
@@ -10199,6 +11012,14 @@ msgstr "Bez uwierzytelniania"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "No authentication"
 msgstr "Bez uwierzytelniania"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations match this filter"
+msgstr ""
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "No automations yet"
+msgstr ""
 
 #: apps/mobile/app/mail/index.tsx
 #: apps/web/src/pages/space/Mail.tsx
@@ -10246,10 +11067,30 @@ msgstr "Brak rozmów"
 msgid "No CRM lists yet"
 msgstr "Brak list CRM"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No documents found"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "No fields yet"
+msgstr ""
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/web/src/components/credential-providers/ProviderLogins.tsx
 msgid "No items yet."
 msgstr "Nie ma jeszcze elementów."
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "No libraries yet"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "No link types yet"
+msgstr ""
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+msgid "No linked conversations"
+msgstr ""
 
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 msgid "No local network IP was found. Connect this computer to Wi-Fi or Ethernet."
@@ -10297,7 +11138,9 @@ msgid "No matching models"
 msgstr "Brak pasujących modeli"
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "No matching tickets"
 msgstr "Brak pasujących zgłoszeń"
 
@@ -10321,9 +11164,21 @@ msgstr "Nie ma jeszcze wiadomości"
 msgid "No model catalog is available."
 msgstr "Brak dostępnego katalogu modeli."
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "No notifications"
+msgstr ""
+
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
 msgstr "Nie znaleziono dokumentu OpenClaw, Hermes ani agenta."
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization fields yet."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "No organization statuses yet."
+msgstr ""
 
 #: apps/web/src/components/pages/PagesList.tsx
 msgid "No pages match “{query}”."
@@ -10391,6 +11246,7 @@ msgstr "Żadne uruchomienie nie pasuje do tych filtrów."
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/mobile/components/routines/routine-run-history.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "No runs yet"
 msgstr "Brak uruchomień"
 
@@ -10419,9 +11275,22 @@ msgstr "Żadna umiejętność nie pasuje do wyszukiwania."
 msgid "No skills yet"
 msgstr "Brak umiejętności"
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "No statuses yet"
+msgstr ""
+
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "No submissions"
 msgstr "Brak zgłoszeń"
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "No ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "No tickets in this sprint yet."
+msgstr ""
 
 #: apps/web/src/pages/space/Board.tsx
 msgid "No tickets yet"
@@ -10454,10 +11323,12 @@ msgstr "Nie znaleziono kolumn z witryną i hasłem."
 #: apps/mobile/components/cards/ToolQuestionCard.tsx
 #: apps/mobile/components/settings/spending-limit-row.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 #: apps/web/src/components/messages/ToolQuestionCard.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "None"
 msgstr "Brak"
@@ -10671,6 +11542,8 @@ msgid "Notify me when \"{title}\" is back in stock: {url}"
 msgstr "Powiadom mnie, gdy „{title}” znowu będzie dostępny: {url}"
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Number"
 msgstr "Numer"
 
@@ -10791,6 +11664,7 @@ msgstr "Tylko dla Rakazo uruchomionego lokalnie na Twoim komputerze. Jeśli korz
 
 #: apps/mobile/components/routines/routine-email-trigger.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
 msgid "Only me"
 msgstr "Tylko ja"
 
@@ -10903,6 +11777,10 @@ msgstr "Otwórz ustawienia komputera"
 msgid "Open conversation"
 msgstr "Otwórz rozmowę"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Open crew chat"
+msgstr ""
+
 #: apps/mobile/app/_layout.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
 msgid "Open external link?"
@@ -10952,12 +11830,18 @@ msgstr "Otwórz Rakazo"
 msgid "Open settings"
 msgstr "Otwórz ustawienia"
 
+#: apps/mobile/app/my-tickets.tsx
+msgid "Open space board"
+msgstr ""
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Open the setup link from your server."
 msgstr "Otwórz link konfiguracyjny ze swojego serwera."
 
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Open tickets"
 msgstr "Otwarte zgłoszenia"
 
@@ -10989,6 +11873,10 @@ msgstr "JSON OpenAPI"
 msgid "Opens your browser's print dialog. Choose Save as PDF as the destination."
 msgstr "Otwiera okno drukowania przeglądarki. Jako drukarkę wybierz Zapisz jako PDF."
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Option name"
+msgstr ""
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/mobile/app/(settings)/voice.tsx
@@ -11003,6 +11891,10 @@ msgstr "Opcjonalne"
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Optional header value"
 msgstr "Opcjonalna wartość nagłówka"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Options"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
@@ -11019,6 +11911,10 @@ msgstr "Lub połącz klucz API"
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
 msgid "Or paste an API key"
 msgstr "Lub wklej klucz API"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Order follows the organization statuses. Change it in organization settings."
+msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -11057,6 +11953,8 @@ msgid "Organization options"
 msgstr "Opcje organizacji"
 
 #: apps/mobile/components/inbox/organization-menu.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
 msgid "Organization settings"
 msgstr "Ustawienia organizacji"
 
@@ -11116,6 +12014,18 @@ msgstr "Niedostępny"
 msgid "Output"
 msgstr "Dane wyjściowe"
 
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward description"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+msgid "Outward reads from the ticket that carries the link, inward from the ticket it points to."
+msgstr ""
+
 #: apps/mobile/app/bot-settings.tsx
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 msgid "Own computer"
@@ -11134,7 +12044,7 @@ msgstr "Własny kształt"
 #: apps/web/src/components/spaces/OrganizationMembersSettings.tsx
 #: apps/web/src/components/spaces/SpaceMembersSettings.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: packages/i18n/src/identity-display.ts
 msgid "Owner"
 msgstr "Właściciel"
@@ -11271,6 +12181,14 @@ msgstr "Parowanie nie zwróciło sesji"
 msgid "Pairing link"
 msgstr "Link do parowania"
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Parent folder"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Parent ticket"
+msgstr ""
+
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 msgid "Passkey"
@@ -11380,6 +12298,7 @@ msgstr "Wstrzymaj {name}"
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/import-need.ts
 #: packages/i18n/src/routine-approval.ts
 msgid "Paused"
@@ -11422,6 +12341,10 @@ msgstr "Osobiste"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Personal access token"
 msgstr "Osobisty token dostępu"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Personal views"
+msgstr ""
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -11543,6 +12466,7 @@ msgid "Plan"
 msgstr "Plan"
 
 #: apps/web/src/pages/space/Calendar.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Planned"
 msgstr "Zaplanowano"
 
@@ -11698,7 +12622,8 @@ msgstr "Wcześniej: {value}"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Priority"
 msgstr "Priorytet"
 
@@ -11759,11 +12684,20 @@ msgstr "Profil"
 msgid "Program: {name}"
 msgstr "Program: {name}"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Project"
+msgstr ""
+
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
 #: apps/web/src/pages/onboarding/model-step.tsx
 msgid "Project ID"
 msgstr "Identyfikator projektu"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Projects and sprints"
+msgstr ""
 
 #: apps/mobile/app/(settings)/agent-import.tsx
 msgid "Prompt copied"
@@ -11893,11 +12827,25 @@ msgstr "Nazwy rakazo-shared i identyfikatory zaczynające się od bot- są zastr
 msgid "Rate Rakazo"
 msgstr "Oceń Rakazo"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rate this crew's work"
+msgstr ""
+
 #. placeholder {0}: number.format(rating)
 #: apps/mobile/components/thread/products-block.tsx
 #: apps/web/src/pages/shell/chat/products-block.tsx
 msgid "Rated {0} out of 5"
 msgstr "Ocena {0} na 5"
+
+#. placeholder {0}: String(meta.memberName ?? "")
+#. placeholder {1}: String(meta.note ?? "")
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Rated {stars} {0} {1}"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Rating"
+msgstr ""
 
 #: packages/i18n/src/phone-call.ts
 msgid "Reached the time limit"
@@ -12001,6 +12949,11 @@ msgstr "Ostatnie spotkania"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Recent payments"
 msgstr "Ostatnie płatności"
+
+#. placeholder {0}: routine.name
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Recent runs of {0}"
+msgstr ""
 
 #: apps/mobile/app/server.tsx
 msgid "Recent servers"
@@ -12190,6 +13143,14 @@ msgstr "Odrzucono"
 msgid "Rejecting…"
 msgstr "Odrzucanie…"
 
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Related ticket"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Relationship type"
+msgstr ""
+
 #: apps/web/src/lib/platform/client-update.ts
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
@@ -12374,6 +13335,10 @@ msgstr "Usuń nagłówek"
 msgid "Remove message trigger"
 msgstr "Usuń wyzwalacz wiadomości"
 
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Remove option"
+msgstr ""
+
 #: apps/mobile/app/bot-settings.tsx
 msgid "Remove photo"
 msgstr "Usuń zdjęcie"
@@ -12410,8 +13375,21 @@ msgid "Remove this saved session?"
 msgstr "Usunąć tę zapisaną sesję?"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove ticket trigger"
+msgstr ""
+
+#. placeholder {0}: view.name
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Remove view {0}"
+msgstr ""
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove webhook"
 msgstr "Usuń webhook"
+
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Removed a ticket link"
+msgstr ""
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -12559,6 +13537,10 @@ msgstr "Odpowiedź do {replyName}"
 msgid "Report unchanged checks"
 msgstr "Zgłaszaj sprawdzenia bez zmian"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Reported a failed run"
+msgstr ""
+
 #: packages/i18n/src/routine-event-messages.ts
 msgid "repository"
 msgstr "repozytorium"
@@ -12579,6 +13561,11 @@ msgstr "Upłynął limit czasu żądania"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Requests"
 msgstr "Żądania"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Required"
+msgstr ""
 
 #. placeholder {0}: requiredInJson.join(", ")
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
@@ -12682,6 +13669,8 @@ msgstr "Uruchom ponownie, aby zaktualizować"
 #: apps/web/src/components/computers/ComputerMaintenanceActions.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 #: apps/web/src/pages/shell/sidebar/archived-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Restore"
 msgstr "Przywróć"
 
@@ -12798,6 +13787,10 @@ msgstr "Wróć do skrzynki odbiorczej"
 msgid "Return to Rakazo"
 msgstr "Wróć do Rakazo"
 
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Return to triage"
+msgstr ""
+
 #. placeholder {0}: bot.name
 #. placeholder {0}: row.name
 #: apps/mobile/app/(settings)/agent-import.tsx
@@ -12842,6 +13835,11 @@ msgstr "Unieważnij sesję"
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Revoked"
 msgstr "Cofnięto"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Rich text"
+msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Right"
@@ -12947,6 +13945,7 @@ msgstr "Działa"
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Running"
 msgstr "Działa"
 
@@ -12970,6 +13969,10 @@ msgstr "Uruchomienia"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Runs on your {0} account."
 msgstr "Działa na Twoim koncie {0}."
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Runs when a ticket in this Space is created, changes status or assignee, or is commented on."
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
@@ -13066,11 +14069,17 @@ msgstr "sobota"
 #: apps/web/src/pages/settings/SharedNotesSettings.tsx
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskLinkTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "Save"
 msgstr "Zapisz"
 
@@ -13084,6 +14093,10 @@ msgstr "Zapisz dostęp"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Save and sign in"
 msgstr "Zapisz i zaloguj się"
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Save current view"
+msgstr ""
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 msgid "Save mine"
@@ -13104,6 +14117,10 @@ msgstr "Zapisz sesję"
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Save skill"
 msgstr "Zapisz umiejętność"
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Save ticket fields"
+msgstr ""
 
 #: apps/mobile/components/cards/secret-ask-sheet.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
@@ -13139,6 +14156,11 @@ msgstr "Czas zapisu"
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 msgid "Saved to Photos"
 msgstr "Zapisano w Zdjęciach"
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "Saved views"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -13217,6 +14239,7 @@ msgstr "Zeskanuj kod telefonem, aby połączyć się przez HTTPS. Kod jest jedno
 msgid "Scarf"
 msgstr "Szalik"
 
+#: apps/web/src/pages/space/Automations.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Schedule"
 msgstr "Harmonogram"
@@ -13244,6 +14267,10 @@ msgstr "Zaplanowane rutyny"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Scheduled tasks"
 msgstr "Zaplanowane zadania"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Scope"
+msgstr ""
 
 #: apps/mobile/components/integrations/mcp-oauth-client-group.tsx
 #: apps/web/src/components/integrations/McpDefaultClientsSettings.tsx
@@ -13274,6 +14301,9 @@ msgstr "Ekran nie jest połączony"
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-header.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Search"
 msgstr "Szukaj"
 
@@ -13305,6 +14335,14 @@ msgstr "Szukaj botów, działań i ustawień"
 #: apps/web/src/pages/plugins/domain-search.tsx
 msgid "Search by domain"
 msgstr "Szukaj według domeny"
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search documents"
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "Search folders"
+msgstr ""
 
 #: apps/web/src/components/integrations/IntegrationSetup.tsx
 msgid "Search integrations.sh"
@@ -13355,6 +14393,13 @@ msgstr "Szukaj „{0}” w skills.sh"
 #: apps/mobile/app/(settings)/skills.tsx
 msgid "Search skills.sh for “{query}”"
 msgstr "Szukaj „{query}” w skills.sh"
+
+#: apps/mobile/app/my-tickets.tsx
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Search tickets"
+msgstr ""
 
 #: apps/mobile/app/(settings)/approval-rule-add.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -13527,6 +14572,10 @@ msgstr "Wyślij ten prompt do {assistantName}"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Send this prompt to your assistant"
 msgstr "Wyślij ten prompt do swojego asystenta"
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Send to triage"
+msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
@@ -13856,6 +14905,10 @@ msgstr "Pokaż boty"
 msgid "Show chats"
 msgstr "Pokaż czaty"
 
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Show in table by default"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Show key"
 msgstr "Pokaż klucz"
@@ -13878,6 +14931,7 @@ msgstr "Pokaż listę"
 #: apps/web/src/components/pages/PagesList.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
+#: apps/web/src/pages/space/DocumentLibrary.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Show more"
@@ -14083,6 +15137,11 @@ msgstr "Wylogowanie usunie niewysłane wiadomości."
 msgid "Silence notifications"
 msgstr "Wycisz powiadomienia"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Single select"
+msgstr ""
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -14191,10 +15250,27 @@ msgstr "Przesuń w górę, aby zablokować"
 msgid "Snooze"
 msgstr "Odłóż"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Snooze 1 hour"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 24 hours"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Snooze for 7 days"
+msgstr ""
+
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 msgid "Snoozed"
 msgstr "Odłożone"
+
+#: apps/web/src/pages/space/Board.tsx
+msgid "Snoozed triage"
+msgstr ""
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
@@ -14291,6 +15367,11 @@ msgstr "Dźwięk alertów wymagających uwagi"
 msgid "Source"
 msgstr "Źródło"
 
+#. placeholder {0}: ticket.sourceRef
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Source: {0}"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/new-bot.tsx
 #: apps/mobile/app/new-section.tsx
@@ -14315,11 +15396,20 @@ msgstr "Utworzono przestrzeń"
 msgid "Space limit reached"
 msgstr "Osiągnięto limit Przestrzeni"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Space members"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Spaces"
 msgstr "Przestrzenie"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Spaces in this project"
+msgstr ""
 
 #: apps/mobile/app/(settings)/spaces.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -14365,6 +15455,14 @@ msgstr "Limit wydatków"
 msgid "Split view"
 msgstr "Widok podzielony"
 
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Sprint burn-up chart"
+msgstr ""
+
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
 msgstr "Kiełek"
@@ -14377,6 +15475,11 @@ msgstr "SSO"
 #: packages/i18n/src/user-error.ts
 msgid "SSO is temporarily unavailable. Try again."
 msgstr "SSO jest tymczasowo niedostępne. Spróbuj ponownie."
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Stage"
+msgstr ""
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Standard"
@@ -14392,6 +15495,7 @@ msgid "Star on GitHub"
 msgstr "Daj gwiazdkę na GitHub"
 
 #: apps/web/src/pages/shell/computers/computer-overlay.tsx
+#: apps/web/src/pages/space/TicketSummon.tsx
 msgid "Start"
 msgstr "Rozpocznij"
 
@@ -14399,6 +15503,10 @@ msgstr "Rozpocznij"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Start {trialDays}-day free trial"
 msgstr "Rozpocznij bezpłatny okres próbny na {trialDays} dni"
+
+#: apps/web/src/pages/space/TicketPlans.tsx
+msgid "Start date"
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "Start free trial"
@@ -14450,6 +15558,10 @@ msgstr "Uruchomiono {count} godz. później"
 msgid "Started {count}m late"
 msgstr "Uruchomiono {count} min później"
 
+#: apps/web/src/pages/space/TicketTimeline.tsx
+msgid "Started a run"
+msgstr ""
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-status.ts
 msgid "Starting"
@@ -14476,12 +15588,24 @@ msgstr "Stan lub region"
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
 #: apps/web/src/pages/space/board-views.tsx
-#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 #: packages/i18n/src/routine-approval.ts
 msgid "Status"
 msgstr "Status"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Status saved"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskSettings.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Statuses"
+msgstr ""
 
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Steps"
@@ -14571,6 +15695,10 @@ msgstr "Wyślij"
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Submit a plugin"
 msgstr "Zgłoś wtyczkę"
+
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "Submit evaluation"
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/components/billing/CreditChoice.tsx
@@ -14710,6 +15838,7 @@ msgstr "Przełączanie…"
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AppearancePicker.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
+#: apps/web/src/pages/space/TicketTimeline.tsx
 msgid "System"
 msgstr "Systemowy"
 
@@ -14726,6 +15855,10 @@ msgstr "Tab"
 #: apps/web/src/pages/space/Collections.tsx
 msgid "Table"
 msgstr "Tabela"
+
+#: apps/web/src/pages/space/BoardTableColumnMenu.tsx
+msgid "Table columns"
+msgstr ""
 
 #: apps/mobile/app/computer.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -14748,6 +15881,10 @@ msgstr "Dotknij, aby otworzyć"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Target"
 msgstr "Cel"
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Target ticket"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Teach a task"
@@ -14787,6 +15924,11 @@ msgstr "Regulamin"
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "Testuj połączenie"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Text"
+msgstr ""
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you <0>self-host</0>."
@@ -15001,6 +16143,14 @@ msgstr "Link udostępniania przestanie działać"
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "Token logowania wygasł lub został unieważniony. Połącz ponownie tego dostawcę modelu."
 
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. Move the tickets below to another status before archiving."
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "The status is removed from its ticket types. This cannot be undone."
+msgstr ""
+
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
 msgid "The transcript will be removed from Rakazo."
@@ -15183,6 +16333,14 @@ msgstr "Spowoduje to usunięcie wszystkich wersji tego artefaktu ({0}). Tej oper
 msgid "This deletes all {count} versions of this artifact. This can't be undone."
 msgstr "Wszystkie wersje tego artefaktu ({count}) zostaną usunięte. Tej operacji nie można cofnąć."
 
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the folder and everything inside it."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibrary.tsx
+msgid "This deletes the library and all of its documents."
+msgstr ""
+
 #: apps/mobile/app/(settings)/voice.tsx
 msgid "This device"
 msgstr "To urządzenie"
@@ -15209,6 +16367,19 @@ msgstr "Ten eksport jest zbyt duży do importu."
 #: packages/i18n/src/vault.ts
 msgid "This file can't be read as CSV."
 msgstr "Nie można odczytać tego pliku jako CSV."
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file does not contain valid JSON."
+msgstr ""
+
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "This file is not a valid document import."
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "This file is not a valid ticket import."
+msgstr ""
 
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "This file is not valid UTF-8 text."
@@ -15455,13 +16626,50 @@ msgstr "Wątek"
 msgid "Thursday"
 msgstr "czwartek"
 
+#: apps/mobile/app/my-tickets.tsx
 #: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/MyTickets.tsx
 msgid "Ticket"
 msgstr "Zgłoszenie"
 
 #: apps/mobile/lib/board/board-list.tsx
 msgid "Ticket actions"
 msgstr "Akcje zgłoszenia"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/mobile/lib/board/board-list.ios.tsx
+#: apps/mobile/lib/board/board-list.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "Ticket conversations"
+msgstr ""
+
+#: apps/web/src/pages/space/ImportTicketsDialog.tsx
+msgid "Ticket import file"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket not found."
+msgstr ""
+
+#: apps/web/src/pages/space/TicketLinks.tsx
+msgid "Ticket relationships"
+msgstr ""
+
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
+msgid "Ticket type"
+msgstr ""
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Ticket types"
+msgstr ""
+
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Ticket types and stages"
+msgstr ""
 
 #: packages/i18n/src/app-icon.ts
 msgid "Tie"
@@ -15494,9 +16702,9 @@ msgstr "Czas uruchomienia może się różnić"
 #: apps/mobile/lib/calendar/new-event-sheet.tsx
 #: apps/mobile/lib/collections/crm-sheets.tsx
 #: apps/web/src/components/views/table-view.tsx
-#: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/Calendar.tsx
 #: apps/web/src/pages/space/Collections.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
 msgid "Title"
 msgstr "Tytuł"
 
@@ -15612,6 +16820,7 @@ msgstr "Obserwacja tematów"
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Total"
 msgstr "Razem"
 
@@ -15679,6 +16888,15 @@ msgstr "Transport"
 msgid "Treat like a person"
 msgstr "Traktuj jak osobę"
 
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Triage"
+msgstr ""
+
+#: apps/web/src/pages/space/TicketDialog.tsx
+msgid "Triage action"
+msgstr ""
+
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
 msgid "Trial"
 msgstr "Okres próbny"
@@ -15745,12 +16963,14 @@ msgstr "Spróbuj ponownie"
 #: apps/mobile/app/collections/index.tsx
 #: apps/mobile/app/index.tsx
 #: apps/mobile/app/meeting-calendar.tsx
+#: apps/mobile/app/my-tickets.tsx
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/peer-chat.tsx
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/space-members.tsx
+#: apps/mobile/app/ticket-conversations/index.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/mobile/components/inbox/account-switching.ts
 #: apps/mobile/components/inbox/organization-menu.tsx
@@ -15778,6 +16998,10 @@ msgstr "Spróbuj ponownie"
 msgid "Try again."
 msgstr "Spróbuj ponownie."
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Try another filter to see the rest of the space's automations."
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Try it"
 msgstr "Wypróbuj"
@@ -15788,6 +17012,7 @@ msgstr "wtorek"
 
 #. placeholder {0}: routine.name
 #: apps/web/src/pages/routines/RoutineList.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Turn {0} on or off"
 msgstr "Włącz lub wyłącz {0}"
 
@@ -15803,6 +17028,8 @@ msgstr "Włącz"
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 #: apps/web/src/components/vault/VaultItemEditor.tsx
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Type"
 msgstr "Typ"
 
@@ -15810,6 +17037,10 @@ msgstr "Typ"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Type {name} to confirm"
 msgstr "Wpisz {name}, aby potwierdzić"
+
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Type name"
+msgstr ""
 
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Type without recording"
@@ -15821,10 +17052,14 @@ msgstr "Wpisz odpowiedź"
 
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/chat-menu-items.ios.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/mobile/lib/inbox/inbox-spaces.ts
 #: apps/web/src/components/views/board-view.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 #: apps/web/src/pages/shell/sidebar/use-sidebar-view.ts
+#: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/TicketDialog.tsx
+#: apps/web/src/pages/space/TicketPlans.tsx
 msgid "Unassigned"
 msgstr "Nieprzypisane"
 
@@ -15832,6 +17067,10 @@ msgstr "Nieprzypisane"
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Unavailable organization model"
 msgstr "Niedostępny model organizacji"
+
+#: apps/web/src/pages/space/OrgTaskFieldTab.tsx
+msgid "Unbind the field from its ticket types before archiving it."
+msgstr ""
 
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
@@ -15849,8 +17088,14 @@ msgstr "Odinstaluj"
 msgid "Unit"
 msgstr "Jednostka"
 
+#: apps/web/src/pages/space/Automations.tsx
+msgid "Unknown agent"
+msgstr ""
+
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+#: apps/web/src/pages/space/TicketLinks.tsx
 msgid "Unlink"
 msgstr "Odłącz"
 
@@ -15890,6 +17135,7 @@ msgstr "nieprzeczytane"
 #: apps/mobile/app/mail/index.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Inbox.tsx
 #: apps/web/src/pages/space/Mail.tsx
 #: apps/web/src/pages/space/mail/MailThreadList.tsx
 msgid "Unread"
@@ -15910,6 +17156,11 @@ msgstr "Cofnij odłożenie"
 #: apps/web/src/pages/shell/sidebar/snoozed-chats.tsx
 msgid "Unsnooze {0}"
 msgstr "Cofnij odłożenie: {0}"
+
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
+msgid "Unstarted"
+msgstr ""
 
 #. placeholder {0}: pending.file.name
 #: apps/web/src/pages/shell/composer/use-composer-actions.ts
@@ -16076,6 +17327,8 @@ msgid "Urgent"
 msgstr "Pilne"
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+#: apps/web/src/pages/space/org-task-settings-shared.tsx
+#: apps/web/src/pages/space/TicketWorkflowSettings.tsx
 msgid "URL"
 msgstr "URL"
 
@@ -16146,6 +17399,10 @@ msgstr "Użyj adresu http lub https"
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Use cloud only"
 msgstr "Tylko chmura"
+
+#: apps/web/src/pages/space/OrgTaskStatusTab.tsx
+msgid "Use color {color}"
+msgstr ""
 
 #: apps/mobile/app/server.tsx
 msgid "Use default server"
@@ -16242,6 +17499,11 @@ msgstr "Wykorzystano w tym miesiącu"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "user"
 msgstr "użytkownik"
+
+#: apps/mobile/app/ticket-conversations/index.tsx
+#: apps/web/src/pages/space/TicketConversations.tsx
+msgid "User"
+msgstr ""
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "User peer"
@@ -16364,10 +17626,22 @@ msgstr "Przez {0}"
 msgid "Video model"
 msgstr "Model wideo"
 
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View access"
+msgstr ""
+
 #: apps/mobile/components/integrations/integration-plugins.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "View all"
 msgstr "Zobacz wszystkie"
+
+#: apps/web/src/pages/space/Automations.tsx
+msgid "View log"
+msgstr ""
+
+#: apps/web/src/pages/space/BoardViewsDialog.tsx
+msgid "View name"
+msgstr ""
 
 #: apps/mobile/app/page-review.tsx
 msgid "View page"
@@ -16480,6 +17754,10 @@ msgstr "Wybudź"
 msgid "Wallet"
 msgstr "Portfel"
 
+#: apps/web/src/pages/space/Inbox.tsx
+msgid "Warning"
+msgstr ""
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Web, desktop and mobile"
 msgstr "Web, komputer i urządzenia mobilne"
@@ -16492,6 +17770,7 @@ msgstr "Aplikacje webowa, komputerowa i mobilna"
 #: apps/mobile/app/routine.tsx
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/space/Automations.tsx
 msgid "Webhook"
 msgstr "Webhook"
 
@@ -16587,6 +17866,10 @@ msgstr "Co robi ten bot"
 msgid "What this bot is for"
 msgstr "Do czego służy ten bot"
 
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "What to ask"
+msgstr ""
+
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "What to recall"
 msgstr "Co odczytywać"
@@ -16595,6 +17878,10 @@ msgstr "Co odczytywać"
 msgid "What to watch"
 msgstr "Co obserwować"
 
+#: apps/web/src/pages/space/TicketCrewEvaluation.tsx
+msgid "What went well, and what should change next time?"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "What you get back"
 msgstr "Co otrzymasz"
@@ -16602,6 +17889,11 @@ msgstr "Co otrzymasz"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "What your bots remember between chats."
 msgstr "Co boty pamiętają między czatami."
+
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "When a ticket changes"
+msgstr ""
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
@@ -16663,6 +17955,10 @@ msgstr "Skąd boty płacą."
 msgid "Which LLMs your bots use."
 msgstr "Których LLM używają boty."
 
+#: apps/web/src/pages/space/DocumentLibraryForms.tsx
+msgid "Who can edit documents"
+msgstr ""
+
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Who can open this page"
 msgstr "Kto może otworzyć tę stronę"
@@ -16675,6 +17971,10 @@ msgstr "Kto może uruchomić"
 #: apps/mobile/app/page-share.tsx
 msgid "Who can view"
 msgstr "Kto może wyświetlać"
+
+#: apps/web/src/pages/space/TicketSummon.tsx
+msgid "Who to ask"
+msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "Withdraw"
@@ -16782,7 +18082,10 @@ msgid "Yearly −{percent}%"
 msgstr "Rocznie -{percent}%"
 
 #: apps/mobile/app/collections/index.tsx
+#: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
+#: apps/web/src/pages/space/board-views.tsx
+#: apps/web/src/pages/space/TicketWorkflowFields.tsx
 msgid "Yes"
 msgstr "Tak"
 
