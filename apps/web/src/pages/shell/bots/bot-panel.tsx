@@ -204,7 +204,6 @@ export function BotSettings({
     dailyCheckIns: bot.dailyCheckIns === false,
     crossSpaceCommunication: bot.crossSpaceCommunication === false,
     fleetManagement: !bot.fleetManagement,
-    tools: (bot.disabledBuiltinTools ?? []).length > 0,
     replyMode: bot.replyMode === "messages",
   };
   // Once shown, a row stays, so newer bot data can reveal one but never hide one mid-edit.
@@ -215,7 +214,6 @@ export function BotSettings({
     crossSpaceCommunication:
       changedBefore.crossSpaceCommunication || changedNow.crossSpaceCommunication,
     fleetManagement: changedBefore.fleetManagement || changedNow.fleetManagement,
-    tools: changedBefore.tools || changedNow.tools,
     replyMode: changedBefore.replyMode || changedNow.replyMode,
   };
   if (
@@ -913,18 +911,16 @@ export function BotSettings({
               onDescriptionChange={setDescription}
               onCommit={() => void enqueueSave()}
             />
-            {changed.tools ? (
-              <ToolsGroup
-                ids={ids}
-                disabledBuiltinTools={disabledBuiltinTools}
-                onDisable={disableBuiltinTool}
-                onEnable={(toolName) => {
-                  const next = disabledBuiltinTools.filter((entry) => entry !== toolName);
-                  setDisabledBuiltinTools(next);
-                  void enqueueSave({ disabledBuiltinTools: next });
-                }}
-              />
-            ) : null}
+            <ToolsGroup
+              ids={ids}
+              disabledBuiltinTools={disabledBuiltinTools}
+              onDisable={disableBuiltinTool}
+              onEnable={(toolName) => {
+                const next = disabledBuiltinTools.filter((entry) => entry !== toolName);
+                setDisabledBuiltinTools(next);
+                void enqueueSave({ disabledBuiltinTools: next });
+              }}
+            />
             <RunLimitsGroup
               ids={ids}
               limits={runLimits}

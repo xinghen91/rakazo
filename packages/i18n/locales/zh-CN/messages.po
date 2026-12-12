@@ -14401,6 +14401,10 @@ msgstr "搜索文件夹"
 msgid "Search integrations.sh"
 msgstr "搜索 integrations.sh"
 
+#: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
+msgid "Search learning assets"
+msgstr "搜索学习资产"
+
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Search mail"
 msgstr "搜索邮件"

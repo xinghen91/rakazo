@@ -347,7 +347,7 @@ it("shows the profile and folds the settings away", async () => {
   expect(settingsButton().getAttribute("aria-expanded")).toBe("true");
   expect(settings.hidden).toBe(false);
   expect(settings.querySelector('textarea[id$="-instructions"]')).not.toBeNull();
-  expect(settings.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
+  expect(settings.querySelector('[id$="-disabled-tools"]')).not.toBeNull();
   const card = settings.firstElementChild!;
   expect(
     [...card.querySelectorAll('label, button[id$="-model"]')].map(

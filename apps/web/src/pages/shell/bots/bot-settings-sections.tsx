@@ -99,11 +99,6 @@ export function SwitchRow({
   );
 }
 
-function humanizeTool(name: string) {
-  const words = name.replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** The model row and, when the model offers levels, a thinking row under it. */
 export function ModelRow({
   ids,
@@ -291,6 +286,11 @@ export function ToolsGroup({
   onEnable: (name: string) => void;
 }) {
   const { t } = useLingui();
+  function toolLabel(name: string) {
+    if (name === "search_learning_assets") return t`Search learning assets`;
+    const words = name.replaceAll("_", " ");
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
   return (
     <PanelSection label={t`Tools`}>
       <section data-testid="bot-settings-tools">
@@ -306,7 +306,7 @@ export function ToolsGroup({
               options={[
                 { value: "", label: t`Disable a tool` },
                 ...BUILTIN_TOOL_NAMES.filter((name) => !disabledBuiltinTools.includes(name)).map(
-                  (name) => ({ value: name, label: humanizeTool(name) }),
+                  (name) => ({ value: name, label: toolLabel(name) }),
                 ),
               ]}
             />
@@ -316,13 +316,13 @@ export function ToolsGroup({
               key={toolName}
               className="flex min-h-11 items-center justify-between gap-3 text-body"
             >
-              <span>{humanizeTool(toolName)}</span>
+              <span>{toolLabel(toolName)}</span>
               <Button
                 id={`${ids}-disabled-${toolName}`}
                 variant="ghost"
                 size="icon-xs"
-                aria-label={t`Enable ${humanizeTool(toolName)}`}
-                title={t`Enable ${humanizeTool(toolName)}`}
+                aria-label={t`Enable ${toolLabel(toolName)}`}
+                title={t`Enable ${toolLabel(toolName)}`}
                 onClick={() => onEnable(toolName)}
               >
                 <X className="size-4" />

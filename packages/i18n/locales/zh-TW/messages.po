@@ -14402,6 +14402,10 @@ msgstr ""
 msgid "Search integrations.sh"
 msgstr "搜尋 integrations.sh"
 
+#: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
+msgid "Search learning assets"
+msgstr "搜尋學習資產"
+
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Search mail"
 msgstr "搜尋郵件"

@@ -14401,6 +14401,10 @@ msgstr "Search folders"
 msgid "Search integrations.sh"
 msgstr "Search integrations.sh"
 
+#: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
+msgid "Search learning assets"
+msgstr "Search learning assets"
+
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Search mail"
 msgstr "Search mail"

@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 
+import type { Messages } from "@lingui/core";
+import { i18n } from "@lingui/core";
 import type { Bot } from "@rakazo/contracts";
 import type { Deferred } from "@rakazo/core/test-async";
 import { deferred, flush } from "@rakazo/core/test-async";
+import { messages as simplified } from "@rakazo/i18n/locales/zh-CN/messages.po";
+import { messages as traditional } from "@rakazo/i18n/locales/zh-TW/messages.po";
 import type * as UiWeb from "@rakazo/ui-web";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
@@ -222,7 +226,6 @@ describe("BotSettings rarely changed settings", () => {
       { ...bot, disabledBuiltinTools: [] },
     );
     for (const row of rows) expect(container.querySelector(`[id$="${row}"]`)).toBeNull();
-    expect(container.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
   });
 
   it("shows each one the bot has changed, and keeps it after it is put back", async () => {
@@ -272,6 +275,39 @@ describe("BotSettings rarely changed settings", () => {
 });
 
 describe("BotSettings disabled tools", () => {
+  it.each([
+    { locale: "zh-CN", label: "搜索学习资产", disabled: [] },
+    { locale: "zh-TW", label: "搜尋學習資產", disabled: ["remember"] },
+    { locale: "en", label: "Search learning assets", disabled: ["web_search"] },
+  ])(
+    "saves and restores the learning search tool in $locale",
+    async ({ locale, label, disabled }) => {
+      const original = i18n.locale || "en";
+      try {
+        const messages = locale === "zh-CN" ? simplified : locale === "zh-TW" ? traditional : {};
+        i18n.loadAndActivate({ locale, messages: messages as Messages });
+        const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
+        await renderSettings(onSave, { ...bot, disabledBuiltinTools: disabled });
+        const picker = container.querySelector<HTMLElement>('[id$="-disabled-tools"]')!;
+        await submitToolName(picker, label);
+        const saved = [...disabled, "search_learning_assets"];
+        expect(onSave.mock.calls[0]?.[0].disabledBuiltinTools).toEqual(saved);
+        await renderSettings(onSave, { ...bot, disabledBuiltinTools: saved });
+        const enable = container.querySelector<HTMLButtonElement>(
+          '[id$="-disabled-search_learning_assets"]',
+        )!;
+        expect(enable.getAttribute("aria-label")).toContain(label);
+        expect(enable.parentElement?.textContent).toContain(label);
+        await act(async () => enable.click());
+        await act(flush);
+        expect(onSave.mock.calls[1]?.[0].disabledBuiltinTools).toEqual(disabled);
+        expect((await toolOptions(picker)).map((option) => option.textContent)).toContain(label);
+      } finally {
+        i18n.activate(original);
+      }
+    },
+  );
+
   it("omits the disabled-tool list from an unrelated save", async () => {
     const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
     await renderSettings(onSave);
