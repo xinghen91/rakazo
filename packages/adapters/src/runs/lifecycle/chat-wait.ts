@@ -109,7 +109,7 @@ export async function holdRunForChat(deps: ExecutorDeps, run: ChatWaitingRun): P
   // run was loaded.
   const current = await deps.prisma.run.findUnique({
     where: { id: run.id },
-    select: { routineId: true, routine: { select: { inChat: true } } },
+    select: { clientNonce: true, routineId: true, routine: { select: { inChat: true } } },
   });
   if (current?.routine && !current.routine.inChat) return;
   const now = new Date();
@@ -140,7 +140,7 @@ export async function holdRunForChat(deps: ExecutorDeps, run: ChatWaitingRun): P
       !task.prompt.includes(ROUTINE_WATCH_NOTE_START) &&
       !(await blockedRoutineSkill(
         deps.prisma,
-        { ...task, routineId: current?.routineId ?? null },
+        { ...task, routineId: current?.routineId ?? null, clientNonce: current?.clientNonce },
         task.prompt,
         task.bot,
       ))

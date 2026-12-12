@@ -1,10 +1,17 @@
 import type { SkillRecord } from "@rakazo/core";
 import { expandSkillReferencesInPrompt } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
+import { routineActorVisibleWhere } from "@rakazo/db";
 import { listAgentSkillRecords, skillReadDisabled } from "../tools/skill-tools.js";
 import { ROUTINE_WATCH_NOTE_START } from "./routine-watch.prompt.js";
 
-type Scope = { userId: string; spaceId: string; botId: string; routineId: string | null };
+type Scope = {
+  userId: string;
+  spaceId: string;
+  botId: string;
+  routineId: string | null;
+  clientNonce?: string | null;
+};
 
 // A queued task can predate revocation or contain several expanded skills. Never
 // try to remove a body by guessing where subsequent user instructions begin.
@@ -18,8 +25,19 @@ export async function blockedRoutineSkill(
   if (!/^Use skill: [^\n]+\n\n/.test(prompt)) return false;
   const { userId, spaceId, botId, routineId } = scope;
   if (!routineId || skillReadDisabled(bot)) return true;
+  // Only user-initiated runs can borrow a shared routine. Scheduled jobs stay owner-bound.
+  const manual = scope.clientNonce?.startsWith(`routine-run:${userId}:`);
   const current = await prisma.routine.findFirst({
-    where: { id: routineId, spaceId, userId, botId },
+    where: {
+      id: routineId,
+      ...(!manual ? { userId } : {}),
+      spaceId,
+      botId,
+      bot: { spaceId, archivedAt: null },
+      AND: [routineActorVisibleWhere(userId)],
+      // A member's private routine cannot follow the Bot into a shared chat.
+      OR: [{ memberUserId: null }, { bot: { conversationMode: "private" } }],
+    },
     select: { prompt: true },
   });
   if (!current) return true;
