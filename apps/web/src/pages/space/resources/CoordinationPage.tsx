@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ProposeCoordination, Space } from "@rakazo/contracts";
+import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import {
   Button,
   Field,
@@ -9,7 +10,7 @@ import {
   Spinner,
   Textarea,
 } from "@rakazo/ui-web";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Notice } from "../../../components/Notice";
@@ -55,16 +56,17 @@ export function CoordinationPage({ spaces, spaceId }: { spaces: Space[]; spaceId
         )}
       </div>
       <SpaceRpcProvider key={`${user}:${spaceId}`} spaceId={spaceId}>
-        <PlanningWorkspace />
+        <PlanningWorkspace spaceName={space.name} />
       </SpaceRpcProvider>
     </section>
   );
 }
 
-function PlanningWorkspace() {
+function PlanningWorkspace({ spaceName }: { spaceName: string }) {
   const { t, i18n } = useLingui();
   const queries = useSpaceQueries().coordination;
   const history = useQuery(queries.list.queryOptions());
+  const client = useQueryClient();
   const [selected, select] = useState<PlanDraft | string>();
   const [business, setBusiness] = useState("");
   const [rules, setRules] = useState("");
@@ -72,7 +74,11 @@ function PlanningWorkspace() {
   const propose = useSave({
     save: (input: ProposeCoordination, rpc) => rpc.coordination.propose(input),
     stale: [queries.list.key()],
-    onSaved: (draft) => select(draft),
+    onSaved: (draft) => {
+      const key = queries.get.queryKey({ input: { id: draft.id } });
+      client.setQueryData(key, (current) => (current && older(draft, current) ? current : draft));
+      select(draft);
+    },
   });
   const brief = { business: business.trim(), rules: rules.trim() || undefined };
   const retry =
@@ -83,11 +89,7 @@ function PlanningWorkspace() {
       : undefined;
   if (selected) {
     const back = () => select(undefined);
-    return typeof selected === "string" ? (
-      <SavedPlan id={selected} onBack={back} />
-    ) : (
-      <CoordinationReview draft={selected} onBack={back} />
-    );
+    return <SavedPlan selected={selected} onBack={back} spaceName={spaceName} />;
   }
   return (
     <>
@@ -130,11 +132,13 @@ function PlanningWorkspace() {
           />
         </Field>
         {retry && propose.error ? (
-          <Notice tone="error">{errorText(propose.error, t`生成失败，请重试。`)}</Notice>
+          <Notice tone="error">
+            {scrubMonitoringText(errorText(propose.error, t`生成失败，请重试。`))}
+          </Notice>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-body-sm text-muted-foreground">
-            <Trans>仅生成计划草案，不会分派任务。</Trans>
+            <Trans>生成草案后，需确认启动才会派工。</Trans>
           </span>
           <Button type="submit" disabled={!brief.business || propose.pending}>
             {propose.pending ? t`正在生成…` : retry ? t`重试生成` : t`生成计划`}
@@ -145,7 +149,7 @@ function PlanningWorkspace() {
         {history.isPending ? <SettingsRow label={<Spinner />} /> : null}
         {history.error ? (
           <SettingsRow
-            label={errorText(history.error)}
+            label={scrubMonitoringText(errorText(history.error))}
             control={
               <Button variant="secondary" onClick={() => void history.refetch()}>
                 <Trans>重试</Trans>
@@ -157,7 +161,7 @@ function PlanningWorkspace() {
         {history.data?.map((draft) => (
           <SettingsListRow
             key={draft.id}
-            label={draft.title}
+            label={scrubMonitoringText(draft.title)}
             disabled={propose.pending}
             onClick={() => select(draft.id)}
           >
@@ -171,13 +175,45 @@ function PlanningWorkspace() {
   );
 }
 
-function SavedPlan({ id, onBack }: { id: string; onBack: () => void }) {
-  const queries = useSpaceQueries();
-  const draft = useQuery(queries.coordination.get.queryOptions({ input: { id } }));
+function SavedPlan({
+  selected,
+  spaceName,
+  onBack,
+}: {
+  selected: string | PlanDraft;
+  spaceName: string;
+  onBack: () => void;
+}) {
+  const queries = useSpaceQueries().coordination;
+  const client = useQueryClient();
+  const id = typeof selected === "string" ? selected : selected.id;
+  const options = queries.get.queryOptions({ input: { id } });
+  const [conflict, setConflict] = useState(false);
+  const draft = useQuery({
+    ...options,
+    initialData: typeof selected === "string" ? undefined : selected,
+    refetchOnMount: typeof selected === "string" ? "always" : false,
+    refetchOnWindowFocus: "always",
+    queryFn: async ({ signal }) => {
+      const next = await queries.get.call({ id }, { signal });
+      const current = client.getQueryData(options.queryKey);
+      if (next.id !== id) throw new Error("Unexpected plan");
+      return current && older(next, current) ? current : next;
+    },
+  });
+  async function update(next: PlanDraft) {
+    if (next.id !== id) return;
+    setConflict(false);
+    await client.cancelQueries({ queryKey: options.queryKey });
+    client.setQueryData(options.queryKey, (current) =>
+      current && older(next, current) ? current : next,
+    );
+    void client.invalidateQueries({ queryKey: queries.list.key() });
+  }
   if (draft.error)
     return (
       <div className="space-y-3">
-        <Notice tone="error">{errorText(draft.error)}</Notice>
+        <Notice tone="error">{scrubMonitoringText(errorText(draft.error))}</Notice>
         <Button variant="ghost" onClick={onBack}>
           <Trans>返回</Trans>
         </Button>
@@ -187,5 +223,27 @@ function SavedPlan({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
     );
   if (draft.isPending) return <Spinner />;
-  return <CoordinationReview draft={draft.data} onBack={onBack} />;
+  return (
+    <CoordinationReview
+      key={draft.data.revision}
+      draft={draft.data}
+      onBack={onBack}
+      spaceName={spaceName}
+      refreshing={draft.isFetching}
+      conflict={conflict}
+      refresh={(changed = false) => {
+        setConflict(changed);
+        void draft.refetch();
+      }}
+      update={update}
+    />
+  );
+}
+
+function older(next: PlanDraft, current: PlanDraft) {
+  return (
+    next.revision < current.revision ||
+    (next.revision === current.revision &&
+      (next.execution?.revision ?? 0) < (current.execution?.revision ?? 0))
+  );
 }

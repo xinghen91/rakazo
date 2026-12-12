@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import { Button, Disclosure } from "@rakazo/ui-web";
 import { useState } from "react";
 import { Notice } from "../../../components/Notice";
@@ -7,6 +8,8 @@ import { SettingsGroup, SettingsRow } from "../../../components/settings/Setting
 import { useSave } from "../../../lib/query/query";
 import type { RpcClient } from "../../../lib/query/rpc";
 import { errorText } from "../../../lib/query/user-error";
+import type { ExecutionProps } from "./CoordinationExecution";
+import { CoordinationExecution, capabilityName } from "./CoordinationExecution";
 
 type Coordination = RpcClient["coordination"];
 export type PlanDraft = Awaited<ReturnType<Coordination["get"]>>;
@@ -19,7 +22,7 @@ function references(value: unknown): string[] {
     : [];
 }
 
-function PlanNodes({ plan, decisions }: PlanDraft) {
+function PlanNodes({ plan, decisions, execution }: PlanDraft) {
   const { t } = useLingui();
   const labels = {
     ready: t`条件满足`,
@@ -29,6 +32,10 @@ function PlanNodes({ plan, decisions }: PlanDraft) {
     accepted: t`符合要求`,
   };
   const reasons = new Map([
+    ["review", t`运行结束，等待验收`],
+    ["blocked", t`无法核实运行状态`],
+    ["failed", t`运行失败`],
+    ["canceled", t`运行已取消`],
     ["dependencies", t`等待前置节点的结果`],
     ["unknown_condition", t`缺少判断适用条件所需的信息`],
     ["condition_false", t`不符合适用条件`],
@@ -60,13 +67,19 @@ function PlanNodes({ plan, decisions }: PlanDraft) {
         if (decision?.ruleId && !related.has(decision.ruleId))
           related.set(decision.ruleId, t`判断依据`);
         const reason = decision && reasons.get(decision.reason);
+        const assigned = execution?.assignments.some((item) => item.nodeKey === node.key);
+        const waiting = execution?.waiting.some((item) => item.nodeKey === node.key);
         return (
           <SettingsRow
             key={node.key}
-            label={node.title}
-            description={node.role}
+            label={scrubMonitoringText(node.title)}
+            description={scrubMonitoringText(node.role)}
             control={
-              <span className="text-body-sm">{decision ? labels[decision.status] : t`待核实`}</span>
+              assigned || waiting ? null : (
+                <span className="text-body-sm">
+                  {decision ? labels[decision.status] : t`待核实`}
+                </span>
+              )
             }
           >
             <div className="mt-2 space-y-1 text-body-sm">
@@ -74,14 +87,16 @@ function PlanNodes({ plan, decisions }: PlanDraft) {
                 <span className="mr-2 text-muted-foreground">
                   <Trans>预期产出</Trans>
                 </span>{" "}
-                {node.output}
+                {scrubMonitoringText(node.output)}
               </p>
               {dependencies.size > 0 ? (
                 <p>
                   <span className="mr-2 text-muted-foreground">
                     <Trans>前置节点</Trans>
                   </span>{" "}
-                  {[...dependencies].map((key) => titles.get(key) ?? t`未知节点`).join("、")}
+                  {scrubMonitoringText(
+                    [...dependencies].map((key) => titles.get(key) ?? t`未知节点`).join("、"),
+                  )}
                 </p>
               ) : null}
               {node.capabilities?.length ? (
@@ -89,7 +104,7 @@ function PlanNodes({ plan, decisions }: PlanDraft) {
                   <span className="mr-2 text-muted-foreground">
                     <Trans>所需能力</Trans>
                   </span>{" "}
-                  {node.capabilities.join("、")}
+                  {node.capabilities.map((key) => capabilityName(key, t`受限能力`)).join("、")}
                 </p>
               ) : null}
               {[...related].map(([id, label]) => {
@@ -99,8 +114,10 @@ function PlanNodes({ plan, decisions }: PlanDraft) {
                     <span className="mr-2 text-muted-foreground">{label}</span>{" "}
                     {rule ? (
                       <>
-                        {rule.description}{" "}
-                        <span className="text-muted-foreground">（{rule.source}）</span>
+                        {scrubMonitoringText(rule.description)}{" "}
+                        <span className="text-muted-foreground">
+                          （{scrubMonitoringText(rule.source)}）
+                        </span>
                       </>
                     ) : (
                       t`找不到关联规则`
@@ -113,20 +130,20 @@ function PlanNodes({ plan, decisions }: PlanDraft) {
                   <span className="mr-2 text-muted-foreground">
                     <Trans>审批要求</Trans>
                   </span>{" "}
-                  {node.approval}
+                  {scrubMonitoringText(node.approval)}
                 </p>
               ) : null}
-              {reason ? <p className="font-medium">{reason}</p> : null}
+              {reason && !assigned ? <p className="font-medium">{reason}</p> : null}
               {decision?.missing?.length ? (
                 <p>
                   <span className="mr-2 text-muted-foreground">
                     <Trans>待补充</Trans>
                   </span>{" "}
-                  {decision.missing.map(missingLabel).join("、")}
+                  {scrubMonitoringText(decision.missing.map(missingLabel).join("、"))}
                 </p>
               ) : null}
               {decision?.issues?.map((issue) => (
-                <p key={issue.path + issue.code}>{issue.message}</p>
+                <p key={issue.path + issue.code}>{scrubMonitoringText(issue.message)}</p>
               ))}
             </div>
           </SettingsRow>
@@ -140,10 +157,13 @@ function issueLocation(plan: Plan, issue: Issues[number]) {
   const index = /^nodes\[(\d+)\]/.exec(issue.path)?.[1];
   const node = index === undefined ? undefined : plan.nodes[Number(index)];
   const rule = plan.rules.find(({ id }) => id === issue.ruleId);
-  return [node?.title, rule?.description, issue.message].filter(Boolean).join("。");
+  return scrubMonitoringText(
+    [node?.title, rule?.description, issue.message].filter(Boolean).join("。"),
+  );
 }
 
-export function CoordinationReview({ draft, onBack }: { draft: PlanDraft; onBack: () => void }) {
+export function CoordinationReview({ onBack, ...props }: ExecutionProps & { onBack: () => void }) {
+  const { draft } = props;
   const { t } = useLingui();
   const { plan } = draft;
   const [issues, setIssues] = useState<Issues>();
@@ -154,8 +174,10 @@ export function CoordinationReview({ draft, onBack }: { draft: PlanDraft; onBack
   return (
     <div className="space-y-5 break-words">
       <SettingsPageHeader
-        title={plan.title}
-        subtitle={t`计划草案第 ${draft.revision} 版`}
+        title={scrubMonitoringText(plan.title)}
+        subtitle={
+          draft.execution ? t`协同计划第 ${draft.revision} 版` : t`计划草案第 ${draft.revision} 版`
+        }
         onBack={onBack}
         trailing={
           <Button
@@ -170,7 +192,9 @@ export function CoordinationReview({ draft, onBack }: { draft: PlanDraft; onBack
           </Button>
         }
       />
-      {validation.error ? <Notice tone="error">{errorText(validation.error)}</Notice> : null}
+      {validation.error ? (
+        <Notice tone="error">{scrubMonitoringText(errorText(validation.error))}</Notice>
+      ) : null}
       {issues ? (
         issues.length ? (
           <Notice tone="warning">
@@ -182,37 +206,41 @@ export function CoordinationReview({ draft, onBack }: { draft: PlanDraft; onBack
           </p>
         )
       ) : null}
-      <p className="whitespace-pre-wrap text-body">{plan.summary}</p>
+      <p className="whitespace-pre-wrap text-body">{scrubMonitoringText(plan.summary)}</p>
       {plan.questions?.length ? (
         <Notice tone="warning">
           <span className="mr-2 text-muted-foreground">
             <Trans>待确认</Trans>
           </span>{" "}
-          {plan.questions.join("；")}
+          {scrubMonitoringText(plan.questions.join("；"))}
         </Notice>
       ) : null}
+      <CoordinationExecution
+        {...props}
+        invalid={validation.pending || Boolean(issues?.length || validation.error)}
+      />
       <PlanNodes {...draft} />
       <SettingsGroup title={t`交付要求`}>
         {plan.deliverables.map((item) => (
-          <SettingsRow key={item} label={item} />
+          <SettingsRow key={item} label={scrubMonitoringText(item)} />
         ))}
       </SettingsGroup>
       <Disclosure
         summary={t`查看业务原文、规则与假设`}
         contentClassName="mt-3 space-y-3 whitespace-pre-wrap text-body-sm"
       >
-        <p>{draft.business}</p>
-        {draft.rules ? <p>{draft.rules}</p> : null}
+        <p>{scrubMonitoringText(draft.business)}</p>
+        {draft.rules ? <p>{scrubMonitoringText(draft.rules)}</p> : null}
         {plan.rules.map((rule) => (
           <p key={rule.id}>
-            {rule.description}（{rule.source}）
+            {scrubMonitoringText(rule.description)}（{scrubMonitoringText(rule.source)}）
           </p>
         ))}
         {plan.facts.map((fact) => (
           <p key={fact.key}>
-            <span className="mr-2 text-muted-foreground">{fact.source}</span>{" "}
+            <span className="mr-2 text-muted-foreground">{scrubMonitoringText(fact.source)}</span>{" "}
             {fact.value === null ? t`待确认` : String(fact.value)}{" "}
-            {typeof fact.unit === "string" ? fact.unit : null}
+            {typeof fact.unit === "string" ? scrubMonitoringText(fact.unit) : null}
           </p>
         ))}
         {plan.assumptions?.map((item) => (
@@ -220,7 +248,7 @@ export function CoordinationReview({ draft, onBack }: { draft: PlanDraft; onBack
             <span className="mr-2 text-muted-foreground">
               <Trans>假设</Trans>
             </span>{" "}
-            {item}
+            {scrubMonitoringText(item)}
           </p>
         ))}
       </Disclosure>

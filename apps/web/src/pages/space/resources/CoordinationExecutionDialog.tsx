@@ -1,0 +1,155 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import type { ReviewCoordination } from "@rakazo/contracts";
+import { scrubMonitoringText } from "@rakazo/logging/monitoring";
+import { Button, Field, FieldLabel, FormActions, Textarea } from "@rakazo/ui-web";
+import { useId, useState } from "react";
+import { Notice } from "../../../components/Notice";
+import { OverlayDialog } from "../../../components/OverlayDialog";
+import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
+import { errorCode } from "../../../lib/query/user-error";
+import type { Intent } from "./CoordinationExecution";
+import type { PlanDraft } from "./CoordinationReview";
+
+export function CoordinationExecutionDialog({
+  intent,
+  plan,
+  spaceName,
+  title,
+  pending,
+  disabled,
+  error,
+  close,
+  submit,
+}: {
+  intent: Intent;
+  plan: PlanDraft["plan"];
+  spaceName: string;
+  title: string;
+  pending: boolean;
+  disabled: boolean;
+  error: Error | null;
+  close: () => void;
+  submit: (reason: string, decision?: ReviewCoordination["decision"]) => void;
+}) {
+  const { t } = useLingui();
+  const id = useId();
+  const [reason, setReason] = useState("");
+  const { action } = intent;
+  const assignment = intent.action === "review" ? intent.assignment : undefined;
+  const node = plan.nodes.find((n) => n.key === assignment?.nodeKey);
+  const checks = plan.rules.filter(
+    (rule) => Array.isArray(node?.checks) && node.checks.includes(rule.id),
+  );
+  const criteria = Array.isArray(node?.criteria)
+    ? node.criteria.filter((value): value is string => typeof value === "string")
+    : [];
+  const description = {
+    start: t`将在空间“${spaceName}”的共享看板创建主工单，并为符合条件的节点派工。子工单会向有权查看的成员展示节点要求、必要输入、相关规则和前置依赖。请确认这些内容可以共享。`,
+    pause: t`暂停后不再启动新派工，已派发的工作不会被强制停止。`,
+    resume: t`恢复后将重新检查可用资源，并为符合条件的未分配节点派工。`,
+    cancel: t`取消后不再派工，仅终止尚未开始的排队运行。已开始的工作不会被强制停止，取消后不能恢复调度。`,
+    dispatch: t`重新匹配满足条件的未分配节点，已派发的节点不会重复派工。`,
+    review: t`通过验收会放行满足条件的后继节点。退回后该结果不能作为后继输入。`,
+  };
+  const confirm = {
+    start: t`确认启动`,
+    pause: t`确认暂停`,
+    resume: t`确认恢复`,
+    cancel: t`确认取消调度`,
+    dispatch: t`确认重新派发`,
+  };
+  const note = reason.trim();
+  const sensitive = scrubMonitoringText(note) !== note;
+  const locked = disabled || (action !== "start" && (!note || sensitive));
+  return (
+    <OverlayDialog size="lg" onClose={close} closeDisabled={pending} title={title}>
+      <div className="space-y-4 break-words">
+        <p className="text-body">{scrubMonitoringText(description[action])}</p>
+        {assignment && node ? (
+          <>
+            <SettingsGroup
+              title={`${scrubMonitoringText(assignment.ref)} ${scrubMonitoringText(node.title)}`}
+            >
+              <SettingsRow label={t`预期产出`} description={scrubMonitoringText(node.output)} />
+              {criteria.map((item) => (
+                <SettingsRow
+                  key={item}
+                  label={t`验收要求`}
+                  description={scrubMonitoringText(item)}
+                />
+              ))}
+              {checks.map((rule) => (
+                <SettingsRow
+                  key={rule.id}
+                  label={scrubMonitoringText(rule.description)}
+                  description={scrubMonitoringText(rule.source)}
+                />
+              ))}
+            </SettingsGroup>
+            <SettingsGroup title={t`结果原文`}>
+              <p className="max-h-64 overflow-auto whitespace-pre-wrap px-4 py-3 text-body-sm">
+                {scrubMonitoringText(assignment.evidence?.text ?? "")}
+              </p>
+            </SettingsGroup>
+          </>
+        ) : (
+          <p className="font-medium">{scrubMonitoringText(plan.title)}</p>
+        )}
+        {action !== "start" ? (
+          <Field>
+            <FieldLabel htmlFor={id}>{assignment ? t`验收意见` : t`操作原因`}</FieldLabel>
+            <Textarea
+              id={id}
+              name="reason"
+              required
+              maxLength={1000}
+              disabled={pending}
+              value={reason}
+              placeholder={t`请填写原因，内容将记入调度历史。`}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </Field>
+        ) : null}
+        {sensitive ? (
+          <Notice tone="warning">
+            <Trans>请移除敏感信息后再提交。</Trans>
+          </Notice>
+        ) : null}
+        {error ? (
+          <Notice tone="error">
+            {errorCode(error) === "UNPROCESSABLE_CONTENT"
+              ? t`结果未满足验收要求，请核对原文或退回。`
+              : t`操作未确认，请重试或返回刷新状态。`}
+          </Notice>
+        ) : null}
+        <FormActions>
+          <Button variant="ghost" disabled={pending} onClick={close}>
+            <Trans>返回</Trans>
+          </Button>
+          {action === "review" ? (
+            <>
+              <Button
+                variant="destructive-secondary"
+                disabled={locked}
+                onClick={() => submit(note, "rejected")}
+              >
+                <Trans>退回</Trans>
+              </Button>
+              <Button disabled={locked} onClick={() => submit(note, "accepted")}>
+                <Trans>通过验收</Trans>
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant={action === "cancel" ? "destructive" : "default"}
+              disabled={locked}
+              onClick={() => submit(note)}
+            >
+              {confirm[action]}
+            </Button>
+          )}
+        </FormActions>
+      </div>
+    </OverlayDialog>
+  );
+}

@@ -348,3 +348,287 @@ it("keeps planning behind the board feature while resource settings stay availab
   expect(host.querySelector('nav a[href*="/coordination"]')).toBeNull();
   expect(host.querySelector('nav a[href*="/agents"]')).toBeTruthy();
 });
+
+const assignment = {
+  nodeKey: "buy",
+  round: 2,
+  ticketId: "hidden-child",
+  ref: "PO-12",
+  botName: "采购助手",
+  status: "completed",
+  evidence: { version: "a".repeat(64), text: "采购明细原文\napi_key=hidden-credential" },
+};
+const execution = {
+  rootTicketId: "hidden-root",
+  ref: "PO-11",
+  phase: "active",
+  revision: 7,
+  blocked: null,
+  assignments: [assignment],
+  waiting: [{ nodeKey: "review", reason: "capabilities", missing: ["skill-id:hidden-skill"] }],
+  history: [{ action: "start", at: summary.updatedAt, reason: "" }],
+};
+function action(label: string) {
+  return (
+    [...document.querySelectorAll("button")].find((item) => item.textContent?.trim() === label) ??
+    null
+  );
+}
+async function savedPlan(
+  reply: () => unknown,
+  command: (path: string, input: unknown) => Response | Promise<Response>,
+) {
+  coordination = (path, space, input) => {
+    if (path === "coordination/list")
+      return Response.json({ json: space === "b" ? [summary] : [] });
+    if (path === "coordination/get") return Response.json({ json: reply() });
+    return command(path, input);
+  };
+  const host = await mount("coordination?spaceId=b");
+  await click(
+    [...host.querySelectorAll<HTMLButtonElement>("main button")].find((item) =>
+      item.textContent?.includes(summary.title),
+    ) ?? null,
+  );
+  return host;
+}
+async function explain(label: string, confirm: string) {
+  await click(action(label));
+  expect(action(confirm)?.disabled).toBe(true);
+  await fill(document.body, "reason", " 核对资源 ");
+  await click(action(confirm));
+}
+it("confirms the shared board before starting and uses control revisions for subsequent actions", async () => {
+  const writes: unknown[] = [];
+  const phases = ["active", "paused", "active", "active", "canceled"];
+  const host = await savedPlan(
+    () => draft,
+    (path, input) => {
+      writes.push(input);
+      if (writes.length === 1 && path !== "coordination/start") throw new Error(path);
+      return Response.json({
+        json: {
+          ...draft,
+          execution: {
+            ...execution,
+            revision: 6 + writes.length,
+            phase: phases[writes.length - 1],
+          },
+        },
+      });
+    },
+  );
+  await click(action("启动计划"));
+  expect(writes).toEqual([]);
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.textContent).toContain("Engineering");
+  expect(dialog?.textContent).toContain("共享看板");
+  expect(dialog?.textContent).toContain("必要输入");
+  await click(action("确认启动"));
+  expect(writes[0]).toEqual({
+    id: draft.id,
+    requestId: expect.any(String),
+    confirmed: true,
+    revision: 1,
+  });
+  expect(host.textContent).toContain("PO-11");
+  expect(host.textContent).toContain("PO-12 拟定清单");
+  expect(host.textContent).toContain("采购助手");
+  expect(host.textContent).toContain("待验收");
+  expect(host.textContent).toContain("缺少所需能力");
+  expect(host.textContent).not.toContain("hidden-");
+  await explain("暂停调度", "确认暂停");
+  expect(action("重新派发未分配节点")).toBeNull();
+  expect(action("验收")).toBeNull();
+  await explain("恢复调度", "确认恢复");
+  await explain("重新派发未分配节点", "确认重新派发");
+  await explain("取消调度", "确认取消调度");
+  expect(action("恢复调度")).toBeNull();
+  expect(action("启动计划")).toBeNull();
+  expect(writes.slice(1)).toEqual(
+    ["pause", "resume", "dispatch", "cancel"].map((action, index) => ({
+      id: draft.id,
+      requestId: expect.any(String),
+      revision: 7 + index,
+      reason: "核对资源",
+      action,
+    })),
+  );
+  expect(
+    sent.filter(({ procedure }) => procedure === "coordination/control").map(({ space }) => space),
+  ).toEqual(["b", "b", "b", "b"]);
+});
+
+it.each([
+  ["通过验收", "accepted"],
+  ["退回", "rejected"],
+])(
+  "submits %s using only server evidence identifiers and a required opinion",
+  async (label, decision) => {
+    const writes: unknown[] = [];
+    const host = await savedPlan(
+      () => ({ ...draft, execution }),
+      (path, input) => {
+        writes.push({ path, input });
+        return Response.json({
+          json: {
+            ...draft,
+            execution: {
+              ...execution,
+              revision: 8,
+              assignments: [{ ...assignment, review: decision }],
+              history: [
+                { action: "review", nodeKey: "buy", reason: "逐项核实", at: summary.updatedAt },
+              ],
+            },
+          },
+        });
+      },
+    );
+    await click(action("验收"));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("采购明细原文");
+    expect(dialog.textContent).toContain("采购金额不得超过预算");
+    expect(dialog.textContent).toContain("放行");
+    expect(document.body.textContent).not.toContain("hidden-");
+    expect(dialog.textContent).not.toContain(assignment.evidence.version);
+    await fill(document.body, "reason", "  ");
+    expect(action(label)?.disabled).toBe(true);
+    await fill(document.body, "reason", "逐项核实");
+    await click(action(label));
+    expect(writes).toEqual([
+      {
+        path: "coordination/review",
+        input: {
+          id: draft.id,
+          requestId: expect.any(String),
+          revision: 7,
+          nodeKey: "buy",
+          round: 2,
+          version: assignment.evidence.version,
+          reason: "逐项核实",
+          decision,
+        },
+      },
+    ]);
+    expect(action("验收")).toBeNull();
+    expect(host.textContent).toContain(decision === "accepted" ? "验收通过" : "已退回");
+    await click(action("调度历史"));
+    expect(host.textContent).toContain("逐项核实");
+    expect(host.textContent).toContain("验收 拟定清单");
+  },
+);
+
+it("refreshes blocked and non-reviewable runs without exposing evidence or offering approval", async () => {
+  let state: unknown = { ...execution, blocked: "triage" };
+  const host = await savedPlan(
+    () => ({ ...draft, execution: state }),
+    () => {
+      throw new Error("Unexpected write");
+    },
+  );
+  expect(host.textContent).toContain("等待分拣");
+  expect(action("重新派发未分配节点")).toBeNull();
+  expect(action("验收")).toBeNull();
+  for (const patch of [
+    { status: "running" },
+    { evidence: undefined },
+    { review: "stale" },
+    { review: "accepted" },
+    { review: "rejected" },
+  ]) {
+    state = { ...execution, assignments: [{ ...assignment, ...patch }] };
+    await click(action("刷新"));
+    expect(action("验收")).toBeNull();
+    expect(host.textContent).not.toContain("采购明细原文");
+  }
+});
+
+it("reloads on a conflicting review and never resubmits the obsolete evidence", async () => {
+  let latest: unknown = { ...draft, execution };
+  const writes: unknown[] = [];
+  await savedPlan(
+    () => latest,
+    (_path, input) => {
+      writes.push(input);
+      latest = { ...draft, execution: { ...execution, revision: 8, phase: "paused" } };
+      return Response.json(
+        { json: { defined: false, code: "CONFLICT", status: 409, message: "Stale" } },
+        { status: 409 },
+      );
+    },
+  );
+  await explain("验收", "通过验收");
+  expect(action("验收")).toBeNull();
+  expect(action("恢复调度")).toBeTruthy();
+  expect(writes).toHaveLength(1);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("keeps the latest control revision and retries an uncertain command with the same request id", async () => {
+  const writes: unknown[] = [];
+  await savedPlan(
+    () => ({ ...draft, execution }),
+    (_path, input) => {
+      writes.push(input);
+      if (writes.length === 1) return new Response(null, { status: 503 });
+      return Response.json({
+        json: { ...draft, execution: { ...execution, revision: 8, phase: "paused" } },
+      });
+    },
+  );
+  await explain("暂停调度", "确认暂停");
+  await click(action("确认暂停"));
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual(writes[1]);
+  await click(action("刷新"));
+  expect(action("恢复调度")).toBeTruthy();
+  expect(action("验收")).toBeNull();
+});
+
+it("ignores a late start after leaving the plan and switching spaces", async () => {
+  const pending = deferred<Response>();
+  const host = await savedPlan(
+    () => draft,
+    () => pending.promise,
+  );
+  await click(action("启动计划"));
+  await click(action("确认启动"));
+  expect(sent.at(-1)).toEqual({ procedure: "coordination/start", space: "b" });
+  await click(host.querySelector('[data-testid="settings-back"]'));
+  await click(host.querySelector('main [role="combobox"]'));
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (option) => option.textContent === "Design",
+    ) ?? null,
+  );
+  pending.resolve(Response.json({ json: { ...draft, execution } }));
+  await settle();
+  expect(sent).toContainEqual({ procedure: "coordination/list", space: "a" });
+  expect(host.querySelector("main")?.textContent).not.toContain("PO-11");
+  expect(host.querySelector("textarea")?.value).toBe("");
+});
+
+it.each([
+  ["ticket_get", "无法读取工单"],
+  ["ticket_comment", "无法回报工单结果"],
+])(
+  "explains a disabled %s on the affected node without displaying the tool key",
+  async (reason, message) => {
+    const host = await savedPlan(
+      () => ({
+        ...draft,
+        execution: { ...execution, waiting: [{ nodeKey: "review", reason, missing: [] }] },
+      }),
+      () => {
+        throw new Error("Unexpected write");
+      },
+    );
+    const row = [...host.querySelectorAll("main [data-slot=settings-row]")].find((item) =>
+      item.textContent?.includes("未分配"),
+    );
+    expect(row?.textContent).toContain("核对金额");
+    expect(row?.textContent).toContain(message);
+    expect(host.textContent).not.toContain(reason);
+  },
+);
