@@ -221,7 +221,12 @@ function DeliveryView({
       </Notice>
     );
   }
-  const titles = new Map(draft.plan.nodes.map((node) => [node.key, clean(node.title)]));
+  const titles = new Map(
+    draft.plan.nodes.map(({ key, title }, index) => {
+      const name = clean(title).trim();
+      return [key, name && name !== key && name !== "…" ? name : t`节点 ${index + 1}`];
+    }),
+  );
   const title = (key: string) => titles.get(key) ?? t`来源节点`;
   function label(key: string, index: number) {
     const name = clean(key.replace(/^(field|file):/, "")).trim();
@@ -243,6 +248,8 @@ function DeliveryView({
     view.status === "needs_confirmation" &&
     draft.execution?.phase === "active" &&
     !draft.execution.blocked &&
+    new Set(view.conflicts.map(({ key }) => key)).size === view.conflicts.length &&
+    view.conflicts.every(({ alternatives }) => alternatives.length > 0) &&
     !!view.digest &&
     /^[a-f0-9]{64}$/.test(view.digest);
   const selected = view.conflicts.flatMap(({ key, alternatives }) => {
@@ -252,7 +259,7 @@ function DeliveryView({
   const ready = canEdit && !busy && note && !sensitive && selected.length === view.conflicts.length;
   return (
     <>
-      <SettingsGroup title={t`交付内容`}>
+      <SettingsGroup>
         {view.deliverables.map((output) => (
           <SettingsRow key={output} label={clean(output)} />
         ))}
@@ -302,7 +309,7 @@ function DeliveryView({
                 <SettingsRow key={key} label={label(key, index)}>
                   <RadioGroup
                     aria-label={label(key, index)}
-                    className="mt-1"
+                    className="mt-1 gap-1"
                     value={choices.has(key) ? String(choices.get(key)) : null}
                     disabled={busy}
                     onValueChange={(next) => setChoices(new Map(choices).set(key, Number(next)))}
@@ -313,10 +320,10 @@ function DeliveryView({
                         <FieldLabel
                           key={option}
                           htmlFor={option}
-                          className="cursor-pointer gap-3 py-1"
+                          className="w-full cursor-pointer gap-3 rounded-md px-3 py-2 hover:bg-muted/50"
                         >
                           <RadioGroupItem id={option} value={String(i)} />
-                          <span className="min-w-0">{value(key, item)}</span>
+                          <span className="min-w-0 text-foreground">{value(key, item)}</span>
                           {!key.startsWith("file:") ? (
                             <span className="font-normal text-muted-foreground">
                               {title(item.nodeKey)}

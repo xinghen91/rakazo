@@ -157,7 +157,7 @@ it("loads only on demand, redacts source text and confirms each selection in the
     /internal-|private-|hidden-file|[a-f0-9]{64}|field:|file:/,
   );
   await reason("核实后采用");
-  await choose(1);
+  await click(document.querySelectorAll<HTMLLabelElement>("label")[1]);
   expect(button("确认交付")?.disabled).toBe(true);
   await choose(2);
   await reason("token=private-value");
@@ -225,6 +225,18 @@ it("discards a late preview after a space switch and blocks a different revision
   expect(calls.at(-1)?.space).toBe("next");
   expect(refresh).toHaveBeenCalledWith(true);
   expect(document.querySelector("textarea")).toBeNull();
+});
+
+it("keeps incomplete previews and ambiguous conflict keys read-only", async () => {
+  await show();
+  replies[read] = { ...preview, digest: undefined };
+  await click(button("预览交付"));
+  expect(button("确认交付")).toBeUndefined();
+  replies[read] = { ...preview, conflicts: [preview.conflicts[0], preview.conflicts[0]] };
+  await click(button("刷新预览"));
+  expect(document.querySelector("textarea")).toBeNull();
+  expect(document.body.textContent).toContain("无法确认");
+  expect(calls.map(({ path }) => path)).toEqual([read, read]);
 });
 
 it("requires a reason without conflicts and reuses the request ID after a failed confirmation", async () => {

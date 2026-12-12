@@ -10,6 +10,7 @@ import { errorCode } from "../../../lib/query/user-error";
 import { CoordinationDelivery } from "./CoordinationDelivery";
 import { CoordinationExecutionDialog } from "./CoordinationExecutionDialog";
 import type { PlanDraft } from "./CoordinationReview";
+import { CoordinationRework } from "./CoordinationRework";
 
 export type ExecutionProps = {
   draft: PlanDraft;
@@ -298,6 +299,9 @@ function ExecutionControls({
             </SettingsRow>
           ))}
         </SettingsGroup>
+      ) : null}
+      {execution ? (
+        <CoordinationRework draft={draft} spaceName={spaceName} refresh={refresh} />
       ) : null}
       {execution ? (
         <CoordinationDelivery draft={draft} spaceName={spaceName} refresh={refresh} />
