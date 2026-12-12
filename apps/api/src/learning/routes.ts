@@ -1,6 +1,9 @@
 import { learningPolicies } from "@rakazo/adapters/learning";
 import { ClientError } from "@rakazo/core";
 import type { RouterContext } from "../routes/context.js";
+import { learningAssetActions } from "./asset-actions.js";
+import { learningAssetCatalog } from "./asset-catalog.js";
+import { createAssetQueries } from "./asset-queries.js";
 import { compileLearningAssets } from "./asset-store.js";
 import { loadCompilationBatch } from "./compilation-batch.js";
 import { previewLearningCompilation } from "./preview-compilation.js";
@@ -8,6 +11,9 @@ import { previewLearningCompilation } from "./preview-compilation.js";
 export function learningRoutes({ deps, authed }: RouterContext) {
   const service = learningPolicies(deps.prisma, deps.env.learningPreviewKey);
   const procedures = authed.learning;
+  const actions = learningAssetActions(deps.prisma);
+  const queries = createAssetQueries(deps.prisma);
+  const catalog = learningAssetCatalog(deps.prisma);
   async function selection(
     actor: Parameters<typeof service.get>[0],
     input: {
@@ -28,6 +34,30 @@ export function learningRoutes({ deps, authed }: RouterContext) {
     return { partition, linkIds, receipt: { kind, revision, nextCursor } };
   }
   return {
+    assets: {
+      candidates: authed.assets.candidates.handler(({ context, input }) =>
+        queries.candidates(context.actor, input),
+      ),
+      compare: authed.assets.compare.handler(({ context, input }) =>
+        queries.compare(context.actor, input),
+      ),
+      evidence: authed.assets.evidence.handler(({ context, input }) =>
+        queries.evidence(context.actor, input),
+      ),
+      submit: authed.assets.submit.handler(({ context, input }) =>
+        actions.submit(context.actor, input),
+      ),
+      review: authed.assets.review.handler(({ context, input }) =>
+        actions.review(context.actor, input),
+      ),
+      publish: authed.assets.publish.handler(({ context, input }) =>
+        actions.publish(context.actor, input),
+      ),
+      withdraw: authed.assets.withdraw.handler(({ context, input }) =>
+        actions.withdraw(context.actor, input),
+      ),
+      catalog: authed.assets.catalog.handler(({ context, input }) => catalog(context.actor, input)),
+    },
     learning: {
       get: procedures.get.handler(({ context }) => service.get(context.actor)),
       progress: procedures.progress.handler(({ context }) => service.progress(context.actor)),

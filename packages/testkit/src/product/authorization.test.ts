@@ -1060,6 +1060,14 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["spaceSettings/setOverride"],
       ["spacePolicy/get"],
       ["spacePolicy/save"],
+      ["assets/candidates", {}],
+      ["assets/compare", { revisionId: "missing" }],
+      ["assets/evidence", { revisionId: "missing" }],
+      ["assets/submit"],
+      ["assets/review"],
+      ["assets/publish"],
+      ["assets/withdraw"],
+      ["assets/catalog", {}],
       ["learning/get"],
       ["learning/compile", { expectedRevision: 1, kind: "conversation", confirmed: true }],
       [
@@ -1243,6 +1251,20 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(invalid.status).toBe(400);
     expect(await call("learning/enable", request)).toMatchObject({ revision: 1, enabled: true });
     expect(await call("learning/get")).toMatchObject({ revision: 1, enabled: true });
+    const empty = { items: [], nextCursor: null };
+    expect(await call("assets/catalog")).toEqual(empty);
+    expect(await call("assets/candidates")).toEqual(empty);
+    for (const path of ["assets/compare", "assets/evidence"]) {
+      expect((await raw(app, cookie, path, { revisionId: "missing" }, actor.spaceId)).status).toBe(
+        404,
+      );
+    }
+    for (const path of ["assets/review", "assets/publish", "assets/submit", "assets/withdraw"]) {
+      expect(
+        (await raw(app, cookie, path, { confirmed: true, userId: actor.userId }, actor.spaceId))
+          .status,
+      ).toBe(400);
+    }
     const compile = { expectedRevision: 1, kind: "conversation", confirmed: true };
     const extract = { ...compile, audience: "space" };
     expect(await call("learning/extract", extract)).toEqual({
