@@ -43,6 +43,7 @@ import { McpPermissions, McpUsers, serverAccess, useMcpChanges } from "./McpMana
 import type { McpEditorTarget } from "./McpManagementPageEditor";
 import { McpEditor } from "./McpManagementPageEditor";
 import { McpMarket } from "./McpManagementPageMarket";
+import { legacyMcpInstalls, McpRelink } from "./McpManagementRelink";
 
 export function McpManagementPage() {
   const { t } = useLingui();
@@ -123,6 +124,11 @@ function McpDirectory({ spaceId, stdioEnabled }: { spaceId: string; stdioEnabled
   const market = params.get("market") === "mcp";
   const [term, setTerm] = useState("");
   const [editor, setEditor] = useState<McpEditorTarget | null>(null);
+  const installs = useQuery({
+    ...queries.capabilities.list.queryOptions(),
+    ...catchUp,
+    enabled: !selected && !market && !editor,
+  });
   const spaceName = spaces.data?.spaces.find((space) => space.id === spaceId)?.name ?? t`当前空间`;
   const servers = serversQuery.data ?? [];
   const bots = (botsQuery.data ?? []).filter((bot) => !bot.archivedAt && bot.spaceId === spaceId);
@@ -138,6 +144,8 @@ function McpDirectory({ spaceId, stdioEnabled }: { spaceId: string; stdioEnabled
           if (frame.type === "roster")
             void refreshQueriesAfterSignal(client, { queryKey: queries.bots.list.key() });
           if (frame.type === "capabilities" || frame.type === "roster") {
+            if (frame.type === "capabilities")
+              void refreshQueriesAfterSignal(client, { queryKey: queries.capabilities.list.key() });
             void refreshQueriesAfterSignal(client, { queryKey: queries.mcp.servers.list.key() });
             void refreshQueriesAfterSignal(client, { queryKey: queries.mcp.assignments.key() });
           }
@@ -157,6 +165,7 @@ function McpDirectory({ spaceId, stdioEnabled }: { spaceId: string; stdioEnabled
     setParams(next);
   }
   function reload() {
+    if (!selected && !market && !editor) void installs.refetch();
     void serversQuery.refetch();
     void botsQuery.refetch();
     void assignmentsQuery.refetch();
@@ -181,6 +190,7 @@ function McpDirectory({ spaceId, stdioEnabled }: { spaceId: string; stdioEnabled
       value.toLowerCase().includes(term.trim().toLowerCase()),
     ),
   );
+  const legacy = legacyMcpInstalls(installs.data ?? [], servers, spaceId, term);
   const editing =
     editor &&
     (editor.kind === "create" ||
@@ -319,13 +329,29 @@ function McpDirectory({ spaceId, stdioEnabled }: { spaceId: string; stdioEnabled
                 </SettingsListRow>
               ))}
             </SettingsGroup>
-          ) : (
+          ) : !legacy.length && installs.isSuccess ? (
             <Empty>
               <EmptyDescription>
                 {term ? t`没有匹配的连接` : t`当前空间还没有 MCP 连接`}
               </EmptyDescription>
             </Empty>
-          )}
+          ) : null}
+          {installs.isError ? (
+            <Notice tone="error">
+              <Trans>无法读取旧安装记录。</Trans>
+              <Button variant="text" onClick={() => void installs.refetch()}>
+                <Trans>重试</Trans>
+              </Button>
+            </Notice>
+          ) : legacy.length ? (
+            <McpRelink
+              installs={legacy}
+              bots={bots}
+              spaceId={spaceId}
+              spaceName={spaceName}
+              ready={ready && installs.isSuccess && !installs.isFetching}
+            />
+          ) : null}
         </>
       ) : null}
     </div>

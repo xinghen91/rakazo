@@ -360,3 +360,224 @@ it("blocks an edited tool grant when sign-in expires before save", async () => {
   expect(inputs("mcp/assignments/replace")).toEqual([]);
   expect(document.querySelector('[role="checkbox"]')).toBeNull();
 });
+
+const oldInstall = {
+  id: "legacy-record",
+  kind: "mcp",
+  name: "Inventory",
+  source: "https://inventory.example.test/hidden-path?region=hidden-region",
+  createdAt: "2026-01-12T10:00:00.000Z",
+  version: "1.0.0",
+  secretConfigured: true,
+  availability: { allSpaces: true, spaceIds: [spaceId] },
+  digest: `sha256:${"a".repeat(64)}`,
+  config: { auth: { type: "bearer" }, preset: "custom", headers: { "X-Region": "hidden-header" } },
+};
+const oldPreview = {
+  installId: oldInstall.id,
+  installedAt: oldInstall.createdAt,
+  name: oldInstall.name,
+  spaceId,
+  auth: "bearer",
+  origin: "https://inventory.example.test",
+  previewDigest: "b".repeat(64),
+  assignments: [{ botId: "a", botName: "Analyst", allowedTools: ["lookup"] }],
+};
+const previewCall = "capabilities/previewMcpRelink";
+const confirmCall = "capabilities/confirmMcpRelink";
+
+function relinkFixture() {
+  responses["capabilities/list"] = [oldInstall];
+  responses[previewCall] = oldPreview;
+  responses[confirmCall] = { installId: oldInstall.id, serverId: "bound-server", created: true };
+}
+
+async function tools(value: string, index = 0) {
+  const area = document.querySelectorAll<HTMLTextAreaElement>('[role="dialog"] textarea')[index]!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, value);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function check(index = 0) {
+  return document.querySelectorAll<HTMLElement>('[role="dialog"] [role="checkbox"]')[index]!;
+}
+
+it("only offers unbound personal records in their original space and never infers links by name", async () => {
+  relinkFixture();
+  responses["mcp/servers/list"] = [{ ...server, installId: "linked", enabled: false }];
+  responses["capabilities/list"] = [
+    oldInstall,
+    ...[
+      { id: "linked" },
+      { organization: true },
+      { kind: "plugin" },
+      { manageable: false },
+      { availability: { allSpaces: true, spaceIds: ["space-y", spaceId] } },
+      { availability: undefined },
+      { config: { requestHash: "new" } },
+      { config: { mcpRelink: { serverId: server.id } } },
+    ].map((overrides, i) => ({ ...oldInstall, id: `other-${i}`, name: "Excluded", ...overrides })),
+  ];
+  await mount("");
+  expect(document.body.textContent).not.toMatch(
+    /Excluded|hidden-region|hidden-path|hidden-header|legacy-record/,
+  );
+  await click("补关联");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Warehouse");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(oldPreview.origin);
+  expect(document.body.textContent).not.toContain("Other space");
+  expect(document.querySelector("textarea")).toBeNull();
+  await click("预览授权");
+  await click(check());
+  for (const invalid of ["*", "lookup\nlookup", "  "]) {
+    await tools(invalid);
+    await click("预览授权");
+  }
+  await click("取消");
+  expect(inputs(previewCall)).toEqual([]);
+  expect(inputs(confirmCall)).toEqual([]);
+  expect(inputs("mcp/servers/tools")).toEqual([]);
+  expect(inputs("mcp/servers/test")).toEqual([]);
+});
+
+it("previews exact grants per agent, requires acknowledgement, and confirms once in the bound space", async () => {
+  relinkFixture();
+  const selection = {
+    installId: oldInstall.id,
+    assignments: [
+      { botId: "a", allowedTools: ["stock", "lookup"] },
+      { botId: "b", allowedTools: ["read"] },
+    ],
+  };
+  responses[previewCall] = {
+    ...oldPreview,
+    assignments: [
+      { botId: "b", botName: "Assistant", allowedTools: ["read"] },
+      { botId: "a", botName: "Analyst", allowedTools: ["lookup", "stock"] },
+    ],
+  };
+  await mount("");
+  await click("补关联");
+  await click(check());
+  await tools("stock\nlookup");
+  await click(check(1));
+  await tools("read", 1);
+  await click("预览授权");
+  expect(inputs(previewCall)).toEqual([selection]);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("lookup");
+  await click("确认关联并启用");
+  expect(inputs(confirmCall)).toEqual([]);
+  await click(check());
+  responses["mcp/servers/list"] = [{ ...server, id: "bound-server", installId: oldInstall.id }];
+  await act(async () => {
+    control("确认关联并启用").click();
+    control("确认关联并启用").click();
+  });
+  await settle();
+  expect(inputs(confirmCall)).toEqual([
+    { ...selection, confirmed: true, previewDigest: oldPreview.previewDigest },
+  ]);
+  expect(document.body.textContent).not.toContain("补关联");
+  expect(inputs("capabilities/list").length).toBeGreaterThan(1);
+  expect(inputs("mcp/servers/list").length).toBeGreaterThan(1);
+  expect(inputs("mcp/assignments/all").length).toBeGreaterThan(1);
+  expect(inputs("mcp/assignments/replace")).toEqual([]);
+  expect(inputs("mcp/servers/agents")).toEqual([]);
+  expect(inputs("mcp/servers/test")).toEqual([]);
+});
+
+it("discards consent on edit and refuses a preview that widens the selection", async () => {
+  relinkFixture();
+  await mount("");
+  await click("补关联");
+  await click(check());
+  await tools("lookup");
+  await click("预览授权");
+  await click(check());
+  await click("返回修改");
+  await tools("read");
+  responses[previewCall] = {
+    ...oldPreview,
+    assignments: [{ ...oldPreview.assignments[0], allowedTools: ["read", "write"] }],
+  };
+  await click("预览授权");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("不一致");
+  expect(document.body.textContent).not.toContain("确认关联并启用");
+  responses[previewCall] = {
+    ...oldPreview,
+    assignments: [{ ...oldPreview.assignments[0], allowedTools: ["read"] }],
+  };
+  await click("预览授权");
+  await click("确认关联并启用");
+  expect(inputs(previewCall)).toHaveLength(3);
+  expect(inputs(confirmCall)).toEqual([]);
+});
+
+it("returns to selection after a stale confirmation and reports an unavailable credential without retrying", async () => {
+  relinkFixture();
+  const refusal = (code: string) =>
+    Response.json(
+      { json: { defined: false, code, status: 409, message: "hidden-detail" } },
+      { status: 409 },
+    );
+  responses[confirmCall] = refusal("MCP_RELINK_STALE");
+  await mount("");
+  await click("补关联");
+  await click(check());
+  await tools("lookup");
+  await click("预览授权");
+  await click(check());
+  await click("确认关联并启用");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("重新预览");
+  expect(inputs(previewCall)).toHaveLength(1);
+  responses[previewCall] = refusal("MCP_RELINK_CREDENTIAL");
+  await click("预览授权");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("重新连接原账号");
+  expect(document.body.textContent).not.toMatch(/确认关联并启用|hidden-detail/);
+  expect(inputs(confirmCall)).toHaveLength(1);
+});
+
+it("offers only active manageable agents and drops tools when an agent is unchecked", async () => {
+  relinkFixture();
+  responses["bots/list"] = [
+    { id: "a", name: "Analyst", spaceId },
+    {
+      id: "b",
+      name: "Private agent",
+      spaceId,
+      conversationMode: "private",
+      canChangeConversationMode: false,
+    },
+    { id: "d", name: "Archived agent", spaceId, archivedAt: "2026-01-01T00:00:00.000Z" },
+  ];
+  await mount("");
+  await click("补关联");
+  expect(document.querySelectorAll('[role="dialog"] [role="checkbox"]')).toHaveLength(1);
+  await click(check());
+  await tools("lookup");
+  await click(check());
+  await click(check());
+  expect(document.querySelector("textarea")?.value).toBe("");
+  await click("预览授权");
+  expect(inputs(previewCall)).toHaveLength(0);
+});
+
+it.each([
+  { spaceId: "another" },
+  { installId: "different" },
+  { previewDigest: "" },
+  { origin: "https://other.example.test" },
+])("requires a matching preview before confirmation (%j)", async (patch) => {
+  relinkFixture();
+  responses[previewCall] = { ...oldPreview, ...patch };
+  await mount("");
+  await click("补关联");
+  await click(check());
+  await tools("lookup");
+  await click("预览授权");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("不一致");
+  expect(document.body.textContent).not.toContain("确认关联并启用");
+  expect(inputs(confirmCall)).toHaveLength(0);
+});
