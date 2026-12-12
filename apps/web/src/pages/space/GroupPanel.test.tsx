@@ -13,9 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The alert dialog's Cancel closes it through onOpenChange, as Base UI does.
 let dismissDialog: (() => void) | undefined;
 vi.mock("@rakazo/ui-web", async (importOriginal) => {
-  const { Checkbox } = await importOriginal<typeof UiWeb>();
+  const { Checkbox, OptionSelect } = await importOriginal<typeof UiWeb>();
   return {
     Checkbox,
+    OptionSelect,
     BotAvatar: () => <span />,
     Button: (props: ComponentProps<"button">) => <button {...props} />,
     Input: (props: ComponentProps<"input">) => <input {...props} />,
@@ -49,12 +50,14 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
   };
 });
 
-import { GroupSettings } from "./GroupPanel";
+import { CreateGroupForm, GroupSettings } from "./GroupPanel";
 
 const group: Group = {
   id: "group-1",
   spaceId: "space-1",
   name: "Review team",
+  leaderBotId: "bot-2",
+  leaderConfirmed: true,
   description: "",
   instructions: "",
   sharedTaskDirectory: true,
@@ -187,6 +190,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  localStorage.removeItem("rakazo:space-id");
   vi.unstubAllGlobals();
 });
 
@@ -221,7 +225,13 @@ describe("GroupSettings", () => {
     expect(uncheckedRunner?.getAttribute("aria-checked")).toBe("false");
     await act(async () => uncheckedRunner!.click());
     await click("Save");
-    expect(onSave).toHaveBeenCalledWith({ name: "My edit", botIds: undefined });
+    expect(onSave).toHaveBeenCalledWith({
+      name: "My edit",
+      botIds: undefined,
+      leaderBotId: "bot-2",
+      expectedBotIds: ["bot-1", "bot-2", "bot-3"],
+      expectedUpdatedAt: group.updatedAt,
+    });
   });
 
   it("closes from the header button", async () => {
@@ -376,4 +386,76 @@ describe("GroupSettings", () => {
         ?.getAttribute("aria-checked"),
     ).toBe("true");
   });
+});
+
+async function changeMember(label: string) {
+  await act(async () =>
+    container.querySelector<HTMLElement>(`[role="checkbox"][aria-label="${label}"]`)!.click(),
+  );
+}
+
+async function pickLeader(name: string) {
+  await act(async () => container.querySelector<HTMLElement>('[role="combobox"]')!.click());
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (item) => item.textContent === name,
+  );
+  expect(option).toBeTruthy();
+  await act(async () => option!.click());
+}
+
+it("creates a crew only with an explicitly selected active member of the current space", async () => {
+  localStorage.setItem("rakazo:space-id", group.spaceId);
+  const onCreate = vi.fn(async () => undefined);
+  await act(async () =>
+    root.render(
+      <CreateGroupForm
+        bots={[
+          ...bots,
+          { ...fakeBot("archived", "Archived"), archivedAt: group.createdAt },
+          { ...fakeBot("foreign", "Foreign"), spaceId: "space-2" },
+        ]}
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />,
+    ),
+  );
+  const field = container.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      field,
+      "Review",
+    );
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.textContent).not.toMatch(/Archived|Foreign/);
+  await changeMember("Add Researcher to the group");
+  await changeMember("Add Writer to the group");
+  expect(button("Create group").disabled).toBe(true);
+  await pickLeader("Writer");
+  await click("Create group");
+  expect(onCreate).toHaveBeenCalledWith({
+    name: "Review",
+    botIds: ["bot-1", "bot-2"],
+    leaderBotId: "bot-2",
+  });
+});
+
+it("requires another explicit choice after removing the leader, even when the roster remains valid", async () => {
+  const onSave = vi.fn(async () => undefined);
+  await render({ onSave });
+  await click("Show all");
+  await changeMember("Add Runner to the group");
+  await changeMember("Remove Writer from the group");
+  expect(button("Save").disabled).toBe(true);
+  expect(container.textContent).toContain("重新指定队长");
+  await pickLeader("Runner");
+  await click("Save");
+  expect(onSave).toHaveBeenCalledWith(
+    expect.objectContaining({
+      botIds: ["bot-1", "bot-3"],
+      leaderBotId: "bot-3",
+      expectedUpdatedAt: group.updatedAt,
+      expectedBotIds: ["bot-1", "bot-2"],
+    }),
+  );
 });

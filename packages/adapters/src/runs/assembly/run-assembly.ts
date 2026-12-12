@@ -5,6 +5,7 @@ import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.j
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
 import { blockedRoutineSkill } from "../../routines/routine-skills.js";
+import { ticketRunStillAuthorized } from "../../tasks/ticket-dispatch.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
 import { RunOriginUnauthorizedError } from "../lifecycle/run-origin.js";
@@ -24,6 +25,12 @@ import { loadModelFallbacks } from "./run-model-fallbacks.js";
 
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
+  if (
+    hold.run.trigger === "tickets" &&
+    !(await ticketRunStillAuthorized(hold.deps.prisma, hold.run))
+  ) {
+    throw new RunOriginUnauthorizedError();
+  }
   const saved = await loadSavedTurn(services, hold);
   const records = await loadRunRecords(services, hold, { saved });
   if (

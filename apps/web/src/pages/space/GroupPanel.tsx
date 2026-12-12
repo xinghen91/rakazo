@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Bot, Group } from "@rakazo/contracts";
+import type { Bot, CreateGroupInput, Group, UpdateGroupInput } from "@rakazo/contracts";
 import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, GROUP_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import {
   BotAvatar,
@@ -10,13 +10,18 @@ import {
   Switch,
   Textarea,
 } from "@rakazo/ui-web";
+import { Label } from "@rakazo/ui-web/components/ui/label";
 import { Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { errorText } from "../../lib/query/user-error";
+import { Notice } from "../../components/Notice";
+import { selectedSpaceId } from "../../lib/query/rpc";
+import { useBoundSpaceId } from "../../lib/query/space-rpc";
+import { errorCode, errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
 import { DeleteItemDialog } from "../shell/create-delete-dialogs";
 import { PanelHeader, panelBodyFill } from "../shell/panel-header";
+import { crewCandidates, useCrewLeader } from "./crews/CrewLeader";
 
 function validSelection(name: string, selected: readonly string[]) {
   return (
@@ -152,30 +157,42 @@ function MemberPicker({
   );
 }
 
-export function CreateGroupForm({
-  bots,
-  onCancel,
-  onCreate,
-  onOpenBot,
-}: {
+type CreateGroupProps = {
   bots: Bot[];
   onCancel: () => void;
-  onCreate: (input: { name: string; botIds: string[] }) => Promise<void>;
+  onCreate: (input: CreateGroupInput) => Promise<void>;
   onOpenBot?: (botId: string) => void;
-}) {
+};
+
+export function CreateGroupForm(props: CreateGroupProps) {
+  const bound = useBoundSpaceId();
+  const scope = bound === undefined ? selectedSpaceId() : bound;
+  // A default-space shell can have no explicit selection yet.
+  const spaces = new Set(props.bots.map((bot) => bot.spaceId));
+  const spaceId = scope ?? (spaces.size === 1 ? props.bots[0]?.spaceId : undefined);
+  return (
+    <NewCrew key={spaceId} {...props} bots={spaceId ? crewCandidates(props.bots, spaceId) : []} />
+  );
+}
+
+function NewCrew({ bots, onCancel, onCreate, onOpenBot }: CreateGroupProps) {
   const { t } = useLingui();
   const nameId = useId();
   const [name, setName] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
+  const [picked, setSelected] = useState<string[]>([]);
+  const selected = picked.filter((id) => bots.some((bot) => bot.id === id));
+  if (picked.length !== selected.length) setSelected(selected);
   const [submitting, setSubmitting] = useState(false);
+  const leader = useCrewLeader(bots, selected, undefined, submitting);
+  const valid = validSelection(name, selected) && !!leader.leaderBotId;
   const [error, setError] = useState<string | null>(null);
 
   async function create() {
-    if (submitting || !validSelection(name, selected)) return;
+    if (submitting || !valid) return;
     setSubmitting(true);
     setError(null);
     try {
-      await onCreate({ name: name.trim(), botIds: selected });
+      await onCreate({ name: name.trim(), botIds: selected, leaderBotId: leader.leaderBotId });
     } catch (cause) {
       setError(errorText(cause, t`Could not create group`));
     } finally {
@@ -201,11 +218,11 @@ export function CreateGroupForm({
       </PanelHeader>
       <div className={`flex ${panelBodyFill} min-h-0 flex-col`}>
         {error ? (
-          <p role="alert" className="mb-3 text-body text-destructive">
+          <Notice tone="error" className="mb-3">
             {error}
-          </p>
+          </Notice>
         ) : null}
-        <label htmlFor={nameId} className="block text-body text-muted-foreground">
+        <Label htmlFor={nameId} className="block text-body text-muted-foreground">
           <Trans>Name</Trans>
           <Input
             id={nameId}
@@ -215,7 +232,8 @@ export function CreateGroupForm({
             maxLength={GROUP_NAME_MAX_LENGTH}
             className="mt-2"
           />
-        </label>
+        </Label>
+        {leader.field}
         <MemberPicker
           bots={bots}
           selected={selected}
@@ -225,7 +243,7 @@ export function CreateGroupForm({
         />
         <Button
           className="mt-5 w-full"
-          disabled={submitting || !validSelection(name, selected)}
+          disabled={submitting || !valid}
           onClick={() => void create()}
         >
           {submitting ? <Trans>Creating…</Trans> : <Trans>Create group</Trans>}
@@ -235,7 +253,23 @@ export function CreateGroupForm({
   );
 }
 
-export function GroupSettings({
+type GroupSettingsProps = {
+  group: Group;
+  bots: Bot[];
+  onSave: (input: Omit<UpdateGroupInput, "groupId">) => Promise<void>;
+  onRemove: () => Promise<void>;
+  onClose: () => void;
+  onOpenBot?: (botId: string) => void;
+  /** A full-screen overlay is on top, so Escape belongs to it. */
+  covered?: boolean;
+  pages?: ReactNode;
+};
+
+export function GroupSettings(props: GroupSettingsProps) {
+  return <GroupEditor key={JSON.stringify([props.group.spaceId, props.group.id])} {...props} />;
+}
+
+function GroupEditor({
   group,
   bots,
   onSave,
@@ -244,23 +278,7 @@ export function GroupSettings({
   onOpenBot,
   covered = false,
   pages,
-}: {
-  group: Group;
-  bots: Bot[];
-  onSave: (input: {
-    name?: string;
-    description?: string;
-    instructions?: string;
-    sharedTaskDirectory?: boolean;
-    botIds?: string[];
-  }) => Promise<void>;
-  onRemove: () => Promise<void>;
-  onClose: () => void;
-  onOpenBot?: (botId: string) => void;
-  /** A full-screen overlay is on top, so Escape belongs to it. */
-  covered?: boolean;
-  pages?: ReactNode;
-}) {
+}: GroupSettingsProps) {
   const { t } = useLingui();
   const nameId = useId();
   const [name, setName] = useState(group.name);
@@ -279,7 +297,18 @@ export function GroupSettings({
       setSelected(group.members.map((member) => member.botId));
     }
   }
+  const [original] = useState(group);
+  const [conflict, setConflict] = useState(false);
+  const available = crewCandidates(bots, group.spaceId);
   const [saving, setSaving] = useState(false);
+  const leader = useCrewLeader(available, selected, group, saving);
+  const changed =
+    conflict ||
+    original.updatedAt !== group.updatedAt ||
+    original.leaderBotId !== group.leaderBotId ||
+    original.leaderConfirmed !== group.leaderConfirmed ||
+    selected.some((id) => !available.some((bot) => bot.id === id));
+  const ready = !changed && validSelection(name, selected) && !!leader.leaderBotId;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(false);
@@ -307,11 +336,14 @@ export function GroupSettings({
   });
 
   async function save() {
-    if (saving) return;
+    if (saving || !ready) return;
     setSaving(true);
     setError(null);
     try {
       await onSave({
+        leaderBotId: leader.leaderBotId,
+        expectedUpdatedAt: group.updatedAt,
+        expectedBotIds: group.members.map((member) => member.botId),
         name: name.trim() !== group.name ? name.trim() : undefined,
         description:
           description.trim() !== (group.description ?? "") ? description.trim() : undefined,
@@ -329,7 +361,8 @@ export function GroupSettings({
           : selected,
       });
     } catch (cause) {
-      setError(errorText(cause, t`Could not save group`));
+      if (errorCode(cause) === "CONFLICT" || errorCode(cause) === "NOT_FOUND") setConflict(true);
+      else setError(errorText(cause, t`Could not save group`));
       return;
     } finally {
       setSaving(false);
@@ -357,11 +390,11 @@ export function GroupSettings({
       </PanelHeader>
       <div className={`flex ${panelBodyFill} min-h-0 flex-col`}>
         {error ? (
-          <p role="alert" className="mb-3 text-body text-destructive">
+          <Notice tone="error" className="mb-3">
             {error}
-          </p>
+          </Notice>
         ) : null}
-        <label htmlFor={nameId} className="block text-body text-muted-foreground">
+        <Label htmlFor={nameId} className="block text-body text-muted-foreground">
           <Trans>Name</Trans>
           <Input
             id={nameId}
@@ -370,8 +403,8 @@ export function GroupSettings({
             maxLength={GROUP_NAME_MAX_LENGTH}
             className="mt-2"
           />
-        </label>
-        <label
+        </Label>
+        <Label
           htmlFor={`${nameId}-description`}
           className="mt-4 block text-body text-muted-foreground"
         >
@@ -383,8 +416,8 @@ export function GroupSettings({
             maxLength={400}
             className="mt-2"
           />
-        </label>
-        <label
+        </Label>
+        <Label
           htmlFor={`${nameId}-instructions`}
           className="mt-4 block text-body text-muted-foreground"
         >
@@ -397,14 +430,23 @@ export function GroupSettings({
             rows={4}
             className="mt-2"
           />
-        </label>
+        </Label>
+        {changed ? (
+          <Notice tone="error" className="mt-3">
+            <Trans>小队或成员已变更，请重新打开设置并核对队长。</Trans>
+          </Notice>
+        ) : null}
+        {leader.field}
         <MemberPicker
-          bots={bots}
+          bots={available}
           selected={selected}
           onChange={setSelected}
           onOpenBot={onOpenBot}
         />
-        <label className="mt-4 flex items-center justify-between gap-3 text-body">
+        <Label
+          htmlFor={`${nameId}-shared`}
+          className="mt-4 flex items-center justify-between gap-3 text-body"
+        >
           <span>
             <Trans>Share the task directory</Trans>
             <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -414,16 +456,13 @@ export function GroupSettings({
             </span>
           </span>
           <Switch
+            id={`${nameId}-shared`}
             aria-label={t`Share the task directory`}
             checked={sharedTaskDirectory}
             onCheckedChange={setSharedTaskDirectory}
           />
-        </label>
-        <Button
-          className="mt-5 w-full"
-          disabled={saving || !validSelection(name, selected)}
-          onClick={() => void save()}
-        >
+        </Label>
+        <Button className="mt-5 w-full" disabled={saving || !ready} onClick={() => void save()}>
           {saving ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
         </Button>
         {pages ? (

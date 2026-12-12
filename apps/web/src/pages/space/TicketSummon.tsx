@@ -1,10 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Bot, Group } from "@rakazo/contracts";
+import type { Bot } from "@rakazo/contracts";
 import { Button, OptionSelect, SectionHeading, Spinner, Textarea, toast } from "@rakazo/ui-web";
 import { useId, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
+import type { TicketCrew } from "./crews/ticket-crew-option";
+import { ticketCrewOption } from "./crews/ticket-crew-option";
 
 /**
  * Ask an agent or a crew to look at this ticket now. As in HiFox, the run starts in the
@@ -19,7 +21,7 @@ export function TicketSummon({
 }: {
   ticketId: string;
   bots: Pick<Bot, "id" | "spaceId" | "name" | "archivedAt">[];
-  groups: Pick<Group, "id" | "spaceId" | "name" | "archivedAt">[];
+  groups: TicketCrew[];
   spaceId: string;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -32,14 +34,23 @@ export function TicketSummon({
   const choices = [
     ...bots
       .filter((bot) => bot.spaceId === spaceId && !bot.archivedAt)
-      .map(({ id, name }) => ({ value: `bot:${id}`, label: name, executor: { botId: id } })),
+      .map(({ id, name }) => ({
+        value: `bot:${id}`,
+        label: name,
+        disabled: false,
+        executor: { botId: id },
+      })),
     ...groups
       .filter((group) => group.spaceId === spaceId && !group.archivedAt)
-      .map(({ id, name }) => ({
-        value: `group:${id}`,
-        label: t`${name} (crew)`,
-        executor: { groupId: id },
-      })),
+      .map((group) => {
+        const option = ticketCrewOption(group);
+        return {
+          ...option,
+          value: JSON.stringify(["group", group.id, group.leaderBotId]),
+          label: t`${option.label} (crew)`,
+          executor: { groupId: group.id, expectedLeaderBotId: group.leaderBotId ?? undefined },
+        };
+      }),
   ];
   const summon = useSave({
     save: (input: { botId: string } | { groupId: string }, rpc) =>
@@ -54,7 +65,7 @@ export function TicketSummon({
     },
   });
 
-  const selected = choices.find((choice) => choice.value === target);
+  const selected = choices.find((choice) => choice.value === target && !choice.disabled);
   if (target && !selected) setTarget(null);
   return (
     <section className="space-y-3 border-t pt-3" data-testid="ticket-summon">

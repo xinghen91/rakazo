@@ -226,6 +226,7 @@ export const SummonTicketInput = z
     ticketId: Id,
     botId: Id.optional(),
     groupId: Id.optional(),
+    expectedLeaderBotId: Id.optional(),
     message: z.string().trim().max(4_000).optional(),
   })
   .refine((value) => Boolean(value.botId) !== Boolean(value.groupId), {

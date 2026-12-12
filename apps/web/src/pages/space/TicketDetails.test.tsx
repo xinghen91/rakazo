@@ -476,6 +476,50 @@ it("keeps the group draft intact when a bot send completes after switching", asy
   expect(api.threads.send).toHaveBeenCalledTimes(1);
 });
 
+it("requires a fresh choice when the selected captain changes and blocks unavailable crews", async () => {
+  const summon = (leaderBotId: string | null) => (
+    <TicketSummon
+      ticketId="main"
+      spaceId="work"
+      bots={[]}
+      onDirty={dirty}
+      groups={[
+        {
+          id: "crew",
+          spaceId: "work",
+          name: "展务组",
+          archivedAt: null,
+          leaderBotId,
+          leaderConfirmed: true,
+          members: [
+            { botId: "a", name: "甲" },
+            { botId: "b", name: "乙" },
+          ],
+        },
+      ]}
+    />
+  );
+  const pick = async () => {
+    await click(container.querySelector<HTMLElement>('[role="combobox"]')!);
+    await click(document.querySelector<HTMLElement>('[role="option"]')!);
+  };
+  await render(summon("b"));
+  await click(button("Summon"));
+  await pick();
+  expect(container.textContent).toContain("队长 乙");
+  await render(summon(null));
+  expect(button("Start").disabled).toBe(true);
+  await render(summon("a"));
+  expect(button("Start").disabled).toBe(true);
+  await pick();
+  await click(button("Start"));
+  expect(api.tickets.summon.mock.calls[0]?.[0]).toMatchObject({
+    ticketId: "main",
+    groupId: "crew",
+    expectedLeaderBotId: "a",
+  });
+});
+
 it("drops a removed summon target and dispatches only the selected active agent once", async () => {
   const agent = { id: "agent:one", name: "Analyst", spaceId: "work", archivedAt: null };
   const summon = (active: boolean) => (

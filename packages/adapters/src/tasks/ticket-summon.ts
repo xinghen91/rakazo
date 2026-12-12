@@ -27,6 +27,7 @@ export async function summonTicket(
     ticketId: string;
     botId?: string;
     groupId?: string;
+    expectedLeaderBotId?: string;
     message?: string;
   },
 ) {
@@ -50,6 +51,9 @@ export async function summonTicket(
       ? await ticketCrewLeader(tx, input.spaceId, input.groupId)
       : input.botId;
     if (!botId) throw new ClientError("BAD_REQUEST", "That crew has no agent to run it.");
+    if (input.expectedLeaderBotId && (!input.groupId || input.expectedLeaderBotId !== botId)) {
+      throw new ClientError("CONFLICT", "小队队长已变更，请刷新后重新确认。");
+    }
     const bot = await tx.bot.findFirst({
       where: { id: botId, spaceId: input.spaceId, archivedAt: null },
       select: { id: true, userId: true, name: true },

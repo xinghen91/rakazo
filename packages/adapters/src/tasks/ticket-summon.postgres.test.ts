@@ -3,6 +3,7 @@ import type { JobPublisher } from "@rakazo/adapter-kit";
 import { asSystem, createDb, runAsTenant, ticketForRunThread } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTicketChangeNotifier } from "./ticket-changes.js";
+import { ticketRunStillAuthorized } from "./ticket-dispatch.js";
 import { summonTicket } from "./ticket-summon.js";
 import { createTicket, updateTicket } from "./ticket-tools.js";
 import { wakeTicketCrewLeader } from "./ticket-wake.js";
@@ -132,6 +133,51 @@ describePostgres("ticket dispatch (PostgreSQL)", () => {
         expect(await prisma.thread.count({ where: { spaceId, ticketId: id } })).toBe(0);
       }),
   );
+
+  it("uses a confirmed non-first leader, blocks stale runs and requires replacement on exit", () =>
+    runAsTenant(actor, async () => {
+      const crew = randomUUID();
+      await fixtures.chatGroup.create({
+        data: {
+          ...actor,
+          id: crew,
+          name: "Pinned lead",
+          leaderBotId: secondBot,
+          leaderConfirmed: true,
+          members: { create: [botId, secondBot].map((id) => ({ botId: id })) },
+        },
+      });
+      const id = await ticket();
+      const request = { ...actor, ticketId: id, groupId: crew };
+      await updateTicket(tools, { ...actor, id, assigneeGroupId: crew });
+      await expect(
+        summonTicket(deps, { ...request, expectedLeaderBotId: botId }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      const called = await summonTicket(deps, { ...request, expectedLeaderBotId: secondBot });
+      expect(called.botId).toBe(secondBot);
+      const direct = await summonTicket(deps, { ...actor, ticketId: id, botId });
+      const run = (runId: string) => prisma.run.findUniqueOrThrow({ where: { id: runId } });
+      const assigned = await prisma.run.findFirstOrThrow({
+        where: {
+          spaceId,
+          thread: { ticketId: id },
+          clientNonce: { startsWith: "ticket-assignment:" },
+        },
+      });
+      expect(assigned.botId).toBe(secondBot);
+      const summoned = await run(called.runId);
+      const current = () =>
+        Promise.all([assigned, summoned].map((row) => ticketRunStillAuthorized(prisma, row)));
+      expect(await current()).toEqual([true, true]);
+      await fixtures.chatGroup.update({ where: { id: crew }, data: { leaderBotId: botId } });
+      expect(await current()).toEqual([false, false]);
+      expect(await ticketRunStillAuthorized(prisma, await run(direct.runId))).toBe(true);
+      await fixtures.chatGroupMember.delete({ where: { groupId_botId: { groupId: crew, botId } } });
+      await expect(summonTicket(deps, request)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await wakeTicketCrewLeader(deps, request);
+      expect(await prisma.run.count({ where: { spaceId, thread: { ticketId: id } } })).toBe(3);
+      expect(await current()).toEqual([false, false]);
+    }));
 
   it("chooses one leader, replaces a removed member, cancels queued work and guards closed tickets", () =>
     runAsTenant(actor, async () => {

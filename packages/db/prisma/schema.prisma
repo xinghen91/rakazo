@@ -1946,6 +1946,10 @@ model ChatGroup {
   instructions String          @default("")
   /// Members on one machine share the task's directory and its local changes.
   sharedTaskDirectory Boolean  @default(true)
+  /// 保留失效的队长 ID，成员离队或删除后须重新指定。
+  leaderBotId String?
+  /// 旧小队按加入顺序回填的队长仍需所有者确认。
+  leaderConfirmed Boolean      @default(false)
   pinned     Boolean           @default(false)
   sectionId  String?
   section    BotSection?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)

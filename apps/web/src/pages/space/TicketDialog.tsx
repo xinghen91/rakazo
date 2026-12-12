@@ -45,6 +45,7 @@ import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query"
 import { selectedSpaceId } from "../../lib/query/rpc";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
+import { ticketCrewOption } from "./crews/ticket-crew-option";
 import {
   SprintAvailabilityField,
   sprintSelection,
@@ -394,7 +395,7 @@ function TicketEditor({
           disabled={busy}
           options={[
             { value: UNASSIGNED_OWNER, label: t`Unassigned` },
-            ...groups.map((group) => ({ value: group.id, label: group.name })),
+            ...groups.map(ticketCrewOption),
           ]}
         />
         {ownerCrew ? (

@@ -744,10 +744,14 @@ export function botsRoutes(ctx: RouterContext) {
         };
       }),
       duplicate: authed.groups.duplicate.handler(async ({ context, input }) => {
-        const source = await groupRepos.getGroup(context.actor, input.groupId);
+        const source = groupRepos.mapGroup(await groupRepos.getGroup(context.actor, input.groupId));
+        if (!source.leaderBotId) {
+          throw new ClientError("CONFLICT", "Choose an active crew leader before duplicating.");
+        }
         return groupRepos.createGroup(context.actor, {
           name: duplicateBotName(source.name),
-          botIds: source.members.flatMap((member) => (member.bot ? [member.bot.id] : [])),
+          botIds: source.members.map((member) => member.botId),
+          leaderBotId: source.leaderConfirmed ? source.leaderBotId : undefined,
         });
       }),
       update: authed.groups.update.handler(async ({ context, input }) => {

@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { BotAvatarSetSchema } from "../bots/bot-avatar.js";
-import { Id } from "../ids.js";
+import { Id, IsoDate } from "../ids.js";
 import { ThreadMessageSchema } from "../threads/thread-message.js";
 
 export const GroupMemberSchema = z.object({
@@ -34,6 +34,9 @@ export const GroupSchema = z.object({
   sectionId: Id.nullable(),
   archivedAt: z.string().nullable(),
   members: z.array(GroupMemberSchema),
+  /** null means the captain is unavailable. Only older servers omit this field. */
+  leaderBotId: Id.nullable().optional(),
+  leaderConfirmed: z.boolean().optional(),
   threadId: Id,
   preview: z.string(),
   unread: z.boolean(),
@@ -53,6 +56,7 @@ const GroupBotIds = z
 export const CreateGroupInput = z.object({
   name: z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH),
   botIds: GroupBotIds,
+  leaderBotId: Id.optional(),
 });
 export type CreateGroupInput = z.infer<typeof CreateGroupInput>;
 
@@ -63,6 +67,8 @@ export const UpdateGroupInput = z.object({
   instructions: z.string().trim().max(4000).optional(),
   sharedTaskDirectory: z.boolean().optional(),
   botIds: GroupBotIds.optional(),
+  leaderBotId: Id.optional(),
+  expectedUpdatedAt: IsoDate.optional(),
   /** Reject a membership replacement when another client changed the active roster. */
   expectedBotIds: z.array(Id).max(GROUP_MEMBER_MAX).optional(),
   pinned: z.boolean().optional(),

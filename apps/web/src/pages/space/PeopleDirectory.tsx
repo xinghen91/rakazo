@@ -1,20 +1,35 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
+import type { CreateGroupInput, ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
 import { accountDisplay } from "@rakazo/core";
-import { Badge, Button, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import {
+  Badge,
+  Button,
+  buttonVariants,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Input,
+  SectionHeading,
+  Spinner,
+} from "@rakazo/ui-web";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Cpu, MessageSquare, Plus, Search, Settings2, User, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge } from "../../lib/platform/desktop";
-import { useSpaceQueries } from "../../lib/query/query";
+import { useQueryUserId, useSpaceQueries } from "../../lib/query/query";
+import { rpcForSpace, SPACE_SELECTED_EVENT, selectedSpaceId } from "../../lib/query/rpc";
+import { SpaceRpcProvider, useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
+import { useEventListener } from "../../lib/use-event-listener";
 import { useAppRail } from "../shell/app-rail";
 import { AgentSettingsDrawer, CrewSettingsDrawer } from "./AgentCrewSettingsDrawers";
 
-export type PeopleCategory = "agents" | "crews" | "people" | "computers";
+import { CreateGroupForm } from "./GroupPanel";
+
+type PeopleCategory = "agents" | "crews" | "people" | "computers";
 
 interface AgentDirectoryRow {
   id: string;
@@ -32,7 +47,9 @@ interface AgentDirectoryRow {
   toolsCount: number;
 }
 
-interface CrewDirectoryRow {
+type CrewRoster = Pick<SpaceGroup, "members" | "leaderBotId" | "leaderConfirmed">;
+
+interface CrewDirectoryRow extends CrewRoster {
   id: string;
   spaceId: string;
   spaceName: string;
@@ -40,7 +57,113 @@ interface CrewDirectoryRow {
   description: string;
   pinned: boolean;
   sharedTaskDirectory: boolean;
-  members: SpaceGroup["members"];
+}
+
+function CrewMembers({ members, leaderBotId, leaderConfirmed }: CrewRoster) {
+  const { t } = useLingui();
+  const leader = members.find((member) => member.botId === leaderBotId);
+  return (
+    <p className="wrap-anywhere text-caption text-muted-foreground">
+      {leaderBotId === undefined ? (
+        <span>{t({ id: "暂无队长信息", message: "暂无队长信息" })}</span>
+      ) : !leader ? (
+        <span className="text-warning">
+          {t({ id: "队长已失效，请重新指定", message: "队长已失效，请重新指定" })}
+        </span>
+      ) : null}
+      {members.map((member, index) => (
+        <span key={member.botId}>
+          {index > 0 || !leader ? "、" : null}
+          {member.name}
+          {member === leader ? (
+            <span className={leaderConfirmed ? "font-medium text-foreground" : "text-warning"}>
+              {leaderConfirmed
+                ? t({ id: "（队长）", message: "（队长）" })
+                : t({ id: "（队长待确认）", message: "（队长待确认）" })}
+            </span>
+          ) : null}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function CreateCrew({
+  space,
+  bots,
+  onCreated,
+}: {
+  space: { id: string; name: string };
+  bots: ListedBot[];
+  onCreated: () => void;
+}) {
+  const { t } = useLingui();
+  const title = t({ id: "新建小队", message: "新建小队" });
+  const [open, setOpen] = useState(false);
+  const client = useQueryClient();
+  const queries = useSpaceQueries();
+  const bound = useBoundSpaceId();
+  const selection = selectedSpaceId();
+  const creation = useMutation({
+    mutationFn: (input: CreateGroupInput) => rpcForSpace(space.id).groups.create(input),
+    onSuccess: async () => {
+      await Promise.allSettled(
+        [queries.groups.list.key(), queries.spaces.list.key()].map((queryKey) =>
+          client.invalidateQueries({ queryKey }),
+        ),
+      );
+    },
+    retry: false,
+  });
+  const pending = creation.isPending;
+  const close = () => {
+    if (!pending) setOpen(false);
+  };
+  async function create(input: CreateGroupInput) {
+    if (bound === undefined && selectedSpaceId() !== selection) {
+      setOpen(false);
+      return;
+    }
+    await creation.mutateAsync(input, {
+      onSuccess: () => {
+        setOpen(false);
+        onCreated();
+      },
+    });
+  }
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        <Plus data-icon="inline-start" />
+        {title}
+      </Button>
+      {open ? (
+        <Dialog
+          open
+          onOpenChange={(next, details) => {
+            if (pending) details.cancel();
+            else if (!next) close();
+          }}
+        >
+          <DialogContent
+            size="md"
+            showCloseButton={false}
+            aria-describedby={undefined}
+            className="h-[min(42rem,calc(100dvh-2rem))] max-w-md bg-background px-5 pb-5"
+          >
+            <DialogTitle className="shrink-0 truncate pt-4 text-body-sm font-medium">
+              {title}（{space.name}）
+            </DialogTitle>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <SpaceRpcProvider spaceId={space.id}>
+                <CreateGroupForm bots={bots} onCancel={close} onCreate={create} />
+              </SpaceRpcProvider>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
+  );
 }
 
 function modelDisplay(bot: ListedBot | undefined): string {
@@ -59,12 +182,20 @@ export function PeopleDirectory({
   const rail = useAppRail();
   const queries = useSpaceQueries();
   const [category, setCategory] = useState<PeopleCategory>(initialCategory);
+  const bound = useBoundSpaceId();
+  const user = useQueryUserId();
+  const [, setSelection] = useState(selectedSpaceId);
+  const listener = category === "crews" && bound === undefined ? window : null;
+  const refreshSpace = () => setSelection(selectedSpaceId());
+  useEventListener<EventTarget, string>(listener, SPACE_SELECTED_EVENT, refreshSpace);
+  useEventListener(listener, "storage", refreshSpace);
   const [spaceFilter, setSpaceFilter] = useState<string>("all");
   const [queryText, setQueryText] = useState("");
   const [editing, setEditing] = useState<{ kind: "agent" | "crew"; id: string } | null>(null);
 
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
   const activeSpaceId = spacesQuery.data?.current?.id ?? "";
+  const scope = bound === undefined ? selectedSpaceId() : bound;
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
   const orgsQuery = useQuery(queries.organizations.list.queryOptions());
@@ -156,7 +287,10 @@ export function PeopleDirectory({
     const addGroup = (group: SpaceGroup, spaceName: string) => {
       if (seen.has(group.id)) return;
       seen.add(group.id);
-      const detail = detailedGroups.get(group.id);
+      const candidate = detailedGroups.get(group.id);
+      const detail = candidate?.spaceId === group.spaceId ? candidate : undefined;
+      // Keep the leader and membership from one snapshot. A null leader revokes the old choice.
+      const roster = detail ?? group;
       rows.push({
         id: group.id,
         spaceId: group.spaceId,
@@ -165,7 +299,9 @@ export function PeopleDirectory({
         description: detail?.description ?? "",
         pinned: detail?.pinned ?? group.pinned ?? false,
         sharedTaskDirectory: detail?.sharedTaskDirectory ?? true,
-        members: detail?.members ?? group.members ?? [],
+        members: roster.members,
+        leaderBotId: roster.leaderBotId,
+        leaderConfirmed: roster.leaderConfirmed,
       });
     };
     for (const space of spaces) {
@@ -397,6 +533,18 @@ export function PeopleDirectory({
               className="pl-9"
             />
           </div>
+          {category === "crews" &&
+          spacesQuery.isSuccess &&
+          botsQuery.isSuccess &&
+          (!scope || scope === activeSpaceId) &&
+          (spaceFilter === "all" || spaceFilter === activeSpaceId) ? (
+            <CreateCrew
+              key={JSON.stringify([user, scope, activeSpaceId])}
+              space={spacesQuery.data.current}
+              bots={botsQuery.data}
+              onCreated={() => setQueryText("")}
+            />
+          ) : null}
           {category === "agents" ? (
             <Link to="/app" className={buttonVariants({ variant: "secondary" })}>
               <Plus className="size-4" />
@@ -520,11 +668,7 @@ export function PeopleDirectory({
                           {crew.description}
                         </p>
                       ) : null}
-                      {crew.members.length > 0 ? (
-                        <p className="text-caption text-muted-foreground">
-                          {crew.members.map((member) => member.name).join(" · ")}
-                        </p>
-                      ) : null}
+                      <CrewMembers {...crew} />
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {!activeSpaceId || crew.spaceId === activeSpaceId ? (

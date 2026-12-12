@@ -1,6 +1,13 @@
-import type { Actor, Group, GroupMember, SpaceGroup } from "@rakazo/contracts";
+import type {
+  Actor,
+  CreateGroupInput,
+  Group,
+  GroupMember,
+  SpaceGroup,
+  UpdateGroupInput,
+} from "@rakazo/contracts";
 import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, resolveBotAvatarSet } from "@rakazo/contracts";
-import { displayName } from "@rakazo/core";
+import { ClientError, displayName } from "@rakazo/core";
 import { deletePageShareSecrets } from "../artifacts/page-shares.js";
 import {
   expireComputerExecutionLeases,
@@ -30,6 +37,8 @@ type GroupRecord = {
   description: string;
   instructions: string;
   sharedTaskDirectory: boolean;
+  leaderBotId: string | null;
+  leaderConfirmed: boolean;
   pinned: boolean;
   sectionId: string | null;
   archivedAt: Date | null;
@@ -43,6 +52,8 @@ type GroupRecord = {
   members: Array<{
     bot: {
       id: string;
+      spaceId: string;
+      archivedAt: Date | null;
       name: string;
       color: string;
       avatarSet?: string;
@@ -53,7 +64,15 @@ type GroupRecord = {
 
 type SpaceGroupRecord = Pick<
   GroupRecord,
-  "id" | "spaceId" | "name" | "pinned" | "sectionId" | "updatedAt" | "members"
+  | "id"
+  | "spaceId"
+  | "name"
+  | "pinned"
+  | "sectionId"
+  | "updatedAt"
+  | "members"
+  | "leaderBotId"
+  | "leaderConfirmed"
 > & {
   thread: {
     reads: Array<{ unread: boolean; snoozedUntil: Date | null }>;
@@ -66,14 +85,39 @@ function presentMembers<T extends { bot: object | null }>(members: T[]) {
   return members.filter((member): member is T & { bot: NonNullable<T["bot"]> } => !!member.bot);
 }
 
-function mapGroupMembers(members: GroupRecord["members"]): GroupMember[] {
-  return presentMembers(members).map(({ bot }) => ({
-    botId: bot.id,
-    name: bot.name,
-    color: bot.color,
-    avatarSet: resolveBotAvatarSet(bot.avatarSet),
-    status: primaryActiveRun(bot.runs)?.status ?? "idle",
-  }));
+type MemberRecord = { bot: { id: string; spaceId: string; archivedAt: Date | null } | null };
+
+function activeMembers<T extends MemberRecord>(group: { spaceId: string; members: T[] }) {
+  return presentMembers(group.members).filter(
+    ({ bot }) => bot.spaceId === group.spaceId && bot.archivedAt === null,
+  );
+}
+
+// 只有从未记录过队长的旧小队可沿用加入顺序。已失效的选择不能让下一位自动接任。
+function groupLeader(
+  group: Pick<GroupRecord, "spaceId" | "leaderBotId" | "leaderConfirmed"> & {
+    archivedAt?: Date | null;
+    members: MemberRecord[];
+  },
+) {
+  const active = group.archivedAt ? [] : activeMembers(group);
+  const leaderBotId =
+    group.leaderBotId === null && !group.leaderConfirmed
+      ? (active[0]?.bot.id ?? null)
+      : (active.find(({ bot }) => bot.id === group.leaderBotId)?.bot.id ?? null);
+  return { leaderBotId, leaderConfirmed: leaderBotId !== null && group.leaderConfirmed };
+}
+
+function mapGroupMembers(group: Pick<GroupRecord, "spaceId" | "members">): GroupMember[] {
+  return presentMembers(group.members)
+    .filter(({ bot }) => bot.spaceId === group.spaceId)
+    .map(({ bot }) => ({
+      botId: bot.id,
+      name: bot.name,
+      color: bot.color,
+      avatarSet: resolveBotAvatarSet(bot.avatarSet),
+      status: primaryActiveRun(bot.runs)?.status ?? "idle",
+    }));
 }
 
 function mapGroup(group: GroupRecord): Group {
@@ -89,7 +133,8 @@ function mapGroup(group: GroupRecord): Group {
     pinned: group.pinned,
     sectionId: group.sectionId,
     archivedAt: group.archivedAt?.toISOString() ?? null,
-    members: mapGroupMembers(group.members),
+    members: mapGroupMembers(group),
+    ...groupLeader(group),
     threadId: group.thread.id,
     preview,
     unread: unreadFor(group.thread),
@@ -107,7 +152,8 @@ function mapSpaceGroup(group: SpaceGroupRecord): SpaceGroup {
     name: group.name,
     pinned: group.pinned,
     sectionId: group.sectionId,
-    members: mapGroupMembers(group.members),
+    members: mapGroupMembers(group),
+    ...groupLeader(group),
     preview: previewFromBlocks(group.thread.messages[0]?.blocks),
     unread: unreadFor(group.thread),
     snoozedUntil: snoozedUntilFor(group.thread),
@@ -115,41 +161,37 @@ function mapSpaceGroup(group: SpaceGroupRecord): SpaceGroup {
   };
 }
 
-function hasMinimumActiveMembers(members: Array<{ bot: object | null }>) {
-  return presentMembers(members).length >= GROUP_MEMBER_MIN;
-}
-
-async function assertSpaceBots(
-  prisma: PrismaClient,
-  actor: Actor,
-  botIds: string[],
-): Promise<GroupMember[]> {
+function distinctMembers(botIds: string[]) {
   const unique = [...new Set(botIds)];
   if (unique.length < GROUP_MEMBER_MIN || unique.length > GROUP_MEMBER_MAX) {
     throw new IsolationError(
       `Groups require ${GROUP_MEMBER_MIN} to ${GROUP_MEMBER_MAX} distinct bots`,
     );
   }
-  const bots = await prisma.bot.findMany({
-    where: {
-      id: { in: unique },
-      spaceId: actor.spaceId,
-      archivedAt: null,
-    },
-    select: { id: true, name: true, color: true, avatarSet: true },
-  });
-  if (bots.length !== unique.length) throw new IsolationError();
-  const botsById = new Map(bots.map((bot) => [bot.id, bot]));
-  return unique.map((botId) => {
-    const bot = botsById.get(botId);
-    if (!bot) throw new IsolationError();
-    return {
-      botId: bot.id,
-      name: bot.name,
-      color: bot.color,
-      avatarSet: resolveBotAvatarSet(bot.avatarSet),
-    };
-  });
+  return unique;
+}
+
+// 按固定顺序加共享锁，直到成员和队长一起提交，避免校验后并发归档或删除。
+async function lockActiveBots(tx: Prisma.TransactionClient, spaceId: string, ids: string[]) {
+  const bots = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM bots
+    WHERE "spaceId" = ${spaceId} AND id = ANY(${ids}::text[]) AND "archivedAt" IS NULL
+    ORDER BY id FOR SHARE
+  `;
+  if (bots.length !== ids.length) throw new IsolationError();
+}
+
+function checkLeader(botIds: string[], leaderBotId?: string) {
+  if (leaderBotId !== undefined && !botIds.includes(leaderBotId))
+    throw new ClientError("BAD_REQUEST", "请选择小队内可用的成员担任队长。");
+}
+
+async function requireLeaderEditor(tx: Prisma.TransactionClient, actor: Actor, creatorId: string) {
+  if (creatorId === actor.userId) return;
+  // space-members 也复用本模块的运行清理逻辑，延迟加载以避免循环初始化。
+  const { isSpaceOwner } = await import("./space-members.js");
+  if (!(await isSpaceOwner(tx, actor)))
+    throw new ClientError("FORBIDDEN", "只有小队创建者或空间所有者可以更换或确认队长。");
 }
 
 /**
@@ -174,6 +216,8 @@ const groupMembersInclude = {
     bot: {
       select: {
         id: true,
+        spaceId: true,
+        archivedAt: true,
         name: true,
         color: true,
         avatarSet: true,
@@ -197,9 +241,7 @@ function archivedGroupInclude(userId: string) {
   return {
     thread: groupInclude(userId).thread,
     members: {
-      include: {
-        bot: { select: { ...groupMembersInclude.include.bot.select, archivedAt: true } },
-      },
+      include: groupMembersInclude.include,
       orderBy: groupMemberOrder,
     },
   } as const;
@@ -213,6 +255,8 @@ const groupTargetInclude = {
       bot: {
         select: {
           id: true,
+          spaceId: true,
+          archivedAt: true,
           name: true,
           color: true,
           avatarSet: true,
@@ -317,6 +361,8 @@ export function createGroupRepos(prisma: PrismaClient) {
           id: true,
           spaceId: true,
           name: true,
+          leaderBotId: true,
+          leaderConfirmed: true,
           pinned: true,
           sectionId: true,
           updatedAt: true,
@@ -328,7 +374,7 @@ export function createGroupRepos(prisma: PrismaClient) {
       1,
     );
     return groups
-      .filter((group) => hasMinimumActiveMembers(group.members))
+      .filter((group) => activeMembers(group).length >= GROUP_MEMBER_MIN)
       .map((group) => mapSpaceGroup(group));
   }
 
@@ -354,9 +400,7 @@ export function createGroupRepos(prisma: PrismaClient) {
     );
     return groups
       .filter(
-        (group) =>
-          group.archivedAt !== null ||
-          !hasMinimumActiveMembers(group.members.filter((member) => !member.bot?.archivedAt)),
+        (group) => group.archivedAt !== null || activeMembers(group).length < GROUP_MEMBER_MIN,
       )
       .map((group) => mapGroup(group as GroupRecord));
   }
@@ -377,7 +421,7 @@ export function createGroupRepos(prisma: PrismaClient) {
         1,
       );
       return groups
-        .filter((group) => hasMinimumActiveMembers(group.members))
+        .filter((group) => activeMembers(group).length >= GROUP_MEMBER_MIN)
         .map((group) => mapGroup(group as GroupRecord));
     },
 
@@ -392,7 +436,7 @@ export function createGroupRepos(prisma: PrismaClient) {
         },
         include: groupInclude(actor.userId),
       });
-      if (!group || !hasMinimumActiveMembers(group.members)) throw new IsolationError();
+      if (!group || activeMembers(group).length < GROUP_MEMBER_MIN) throw new IsolationError();
       return (await attachNewestGroupMessage(prisma, group)) as GroupRecord;
     },
 
@@ -405,29 +449,32 @@ export function createGroupRepos(prisma: PrismaClient) {
         },
         include: groupTargetInclude,
       });
-      if (!group || !hasMinimumActiveMembers(group.members)) throw new IsolationError();
-      return { ...group, members: presentMembers(group.members) };
+      if (!group) throw new IsolationError();
+      const members = activeMembers(group);
+      if (members.length < GROUP_MEMBER_MIN) throw new IsolationError();
+      return { ...group, members, ...groupLeader(group) };
     },
 
-    async createGroup(actor: Actor, input: { name: string; botIds: string[] }): Promise<Group> {
-      const members = await assertSpaceBots(prisma, actor, input.botIds);
+    async createGroup(actor: Actor, input: CreateGroupInput): Promise<Group> {
+      const botIds = distinctMembers(input.botIds);
+      checkLeader(botIds, input.leaderBotId);
       const created = await prisma.$transaction(async (tx) => {
         await lockSpaceForContentCreation(tx, {
           spaceId: actor.spaceId,
           userId: actor.userId,
         });
+        await lockActiveBots(tx, actor.spaceId, botIds);
         const group = await tx.chatGroup.create({
           data: {
             spaceId: actor.spaceId,
             userId: actor.userId,
             name: displayName(input.name, ""),
+            leaderBotId: input.leaderBotId ?? botIds[0]!,
+            leaderConfirmed: input.leaderBotId !== undefined,
           },
         });
         await tx.chatGroupMember.createMany({
-          data: memberRowsInOrder(
-            group.id,
-            members.map((member) => member.botId),
-          ),
+          data: memberRowsInOrder(group.id, botIds),
         });
         await tx.thread.create({
           data: {
@@ -447,19 +494,9 @@ export function createGroupRepos(prisma: PrismaClient) {
 
     async updateGroup(
       actor: Actor,
-      input: {
-        groupId: string;
-        name?: string;
-        description?: string;
-        instructions?: string;
-        sharedTaskDirectory?: boolean;
-        botIds?: string[];
-        expectedBotIds?: string[];
-        pinned?: boolean;
-        sectionId?: string | null;
-      },
+      input: UpdateGroupInput,
     ): Promise<{ group: Group; cancelledRunIds: string[]; computers: RunTeardownTarget[] }> {
-      const members = input.botIds ? await assertSpaceBots(prisma, actor, input.botIds) : undefined;
+      const botIds = input.botIds ? distinctMembers(input.botIds) : undefined;
       const updated = await prisma.$transaction(async (tx) => {
         await lockSpaceGroup(tx, actor, input.groupId);
         const current = await tx.chatGroup.findFirst({
@@ -469,15 +506,26 @@ export function createGroupRepos(prisma: PrismaClient) {
             archivedAt: null,
           },
           include: {
-            members: { select: { botId: true, bot: { select: { archivedAt: true } } } },
+            members: {
+              orderBy: groupMemberOrder,
+              select: {
+                botId: true,
+                bot: { select: { id: true, spaceId: true, archivedAt: true } },
+              },
+            },
             thread: { select: { id: true } },
           },
         });
         if (!current?.thread) throw new IsolationError();
-        await tx.$queryRaw`SELECT id FROM threads WHERE id = ${current.thread.id} FOR UPDATE`;
+        if (
+          input.expectedUpdatedAt !== undefined &&
+          Date.parse(input.expectedUpdatedAt) !== current.updatedAt.getTime()
+        ) {
+          throw new ClientError("CONFLICT", "小队已变更，请刷新后重试。");
+        }
+        const active = activeMembers(current);
         if (input.expectedBotIds) {
           const expected = new Set(input.expectedBotIds);
-          const active = current.members.filter((member) => member.bot.archivedAt === null);
           if (
             expected.size !== active.length ||
             active.some((member) => !expected.has(member.botId))
@@ -485,20 +533,38 @@ export function createGroupRepos(prisma: PrismaClient) {
             throw new IsolationError("Group members changed. Refresh and try again.");
           }
         }
+        if (!botIds && active.length < GROUP_MEMBER_MIN) throw new IsolationError();
+        const activeIds = active.map((member) => member.botId);
+        checkLeader(botIds ?? activeIds, input.leaderBotId);
+        // 替换名单前固定旧组的兼容值，移除后仍保留原 ID，不能按新顺序改派。
+        const previous = current.leaderBotId ?? activeIds[0];
+        const selecting =
+          input.leaderBotId !== undefined &&
+          (input.leaderBotId !== previous ||
+            !current.leaderConfirmed ||
+            !activeIds.includes(input.leaderBotId));
+        const removing =
+          botIds &&
+          previous &&
+          !botIds.includes(previous) &&
+          current.members.some((member) => member.botId === previous);
+        if (selecting || removing || (!previous && botIds))
+          await requireLeaderEditor(tx, actor, current.userId);
         if (
-          !members &&
-          !hasMinimumActiveMembers(
-            current.members.filter((member) => member.bot.archivedAt === null),
-          )
-        ) {
-          throw new IsolationError();
-        }
-        const nextBotIds = new Set(
-          members?.map((member) => member.botId) ?? current.members.map((member) => member.botId),
-        );
-        const removedBotIds = current.members
-          .map((member) => member.botId)
-          .filter((botId) => !nextBotIds.has(botId));
+          input.leaderBotId === undefined &&
+          previous &&
+          botIds?.includes(previous) &&
+          !activeIds.includes(previous)
+        )
+          throw new ClientError("CONFLICT", "原队长已失效，请重新指定队长。");
+        if (botIds) await lockActiveBots(tx, actor.spaceId, botIds);
+        else if (input.leaderBotId !== undefined)
+          await lockActiveBots(tx, actor.spaceId, [input.leaderBotId]);
+        const leaderBotId = input.leaderBotId ?? previous ?? botIds?.[0];
+        await tx.$queryRaw`SELECT id FROM threads WHERE id = ${current.thread.id} FOR UPDATE`;
+        const removedBotIds = botIds
+          ? current.members.map((member) => member.botId).filter((id) => !botIds.includes(id))
+          : [];
         const activeRuns = removedBotIds.length
           ? await tx.run.findMany({
               where: {
@@ -517,25 +583,19 @@ export function createGroupRepos(prisma: PrismaClient) {
         // After cancelling: its row locks keep these runs from acquiring a computer, so every
         // lease they hold is in the snapshot.
         const { targets } = await snapshotRunTeardownTargets(tx, runIds);
-        if (input.name !== undefined) {
-          await tx.chatGroup.update({
-            where: { id: input.groupId },
-            data: { name: displayName(input.name, "") },
-          });
-        }
-        if (members) {
+        if (botIds) {
           await tx.chatGroupMember.deleteMany({ where: { groupId: input.groupId } });
           await tx.chatGroupMember.createMany({
-            data: memberRowsInOrder(
-              input.groupId,
-              members.map((member) => member.botId),
-            ),
+            data: memberRowsInOrder(input.groupId, botIds),
           });
         }
         await tx.chatGroup.update({
           where: { id: input.groupId },
           data: {
-            updatedAt: new Date(),
+            updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
+            name: input.name === undefined ? undefined : displayName(input.name, ""),
+            leaderBotId,
+            leaderConfirmed: input.leaderBotId !== undefined || current.leaderConfirmed,
             pinned: input.pinned,
             sectionId: input.sectionId,
             description: input.description,
@@ -715,7 +775,7 @@ export function createGroupRepos(prisma: PrismaClient) {
 }
 
 /**
- * Locks a group in the actor's space; every member of the space may change it.
+ * Locks a group in the actor's space. Leadership changes have an additional permission check.
  * Serializes writers of one group. Callers lock the group before its thread, while a
  * thread writer that writes the thread row twice (message, then event counter) takes a
  * foreign-key share on the group row under its thread lock. FOR NO KEY UPDATE lets that

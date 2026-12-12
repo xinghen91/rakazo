@@ -362,7 +362,13 @@ function mutationDeps(initial = ticket()) {
   const prisma = {
     ...boardSpace(),
     bot: { findFirst: vi.fn(async () => ({ id: "bot-2" })) },
-    chatGroupMember: { findFirst: vi.fn(async () => ({ botId: "leader" })) },
+    chatGroup: {
+      findFirst: vi.fn(async () => ({
+        leaderBotId: "leader",
+        leaderConfirmed: true,
+        members: [{ botId: "other" }, { botId: "leader" }],
+      })),
+    },
     ticket: tx.ticket,
     ticketComment: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),

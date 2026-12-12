@@ -10,6 +10,8 @@ describe("listSpaceGroupsForSpaces", () => {
         id: "group-1",
         spaceId: "workspace-2",
         name: "Support crew",
+        leaderBotId: "bot-2",
+        leaderConfirmed: true,
         pinned: true,
         sectionId: null,
         updatedAt: new Date("2026-08-20T00:00:00.000Z"),
@@ -18,10 +20,21 @@ describe("listSpaceGroupsForSpaces", () => {
           reads: [{ unread: true, snoozedUntil: new Date("2026-08-21T09:00:00.000Z") }],
         },
         members: [
-          { bot: { id: "bot-1", name: "Triage", color: "#111", runs: [] } },
+          {
+            bot: {
+              id: "bot-1",
+              spaceId: "workspace-2",
+              archivedAt: null,
+              name: "Triage",
+              color: "#111",
+              runs: [],
+            },
+          },
           {
             bot: {
               id: "bot-2",
+              spaceId: "workspace-2",
+              archivedAt: null,
               name: "Responder",
               color: "#222",
               runs: [{ status: "running" }],
@@ -54,6 +67,8 @@ describe("listSpaceGroupsForSpaces", () => {
         id: "group-1",
         spaceId: "workspace-2",
         name: "Support crew",
+        leaderBotId: "bot-2",
+        leaderConfirmed: true,
         pinned: true,
         sectionId: null,
         members: [
@@ -73,6 +88,11 @@ describe("listSpaceGroupsForSpaces", () => {
       },
     ]);
     const query = findMany.mock.calls[0]![0];
+    expect(query.select).toMatchObject({
+      leaderBotId: true,
+      leaderConfirmed: true,
+      members: { orderBy: [{ createdAt: "asc" }, { botId: "asc" }] },
+    });
     expect(query.select).not.toHaveProperty("userId");
     expect(query.select).not.toHaveProperty("archivedAt");
     expect(query.select).not.toHaveProperty("createdAt");
@@ -387,77 +407,123 @@ describe("archiveGroup", () => {
 });
 
 describe("createGroup", () => {
-  it("keeps the caller's member order instead of the insert order", async () => {
-    const createMany = vi.fn();
-    const groupRow = {
-      id: "group-1",
-      spaceId: "workspace-1",
-      userId: "user-1",
-      name: "Support crew",
-      pinned: false,
-      sectionId: null,
-      archivedAt: null,
-      createdAt: new Date("2026-10-10T00:00:00.000Z"),
-      updatedAt: new Date("2026-10-10T00:00:00.000Z"),
-      thread: { id: "thread-1", reads: [{ unread: false }], messages: [] },
-      members: [
-        { bot: { id: "lead", name: "Lead", color: "#111", runs: [] } },
-        { bot: { id: "build", name: "Build", color: "#222", runs: [] } },
-      ],
-    };
-    const tx = {
-      $queryRaw: vi.fn(),
-      spaceMember: {
-        findUnique: vi.fn(async () => ({
-          organizationId: "org-1",
-          space: { deletingAt: null },
-        })),
-      },
-      chatGroup: {
-        create: vi.fn(async () => ({ id: "group-1" })),
-        findFirstOrThrow: vi.fn(async () => groupRow),
-      },
-      chatGroupMember: { createMany },
-      thread: { create: vi.fn() },
-      message: { findMany: vi.fn(async () => []) },
-    };
-    // The bots come back in a different order than the caller asked for, so the recorded
-    // order has to come from the input, not from the lookup.
-    const prisma = {
-      $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
-      bot: {
-        findMany: vi.fn(async () => [
-          { id: "build", name: "Build", color: "#222" },
-          { id: "lead", name: "Lead", color: "#111" },
-        ]),
-      },
-    } as unknown as PrismaClient;
-    const actor = {
-      spaceId: "workspace-1",
-      userId: "user-1",
-      email: "user@example.com",
-      isDeploymentOwner: false,
-    };
+  it("不允许指定名单外的队长", async () => {
+    const transaction = vi.fn();
+    const repos = createGroupRepos({ $transaction: transaction } as unknown as PrismaClient);
+    await expect(
+      repos.createGroup(
+        {
+          spaceId: "space-1",
+          userId: "user-1",
+          email: "test@example.test",
+          isDeploymentOwner: false,
+        },
+        { name: "小队", botIds: ["a", "b"], leaderBotId: "c" },
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-    const group = await createGroupRepos(prisma).createGroup(actor, {
-      name: "Support crew",
-      botIds: ["lead", "build"],
-    });
+  it.each([
+    { choice: undefined, leaderBotId: "lead", leaderConfirmed: false },
+    { choice: "build", leaderBotId: "build", leaderConfirmed: true },
+    { choice: "lead", leaderBotId: "lead", leaderConfirmed: true },
+  ])(
+    "按调用方顺序建组，持久化队长选择 $choice",
+    async ({ choice, leaderBotId, leaderConfirmed }) => {
+      const createMany = vi.fn();
+      const groupRow = {
+        id: "group-1",
+        spaceId: "workspace-1",
+        userId: "user-1",
+        name: "Support crew",
+        leaderBotId,
+        leaderConfirmed,
+        pinned: false,
+        sectionId: null,
+        archivedAt: null,
+        createdAt: new Date("2026-10-10T00:00:00.000Z"),
+        updatedAt: new Date("2026-10-10T00:00:00.000Z"),
+        thread: { id: "thread-1", reads: [{ unread: false }], messages: [] },
+        members: [
+          {
+            bot: {
+              id: "lead",
+              spaceId: "workspace-1",
+              archivedAt: null,
+              name: "Lead",
+              color: "#111",
+              runs: [],
+            },
+          },
+          {
+            bot: {
+              id: "build",
+              spaceId: "workspace-1",
+              archivedAt: null,
+              name: "Build",
+              color: "#222",
+              runs: [],
+            },
+          },
+        ],
+      };
+      const tx = {
+        $queryRaw: vi
+          .fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ id: "build" }, { id: "lead" }]),
+        spaceMember: {
+          findUnique: vi.fn(async () => ({
+            organizationId: "org-1",
+            space: { deletingAt: null },
+          })),
+        },
+        chatGroup: {
+          create: vi.fn(async () => ({ id: "group-1" })),
+          findFirstOrThrow: vi.fn(async () => groupRow),
+        },
+        chatGroupMember: { createMany },
+        thread: { create: vi.fn() },
+        message: { findMany: vi.fn(async () => []) },
+      };
+      // The bots come back in a different order than the caller asked for, so the recorded
+      // order has to come from the input, not from the lookup.
+      const prisma = {
+        $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      } as unknown as PrismaClient;
+      const actor = {
+        spaceId: "workspace-1",
+        userId: "user-1",
+        email: "user@example.com",
+        isDeploymentOwner: false,
+      };
 
-    const rows = createMany.mock.calls[0]![0].data as Array<{ botId: string; createdAt: Date }>;
-    expect(rows.map((row) => row.botId)).toEqual(["lead", "build"]);
-    expect(rows[0]!.createdAt.getTime()).toBeLessThan(rows[1]!.createdAt.getTime());
-    expect(tx.chatGroup.findFirstOrThrow).toHaveBeenCalledWith(
-      expect.objectContaining({
-        include: expect.objectContaining({
-          members: expect.objectContaining({
-            orderBy: [{ createdAt: "asc" }, { botId: "asc" }],
+      const group = await createGroupRepos(prisma).createGroup(actor, {
+        name: "Support crew",
+        botIds: ["lead", "build"],
+        leaderBotId: choice,
+      });
+
+      expect(tx.chatGroup.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ leaderBotId, leaderConfirmed }),
+      });
+      expect(group).toMatchObject({ leaderBotId, leaderConfirmed });
+      const rows = createMany.mock.calls[0]![0].data as Array<{ botId: string; createdAt: Date }>;
+      expect(rows.map((row) => row.botId)).toEqual(["lead", "build"]);
+      expect(rows[0]!.createdAt.getTime()).toBeLessThan(rows[1]!.createdAt.getTime());
+      expect(tx.chatGroup.findFirstOrThrow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: expect.objectContaining({
+            members: expect.objectContaining({
+              orderBy: [{ createdAt: "asc" }, { botId: "asc" }],
+            }),
           }),
         }),
-      }),
-    );
-    expect(group.members.map((member) => member.botId)).toEqual(["lead", "build"]);
-  });
+      );
+      expect(group.members.map((member) => member.botId)).toEqual(["lead", "build"]);
+    },
+  );
 });
 
 describe("listGroups archived", () => {
@@ -468,13 +534,22 @@ describe("listGroups archived", () => {
     isDeploymentOwner: false,
   };
   const member = (id: string, archived = false) => ({
-    bot: { id, name: id, color: "#111", runs: [], archivedAt: archived ? new Date() : null },
+    bot: {
+      id,
+      spaceId: actor.spaceId,
+      name: id,
+      color: "#111",
+      runs: [],
+      archivedAt: archived ? new Date() : null,
+    },
   });
   const group = (id: string, archived: boolean, members: ReturnType<typeof member>[]) => ({
     id,
     spaceId: "space-1",
     userId: "user-1",
     name: id,
+    leaderBotId: null as string | null,
+    leaderConfirmed: false,
     pinned: false,
     sectionId: null,
     archivedAt: archived ? new Date("2026-10-20T00:00:00.000Z") : null,
@@ -510,6 +585,7 @@ describe("listGroups archived", () => {
     ]);
     // Archived bots stay listed, so the group still names who is in it.
     expect(listed[0]!.members.map((item) => item.botId)).toEqual(["a", "b"]);
+    expect(listed[1]).toMatchObject({ leaderBotId: null, leaderConfirmed: false });
     expect(listed[2]!.members.map((item) => item.botId)).toEqual(["c", "d"]);
     const query = findMany.mock.calls[0]![0] as {
       where: unknown;
@@ -536,6 +612,41 @@ describe("listGroups archived", () => {
     expect(listed[0]!.members.map((item) => item.botId)).toEqual(["a", "b"]);
   });
 
+  it("完整列表与跨空间摘要均不把失效队长替换为首位成员", async () => {
+    const foreign = member("foreign");
+    foreign.bot.spaceId = "space-2";
+    const rows = [
+      { ...group("removed", false, [member("a"), member("b")]), leaderBotId: "removed" },
+      {
+        ...group("archived", false, [member("a"), member("b"), member("c", true)]),
+        leaderBotId: "c",
+        leaderConfirmed: true,
+      },
+      {
+        ...group("foreign", false, [foreign, member("a"), member("b")]),
+        leaderBotId: "foreign",
+        leaderConfirmed: true,
+      },
+      group("legacy", false, [member("b"), member("a")]),
+    ];
+    const { repos: groupRepos } = repos(rows);
+    const expected = [
+      { id: "removed", leaderBotId: null, leaderConfirmed: false },
+      { id: "archived", leaderBotId: null, leaderConfirmed: false },
+      {
+        id: "foreign",
+        leaderBotId: null,
+        leaderConfirmed: false,
+        members: [{ botId: "a" }, { botId: "b" }],
+      },
+      { id: "legacy", leaderBotId: "b", leaderConfirmed: false },
+    ];
+    expect(await groupRepos.listGroups(actor)).toMatchObject(expected);
+    expect(
+      await groupRepos.listSpaceGroupsForSpaces([actor.spaceId, "space-2"], actor.userId),
+    ).toMatchObject(expected);
+  });
+
   it("keeps the active list to groups with enough active bots", async () => {
     const { findMany, repos: groupRepos } = repos([
       group("openable", false, [member("a"), member("b")]),
@@ -543,6 +654,7 @@ describe("listGroups archived", () => {
     ]);
     const listed = await groupRepos.listGroups(actor);
     expect(listed.map((item) => item.id)).toEqual(["openable"]);
+    expect(listed[0]).toMatchObject({ leaderBotId: "a", leaderConfirmed: false });
     expect(findMany.mock.calls[0]![0].where).toEqual({
       spaceId: "space-1",
       archivedAt: null,

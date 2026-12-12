@@ -37,6 +37,7 @@ import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId } from "../../lib/query/rpc";
 import { useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
+import { ticketCrewOption } from "./crews/ticket-crew-option";
 import { TicketDialog } from "./TicketDialog";
 import { useTicketPriorityLabels } from "./ticket-priority";
 import { useTicketChange } from "./use-ticket-change";
@@ -150,7 +151,7 @@ function TriageQueue({ activeSpaceId }: { activeSpaceId: string }) {
   const ownerOptions = [
     { value: "", label: t`指派并接受...` },
     ...bots.map((bot) => ({ value: `bot:${bot.id}`, label: `${bot.name}（Agent）` })),
-    ...groups.map((group) => ({ value: `group:${group.id}`, label: `${group.name}（小队）` })),
+    ...groups.map((group) => ({ ...ticketCrewOption(group), value: `group:${group.id}` })),
   ];
 
   return (
