@@ -155,7 +155,9 @@ async function agents(prisma: PrismaClient, scope: Scope) {
 
 type Agent = Awaited<ReturnType<typeof agents>>[number];
 function blocked(bot: Agent, scope: Scope, funded: boolean) {
-  if (disabledBuiltinToolSet(bot.disabledBuiltinTools).has("ticket_get")) return "ticket_get";
+  const disabled = disabledBuiltinToolSet(bot.disabledBuiltinTools);
+  if (disabled.has("ticket_get")) return "ticket_get";
+  if (disabled.has("ticket_comment")) return "ticket_comment";
   if (!funded) return "quota";
   if (bot._count.runs >= bot.maxTaskConcurrency) return "capacity";
   const pc = bot.computer;

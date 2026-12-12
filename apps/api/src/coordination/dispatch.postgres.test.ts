@@ -361,14 +361,16 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
             ),
           ),
         ).rejects.toBeInstanceOf(IsolationError);
-        await fixtures.bot.update({
-          where: { id: second },
-          data: { disabledBuiltinTools: ["ticket_get"] },
-        });
         try {
-          await expect(dispatch({ ...input, botId: second })).rejects.toMatchObject({
-            kind: "FORBIDDEN",
-          });
+          for (const tool of ["ticket_get", "ticket_comment"]) {
+            await fixtures.bot.update({
+              where: { id: second },
+              data: { disabledBuiltinTools: [tool] },
+            });
+            await expect(dispatch({ ...input, botId: second })).rejects.toMatchObject({
+              kind: "FORBIDDEN",
+            });
+          }
         } finally {
           await fixtures.bot.update({ where: { id: second }, data: { disabledBuiltinTools: [] } });
         }

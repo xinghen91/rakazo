@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createRouterClient } from "@orpc/server";
 import {
   createArtifactStore,
   createBackgroundJobHandlers,
@@ -32,6 +33,8 @@ import {
 } from "@rakazo/db";
 import { MarkdownMemoryStore } from "@rakazo/memory";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RouterDeps } from "../router.js";
+import { createRouter } from "../router.js";
 import type { CoordinationDispatch } from "./dispatch.js";
 import { dispatchCoordinationNode, dispatchInTransaction } from "./dispatch.js";
 
@@ -239,4 +242,169 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       expect(await system.run.count({ where: { threadId } })).toBe(1);
     },
   );
+
+  it("runs parallel ticket branches and reviews the actual executor replies before a single join", async () => {
+    const { prisma } = db;
+    const system = asSystem(prisma);
+    const second = randomUUID();
+    const computer = await system.computer.create({
+      data: { ...actor, scopeKey: second, homeKey: second, kind: "fake", state: "running" },
+    });
+    await system.bot.create({
+      data: { ...actor, id: second, name: "Scheduler", color: "green", computerId: computer.id },
+    });
+    const realtime = new InMemoryRealtimeFanout();
+    const jobs = new InMemoryJobQueue();
+    const runtime = new ScriptedAgentRuntime();
+    const original = runtime.run.bind(runtime);
+    const turns = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+      const run = await system.run.findUniqueOrThrow({
+        where: { id: request.runId },
+        select: { thread: { select: { ticketId: true } } },
+      });
+      const id = run.thread.ticketId!;
+      yield* original(
+        {
+          ...request,
+          script: [
+            { toolCalls: [{ name: "ticket_get", args: { id } }] },
+            {
+              toolCalls: [
+                { name: "ticket_comment", args: { id, body: "Reviewed output from ticket work" } },
+              ],
+            },
+            { assistant: "Background narrative", complete: true },
+          ],
+        },
+        context,
+      );
+    });
+    const changes: string[] = [];
+    await realtime.subscribe(`space-changes:${spaceId}`, (kind) => changes.push(kind));
+    const deps = {
+      prisma,
+      jobs,
+      runtime,
+      dataDir,
+      events: createThreadEvents(prisma, realtime),
+      sandbox: new FakeSandboxProvider(),
+      home: new LocalAgentHomeStore(dataDir),
+      artifacts: createArtifactStore(dataDir, prisma, {}),
+      memory: new MarkdownMemoryStore(prisma),
+      memoryProviders: { resolve: async () => null },
+      secretStore: new EncryptedSecretStore(randomUUID()),
+      secrets: [],
+    };
+    const handlers = createBackgroundJobHandlers({
+      ...deps,
+      executor: createRunExecutor(deps),
+      workerId: randomUUID(),
+    });
+    const plan = {
+      title: "Dispatch",
+      summary: "Schedule a delivery",
+      facts: [],
+      rules: [],
+      nodes: [
+        { key: "stock", title: "Stock", role: "Planner", needs: [], output: "Inventory" },
+        { key: "load", title: "Load", role: "Scheduler", needs: [], output: "Capacity" },
+        {
+          key: "join",
+          title: "Schedule",
+          role: "Lead",
+          needs: ["stock", "load"],
+          output: "Schedule",
+        },
+      ],
+      deliverables: ["Schedule"],
+    };
+    const client = () =>
+      createRouterClient(
+        createRouter({
+          prisma,
+          jobs,
+          boardEvents: createBoardEvents(realtime),
+          coordinationPlanner: async () => plan,
+          env: {
+            deploymentLabs: ["board"],
+            deploymentModelConfigured: true,
+            defaultModel: "test",
+            defaultProvider: "openai",
+          },
+        } as unknown as RouterDeps),
+        {
+          context: {
+            actor: { ...actor, email: `${userId}@example.test`, isDeploymentOwner: false },
+          },
+        },
+      ).coordination;
+    try {
+      await jobs.start(handlers);
+      const { id, revision } = await client().propose({
+        requestId: randomUUID(),
+        business: "Schedule the order",
+      });
+      const command = { id, revision, requestId: randomUUID(), confirmed: true as const };
+      const [start, retry] = await Promise.all([client().start(command), client().start(command)]);
+      expect(start.execution!.rootTicketId).toBe(retry.execution!.rootTicketId);
+      await jobs.awaitIdle();
+      const read = async () => client().get({ id });
+      const pending = await read();
+      expect(pending.execution!.assignments.map((a) => a.status)).toEqual([
+        "completed",
+        "completed",
+      ]);
+      expect(new Set(pending.execution!.assignments.map((a) => a.botName)).size).toBe(2);
+      expect(pending.decisions.join?.reason).toBe("dependencies");
+      expect(turns).toHaveBeenCalledTimes(2);
+      expect(changes).toContain("board");
+      expect(changes).toContain("runs");
+      const review = async (nodeKey: string) => {
+        const snapshot = (await read()).execution!;
+        const item = snapshot.assignments.find((a) => a.nodeKey === nodeKey)!;
+        expect(item.evidence?.text).toBe("Reviewed output from ticket work");
+        const request = {
+          id,
+          nodeKey,
+          revision: snapshot.revision,
+          requestId: randomUUID(),
+          round: item.round,
+          decision: "accepted" as const,
+          version: item.evidence!.version,
+          reason: "Verified the executor output",
+        };
+        await Promise.all([client().review(request), client().review(request)]);
+        await jobs.awaitIdle();
+      };
+      await review("stock");
+      expect(turns).toHaveBeenCalledTimes(2);
+      await review("load");
+      expect(turns).toHaveBeenCalledTimes(3);
+      await review("join");
+      const final = await read();
+      expect(Object.values(final.decisions).map((d) => d.status)).toEqual([
+        "accepted",
+        "accepted",
+        "accepted",
+      ]);
+      expect(final.execution!.assignments).toHaveLength(3);
+      expect(turns).toHaveBeenCalledTimes(3);
+      expect(jobs.failureCounts()).toEqual([]);
+      const joined = final.execution!.assignments.find((a) => a.nodeKey === "join")!;
+      const proof = await system.ticketComment.findFirstOrThrow({
+        where: { spaceId, ticketId: joined.ticketId, authorBotId: { not: null } },
+      });
+      await system.ticketComment.update({ where: { id: proof.id }, data: { body: "Edited" } });
+      const latestJoin = async () =>
+        (await read()).execution!.assignments.find((a) => a.nodeKey === "join")!;
+      expect((await latestJoin()).review).toBe("stale");
+      expect((await latestJoin()).evidence).toBeUndefined();
+      await system.ticketComment.delete({ where: { id: proof.id } });
+      expect((await latestJoin()).review).toBe("stale");
+      expect((await latestJoin()).evidence).toBeUndefined();
+    } finally {
+      await jobs.close();
+      await realtime.close();
+    }
+  });
 });

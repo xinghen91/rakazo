@@ -162,6 +162,8 @@ describe("coordination capability matching", () => {
       "capacity",
     ]);
     bots[1]!.computerSwitching = false;
+    bots[0]!.disabledBuiltinTools.push("ticket_comment");
+    expect((await match([]))[0]?.excluded.map((item) => item.reason)).toEqual(["ticket_comment"]);
     bots[0]!.disabledBuiltinTools.push("ticket_get");
     deps.defaults = { env: {} };
     expect((await match([]))[0]?.excluded.map((item) => item.reason)).toEqual([

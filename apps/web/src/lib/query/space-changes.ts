@@ -48,6 +48,7 @@ const READS: Record<ReadChangeKind, readonly Procedure[]> = {
     ["voice", "models"],
   ],
   runs: [
+    ["coordination", "get"],
     ["runs", "list"],
     ["routines", "history"],
     ["usage", "breakdown"],
@@ -76,6 +77,8 @@ const READS: Record<ReadChangeKind, readonly Procedure[]> = {
   ],
   messagePins: [["threads", "pins"]],
   board: [
+    ["coordination", "list"],
+    ["coordination", "get"],
     ["boards", "plans"],
     ["boards", "workflows"],
     ["tickets", "fields"],

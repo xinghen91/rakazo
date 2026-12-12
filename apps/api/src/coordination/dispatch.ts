@@ -159,8 +159,9 @@ async function authorize(
     SELECT "disabledBuiltinTools" FROM bots WHERE id = ${botId} AND "spaceId" = ${spaceId}
       AND "userId" = ${userId} AND "archivedAt" IS NULL FOR SHARE`;
   if (!bot) throw new IsolationError();
-  if (disabledBuiltinToolSet(bot.disabledBuiltinTools).has("ticket_get")) {
-    throw new ClientError("FORBIDDEN", "Choose an agent allowed to read tickets.");
+  const disabled = disabledBuiltinToolSet(bot.disabledBuiltinTools);
+  if (disabled.has("ticket_get") || disabled.has("ticket_comment")) {
+    throw new ClientError("FORBIDDEN", "Choose an agent allowed to read and comment on tickets.");
   }
 }
 

@@ -22,3 +22,7 @@ export const CLOUD_AGENT_OPEN_PR = "When you finish, open a pull request with yo
 export function phoneCallWakePrompt(callId: string, toLabel: string, reason: string): string {
   return `Your phone call ${callId} to ${toLabel} ended (${reason}). Read it with read_phone_call, then tell the user the outcome and any next steps.`;
 }
+
+export function coordinationWakePrompt(ticket: string): string {
+  return `${ticketWakePrompt(ticket)} Put your final deliverable in the last ticket_comment on this ticket for review. If the assignment declares output fields, post one JSON object with those field keys and typed values. Do not claim approval or post working notes as the final result.`;
+}

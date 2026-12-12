@@ -12,6 +12,7 @@ import { ClientError, evaluateCoordinationPlan, validateCoordinationEvidence } f
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma } from "@rakazo/db";
 import { readMessageBlocks } from "@rakazo/db";
+import { commentEvidence } from "./comment-evidence.js";
 import type { Progress, Scope } from "./execution.js";
 
 type Assignment = Progress["assignments"][number];
@@ -58,12 +59,12 @@ function verifiedEvidence(
   node: CoordinationNode,
   item: Assignment,
   userId: string,
-  source: Source,
+  ref: string,
   evidence: { version: string; text: string },
 ) {
   return {
     output: node.output,
-    ref: `message:${source.id}`,
+    ref,
     version: evidence.version,
     fields: fieldsOf(node, evidence.text),
     authorId: item.botId,
@@ -97,6 +98,7 @@ export async function inspectAssignments(
     select: {
       id: true,
       status: true,
+      leaseFence: true,
       taskId: true,
       threadId: true,
       botId: true,
@@ -120,6 +122,12 @@ export async function inspectAssignments(
       },
     },
   });
+  const comments = await commentEvidence(
+    tx,
+    scope,
+    runs.filter((r) => r.status === "completed"),
+    lock,
+  );
   const messages = await tx.message.findMany({
     where: {
       runId: { in: runs.filter((r) => r.status === "completed").map((r) => r.id) },
@@ -144,7 +152,7 @@ export async function inspectAssignments(
     );
     const status = run ? RunStatus.parse(run.status) : null;
     const node = plan.nodes.find((n) => n.key === nodeKey);
-    const source =
+    const eligible =
       status === "completed" &&
       run?.thread.ticket?.spaceId === scope.spaceId &&
       run.thread.ticket.assigneeBotId === item.botId &&
@@ -158,14 +166,27 @@ export async function inspectAssignments(
             run.thread.ticket.statusRow.category,
           ))) &&
       run.thread.ticket.outgoingLinks.some((edge) => edge.toTicketId === rootTicketId) &&
-      ["todo", "doing", "done"].includes(run.thread.ticket.status) &&
-      messages.find(
-        (m) => m.runId === item.runId && m.threadId === item.threadId && m.botId === item.botId,
-      );
-    const evidence = source && node ? messageEvidence(source, item.runId) : undefined;
+      ["todo", "doing", "done"].includes(run.thread.ticket.status);
+    const comment = eligible ? comments.get(item.runId) : undefined;
+    const message =
+      eligible && comment === undefined
+        ? messages.find(
+            (m) => m.runId === item.runId && m.threadId === item.threadId && m.botId === item.botId,
+          )
+        : undefined;
+    const evidence = comment
+      ? { text: comment.text, version: comment.version }
+      : message
+        ? messageEvidence(message, item.runId)
+        : undefined;
+    const sourceRef = comment
+      ? `comment:${comment.id}`
+      : message
+        ? `message:${message.id}`
+        : undefined;
     const verified =
-      source && node && evidence
-        ? verifiedEvidence(node, item, scope.userId, source, evidence)
+      sourceRef && node && evidence
+        ? verifiedEvidence(node, item, scope.userId, sourceRef, evidence)
         : undefined;
     if (verified) evidenceByNode.set(nodeKey, verified);
     const review =

@@ -46,6 +46,7 @@ import {
   skillUpdateFromTool,
 } from "../../tools/skill-tools.js";
 import type { RunContext } from "../assembly/run-context.js";
+import { runLeaseFor } from "../assembly/run-messages.js";
 import type { ToolHandlers } from "./run-tool-gate.js";
 
 /** A command watch may not run what the desktop guard keeps the bot from running itself. */
@@ -226,6 +227,10 @@ export const taskTools: ToolHandlers = {
     const { args } = call;
     return call.finish(
       await commentTicket(deps, {
+        execution:
+          run.trigger === "tickets"
+            ? { runId: run.id, lease: runLeaseFor(deps, run.id) }
+            : undefined,
         spaceId: run.spaceId,
         botId: bot.id,
         userId: run.userId,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
@@ -7,9 +8,10 @@ import {
   UpdateTicketInput,
 } from "@rakazo/contracts";
 import { sliceWellFormed } from "@rakazo/core";
-import type { PrismaClient } from "@rakazo/db";
+import type { PrismaClient, RunLease } from "@rakazo/db";
 import {
   allocateTicketNumber,
+  assertRunCanWriteHistory,
   ensureBoard,
   findTicket,
   listTicketComments,
@@ -524,6 +526,7 @@ export async function commentTicket(
     userId?: string;
     id: string;
     body: string;
+    execution?: { runId: string; lease?: RunLease };
   },
 ) {
   const parsed = CommentTicketInput.safeParse({ ticketId: input.id, body: input.body });
@@ -532,6 +535,37 @@ export async function commentTicket(
   const ticket = await findTicket(deps.prisma, input.spaceId, board, { id: input.id });
   if (!ticket) return { error: "Ticket not found." };
   const row = await deps.prisma.$transaction(async (tx) => {
+    // The executor provides the lease, never the tool arguments. Only its own assigned
+    // ticket may turn a comment into evidence for this attempt.
+    const execution = input.execution;
+    let linked = false;
+    if (execution?.lease && input.botId && input.userId) {
+      await lockTicket(tx, input.spaceId, ticket.id);
+      await assertRunCanWriteHistory(tx, execution.runId, { lease: execution.lease });
+      linked = !!(await tx.run.findFirst({
+        where: {
+          id: execution.runId,
+          userId: input.userId,
+          spaceId: input.spaceId,
+          botId: input.botId,
+          trigger: "tickets",
+          status: "running",
+          leaseFence: execution.lease.fence,
+          leaseOwner: execution.lease.owner,
+          thread: {
+            ticketId: ticket.id,
+            spaceId: input.spaceId,
+            userId: input.userId,
+            ticket: {
+              spaceId: input.spaceId,
+              assigneeBotId: input.botId,
+              sourceKey: { startsWith: "coordination/" },
+            },
+          },
+        },
+        select: { id: true },
+      }));
+    }
     const comment = await tx.ticketComment.create({
       include: { authorBot: { select: { name: true } }, authorUser: { select: { name: true } } },
       data: {
@@ -552,7 +586,16 @@ export async function commentTicket(
         : input.userId
           ? { type: "user", id: input.userId }
           : { type: "system", id: null },
-      metadata: { commentId: comment.id },
+      metadata: {
+        commentId: comment.id,
+        ...(linked && execution?.lease
+          ? {
+              runId: execution.runId,
+              fence: execution.lease.fence,
+              bodyHash: createHash("sha256").update(comment.body).digest("hex"),
+            }
+          : {}),
+      },
     });
     await notifyTicketInbox(tx, {
       spaceId: input.spaceId,

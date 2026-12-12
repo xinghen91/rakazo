@@ -4,7 +4,7 @@ import { hasLab, resolveLabs } from "@rakazo/contracts";
 import { ACTIVE_RUN_STATUSES } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
-import { ticketWakePrompt } from "../runs/wakeups/wakes.prompt.js";
+import { coordinationWakePrompt, ticketWakePrompt } from "../runs/wakeups/wakes.prompt.js";
 import {
   ASSIGNMENT_PREFIX,
   canDispatchTicket,
@@ -75,12 +75,15 @@ async function wakeAssignment(
       select: { id: true },
     });
     if (existing) return null;
+    const prompt = ticket.sourceKey?.startsWith("coordination/")
+      ? coordinationWakePrompt
+      : ticketWakePrompt;
     return createTicketRun(tx, {
       spaceId,
       ticketId,
       threadUserId: bot.userId,
       bot,
-      prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
+      prompt: prompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
       clientNonce,
     });
   });
