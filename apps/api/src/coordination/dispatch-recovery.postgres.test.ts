@@ -1,0 +1,242 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createArtifactStore,
+  createBackgroundJobHandlers,
+  createJobReconciler,
+  createRunExecutor,
+  createTicket,
+  EncryptedSecretStore,
+  FakeSandboxProvider,
+  InMemoryJobQueue,
+  InMemoryRealtimeFanout,
+  LocalAgentHomeStore,
+  RunJobPublisher,
+  RunStarter,
+  RunWorkerHost,
+  ScriptedAgentRuntime,
+} from "@rakazo/adapters";
+import { withAbort } from "@rakazo/core";
+import { deferred } from "@rakazo/core/test-async";
+import {
+  asSystem,
+  createBoardEvents,
+  createDb,
+  createOrganizationWithDefaultSpace,
+  createThreadEvents,
+  runAsSystem,
+  runAsTenant,
+  setSpacePaused,
+} from "@rakazo/db";
+import { MarkdownMemoryStore } from "@rakazo/memory";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { CoordinationDispatch } from "./dispatch.js";
+import { dispatchCoordinationNode, dispatchInTransaction } from "./dispatch.js";
+
+const url = process.env.DATABASE_URL;
+const postgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
+
+postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
+  const userId = randomUUID();
+  const spaceId = randomUUID();
+  const botId = randomUUID();
+  const actor = { userId, spaceId };
+  let db: ReturnType<typeof createDb>;
+  let dataDir: string;
+
+  beforeAll(async () => {
+    db = createDb(url!);
+    dataDir = await mkdtemp(join(tmpdir(), "coordination-recovery-"));
+    const system = asSystem(db.prisma);
+    await system.user.create({
+      data: { id: userId, name: "Recovery", email: `${userId}@example.test`, labs: ["board"] },
+    });
+    await createOrganizationWithDefaultSpace(system, {
+      userId,
+      orgId: spaceId,
+      name: "Recovery",
+      slug: spaceId,
+    });
+    const computer = await system.computer.create({
+      data: { ...actor, scopeKey: botId, homeKey: botId, kind: "fake", state: "running" },
+    });
+    await system.bot.create({
+      data: { ...actor, id: botId, name: "Planner", color: "blue", computerId: computer.id },
+    });
+  });
+
+  afterAll(async () => {
+    if (db) {
+      const system = asSystem(db.prisma);
+      await system.organization.deleteMany({ where: { id: spaceId } });
+      await system.user.deleteMany({ where: { id: userId } });
+      await db.prisma.$disconnect();
+      await db.pool.end();
+    }
+    if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  });
+
+  // End the writer's lifetime exactly where launch would next call wakeRun. The
+  // replacement has a separate pool and shares no jobs, listeners or promises.
+  async function commitWithoutWake() {
+    const writer = createDb(url!);
+    const jobs = new InMemoryJobQueue();
+    const enqueue = vi.spyOn(jobs, "enqueue");
+    const boardEvents = createBoardEvents();
+    const { prisma } = writer;
+    try {
+      return await runAsTenant(actor, async () => {
+        const root = await createTicket({ prisma }, { ...actor, title: "Root" });
+        if (!root.ticket) throw new Error(root.error);
+        const input: CoordinationDispatch = {
+          rootTicketId: root.ticket.id,
+          confirmed: true,
+          planVersion: 1,
+          round: 1,
+          botId,
+          nodeKey: "stock",
+          idempotencyKey: randomUUID(),
+          plan: {
+            title: "Order",
+            summary: "Check stock",
+            facts: [],
+            rules: [],
+            nodes: [
+              { key: "stock", title: "Stock", role: "Planner", needs: [], output: "Inventory" },
+            ],
+            deliverables: ["Inventory"],
+          },
+        };
+        const receipt = await prisma.$transaction((tx) =>
+          dispatchInTransaction(tx, { prisma, jobs, boardEvents }, actor, input),
+        );
+        expect(receipt.created).toBe(true);
+        expect(enqueue).not.toHaveBeenCalled();
+        return { receipt, input };
+      });
+    } finally {
+      await jobs.close();
+      await prisma.$disconnect();
+      await writer.pool.end();
+    }
+  }
+
+  it.each(["worker", "memory", "paused"] as const)(
+    "handles a committed ticket run without a producer wake (%s)",
+    async (mode) => {
+      const { input, receipt } = await commitWithoutWake();
+      const { ticketId, runId, taskId, threadId } = receipt;
+      const { prisma } = db;
+      const system = asSystem(prisma);
+      const readRun = () =>
+        system.run.findUniqueOrThrow({
+          where: { id: runId },
+          include: { task: true, thread: true, attempts: true },
+        });
+      expect(await readRun()).toMatchObject({
+        ...actor,
+        botId,
+        trigger: "tickets",
+        status: "queued",
+        wakeAt: null,
+        leaseFence: 0,
+        attempts: [],
+        task: { id: taskId, status: "queued" },
+        thread: { id: threadId, ticketId },
+      });
+      const realtime = new InMemoryRealtimeFanout();
+      const queue = new InMemoryJobQueue();
+      const starter = new RunStarter(realtime);
+      const jobs = mode === "memory" ? queue : new RunJobPublisher(prisma, queue, starter);
+      const runtime = new ScriptedAgentRuntime();
+      const turns = vi.spyOn(runtime, "run");
+      const deps = {
+        prisma,
+        jobs,
+        runtime,
+        dataDir,
+        events: createThreadEvents(prisma, realtime),
+        sandbox: new FakeSandboxProvider(),
+        home: new LocalAgentHomeStore(dataDir),
+        artifacts: createArtifactStore(dataDir, prisma, {}),
+        memory: new MarkdownMemoryStore(prisma),
+        memoryProviders: { resolve: async () => null },
+        secretStore: new EncryptedSecretStore(randomUUID()),
+        secrets: [],
+      };
+      const executor = createRunExecutor(deps);
+      const handlers = createBackgroundJobHandlers({ ...deps, executor, workerId: randomUUID() });
+      const replay = () =>
+        runAsTenant(actor, () =>
+          dispatchCoordinationNode(
+            { prisma, jobs, boardEvents: createBoardEvents() },
+            actor,
+            input,
+          ),
+        );
+      const enqueue = vi.spyOn(jobs, "enqueue");
+      try {
+        // Replaying a lost response must not supply the missing wake for this test.
+        expect(await replay()).toEqual({ ...receipt, created: false });
+        expect(enqueue).not.toHaveBeenCalled();
+        if (mode === "memory") {
+          const reconciler = createJobReconciler({ prisma, jobs });
+          await queue.start(handlers);
+          try {
+            await runAsSystem("recover committed dispatch", () => reconciler.reconcileOnce());
+            await queue.awaitIdle();
+            expect(queue.failureCounts()).toEqual([]);
+          } finally {
+            await reconciler.stop();
+          }
+        } else {
+          const host = new RunWorkerHost(prisma, realtime, starter);
+          const delivered = deferred();
+          const resume = handlers["run.continue"];
+          handlers["run.continue"] = async (payload, execution) => {
+            if (payload.runId !== runId) return;
+            const resumed = resume(payload, execution);
+            delivered.resolve(resumed);
+            await resumed;
+          };
+          try {
+            if (mode === "paused") await setSpacePaused(system, spaceId, true);
+            await host.start(handlers);
+            await withAbort(delivered.promise, AbortSignal.timeout(10_000));
+          } finally {
+            await host.stop();
+            if (mode === "paused") await setSpacePaused(system, spaceId, false);
+          }
+        }
+      } finally {
+        await jobs.close();
+        await realtime.close();
+      }
+      if (mode === "paused") {
+        expect(await readRun()).toMatchObject({ status: "cancelled", attempts: [], leaseFence: 0 });
+        expect(turns).not.toHaveBeenCalled();
+        return;
+      }
+      expect(await readRun()).toMatchObject({
+        status: "completed",
+        error: null,
+        leaseFence: 1,
+        task: { id: taskId, status: "completed" },
+        attempts: [{ fence: 1, status: "completed" }],
+      });
+      expect(turns).toHaveBeenCalledTimes(1);
+      const history = await system.ticketEvent.findMany({
+        where: { ticketId, spaceId, kind: { in: ["run_started", "run_completed"] } },
+        orderBy: { kind: "asc" },
+        select: { kind: true, metadata: true },
+      });
+      expect(history).toEqual([
+        { kind: "run_completed", metadata: { runId } },
+        { kind: "run_started", metadata: { runId } },
+      ]);
+      expect(await system.run.count({ where: { threadId } })).toBe(1);
+    },
+  );
+});
