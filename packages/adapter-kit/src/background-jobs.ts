@@ -5,6 +5,14 @@ import type { TransactionalEmail } from "./notifications.js";
 
 export interface BackgroundJobPayloads {
   "run.continue": { runId: string };
+  /** Only an opaque queue position. Load the signer and sources under fresh authorization. */
+  "learning.compile": {
+    spaceId: string;
+    policyRevision: number;
+    kind: "conversation" | "document" | "memory";
+    consentVersion: string;
+    completed: string;
+  };
   "page.revise": { requestId: string };
   /** Removes an installed page app whose token was never used: its install never finished. */
   "page.app-unused": { appId: string };
@@ -260,7 +268,20 @@ const lifecycleEmailPayload = z.object({
   }),
 });
 
+const queuePosition = z
+  .string()
+  .max(19)
+  .regex(/^(0|[1-9]\d*)$/)
+  .refine((value) => value.length < 19 || value <= "9223372036854775807");
+
 const payloadSchemas = {
+  "learning.compile": z.strictObject({
+    spaceId: z.string().min(1),
+    policyRevision: z.int32().positive(),
+    kind: z.enum(["conversation", "document", "memory"]),
+    consentVersion: queuePosition.refine((value) => value !== "0"),
+    completed: queuePosition,
+  }),
   "page.revise": z.object({ requestId: z.string().min(1) }),
   "page.app-unused": z.object({ appId: z.string().min(1) }),
   "run.continue": z.object({ runId: z.string().min(1) }),

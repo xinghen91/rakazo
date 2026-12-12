@@ -1,3 +1,4 @@
+import type { BackgroundJobPayloads } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
 import type { HeldLease, PrismaClient } from "@rakazo/db";
 import {
@@ -6,6 +7,7 @@ import {
   IsolationError,
   lockManagedOrganization,
   Prisma,
+  runAsTenant,
   withLease,
   withTransactionRetry,
 } from "@rakazo/db";
@@ -221,4 +223,52 @@ export async function withLearningCompilationClaim<T>(
     lease.signal.throwIfAborted();
     return claim ? work(claim) : null;
   });
+}
+
+/** Exhausted failures must not be re-enqueued indefinitely by the periodic sweep.
+ * Disable only the exact grant and unprocessed position. A manager can re-enable
+ * it after correcting the model, with no loss of pending progress. */
+export async function stopFailedCompilation(
+  prisma: PrismaClient,
+  job: BackgroundJobPayloads["learning.compile"],
+) {
+  if (currentDbContext()?.kind !== "system") throw new IsolationError();
+  const { spaceId, policyRevision: revision, kind } = job;
+  const row = await prisma.learningCompilationQueue.findFirst({
+    where: {
+      spaceId,
+      policyRevision: revision,
+      kind,
+      enabled: true,
+      consentVersion: BigInt(job.consentVersion),
+      completed: BigInt(job.completed),
+    },
+    select: {
+      enabledByUserId: true,
+      cursor: { select: { policy: { select: { connectionId: true } } } },
+    },
+  });
+  const userId = row?.enabledByUserId;
+  const connectionId = row?.cursor.policy.connectionId;
+  if (!userId || !connectionId) return;
+  const actor = { spaceId, userId };
+  const partition = { kind, revision, connectionId };
+  await runAsTenant(actor, () =>
+    withTransactionRetry(() =>
+      prisma.$transaction(
+        async (tx) => {
+          const { principal, row: live } = await readWindow(tx, actor, partition);
+          if (
+            !live ||
+            live.consentVersion !== BigInt(job.consentVersion) ||
+            live.completed !== BigInt(job.completed) ||
+            live.captured <= live.completed
+          )
+            return;
+          await tx.$queryRaw`SELECT public.learning_compilation_configure(${args(principal, partition)}, false)`;
+        },
+        { isolationLevel: "RepeatableRead" },
+      ),
+    ),
+  );
 }

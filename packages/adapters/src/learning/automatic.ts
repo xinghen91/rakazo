@@ -10,9 +10,16 @@ export function runAutomaticCompilation(
   { prisma, execute }: CompilationDependencies & { prisma: PrismaClient },
   expected: Partition,
   signal: AbortSignal,
+  position?: { completed: bigint; consentVersion: bigint },
 ) {
   const partition = { ...expected };
   return withLearningCompilationClaim(prisma, partition, { limit: 20, signal }, async (claim) => {
+    // A delayed retry must never pick up the next page or a replacement grant.
+    if (
+      position &&
+      (claim.completed !== position.completed || claim.consentVersion !== position.consentVersion)
+    )
+      return null;
     if (!claim.linkIds.length) {
       // Tombstones and expired changes have no payload to send.
       await withTransactionRetry(() =>

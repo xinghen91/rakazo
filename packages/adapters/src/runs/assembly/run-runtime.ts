@@ -39,7 +39,10 @@ import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
 import { IntegrationProviderSettings } from "../../integrations/integration-provider-settings.js";
-import { learningCaptureSweep } from "../../learning/sweep.js";
+import {
+  createLearningAutomationWorker,
+  learningAutomationSweep,
+} from "../../learning/automation-sweep.js";
 import { McpEventClient } from "../../mcp/events/event-client.js";
 import { McpConnector, mcpStdioOptionsFromEnv } from "../../mcp/mcp-connector.js";
 import { McpOAuthBroker } from "../../mcp/mcp-oauth.js";
@@ -307,6 +310,7 @@ export function createRunRuntime(
     jobs: JobPublisher & JobQueueOrder;
     artifacts: ArtifactStore;
     pageRevisionRuntime: AgentRuntime;
+    learningMode: string;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -323,6 +327,7 @@ export function createRunRuntime(
     meetingWork,
     meetingCalendarSync,
     pageRevisionRuntime,
+    learningMode,
     ...executorDeps
   } = deps;
   const runtime = cliModelRuntime(env, deps.runtime, deps);
@@ -415,6 +420,14 @@ export function createRunRuntime(
     resolveModel: executor.resolveModel,
   });
   const jobHandlers = createBackgroundJobHandlers({
+    learningCompilationWork: createLearningAutomationWorker({
+      prisma: deps.prisma,
+      runtime: deps.runtime,
+      mode: learningMode,
+      resolveModel: executor.resolveModel,
+      billingEnabled: deps.billingEnabled,
+      signal: deps.stoppingSignal,
+    }),
     pageRevisionWork: pageRevisions.work,
     executor,
     prisma: deps.prisma,
@@ -482,7 +495,7 @@ export function createRunReconciler(
     events: deps.events,
     notifications: deps.notifications,
     ...workerOnly,
-    reconcileLearning: learningCaptureSweep(prisma),
+    reconcileLearning: learningAutomationSweep(prisma, jobs),
     reconcileChatDelivery:
       messagingDelivery && teamChat
         ? async () => {

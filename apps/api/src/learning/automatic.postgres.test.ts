@@ -1,13 +1,22 @@
+import {
+  createBackgroundJobHandlers,
+  GraphileJobPublisher,
+  GraphileJobWorkerHost,
+  PiAgentRuntime,
+} from "@rakazo/adapters";
 import type { CompilationDependencies } from "@rakazo/adapters/learning";
 import {
   authorizeLearningEvents,
   captureLearningChanges,
   compileAuthorizedLearning,
   configureLearningCompilation,
+  createLearningAutomationWorker,
+  learningAutomationSweep,
   runAutomaticCompilation,
+  stopFailedCompilation,
 } from "@rakazo/adapters/learning";
-import { IsolationError, runAsTenant } from "@rakazo/db";
-import { describe, expect, it } from "vitest";
+import { createPool, IsolationError, runAsSystem, runAsTenant } from "@rakazo/db";
+import { describe, expect, it, vi } from "vitest";
 import { learningFixture } from "./learning-fixture.test-support.js";
 
 const url = process.env.DATABASE_URL;
@@ -57,11 +66,16 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
           await state.after();
           return result;
         };
-        const run = () =>
-          runAutomaticCompilation({ prisma, execute }, partition, new AbortController().signal);
+        const run = (expected?: { completed: bigint; consentVersion: bigint }) =>
+          runAutomaticCompilation(
+            { prisma, execute },
+            partition,
+            new AbortController().signal,
+            expected,
+          );
         const position = async () =>
           (await prisma.learningCompilationQueue.findFirstOrThrow()).completed;
-        return { actor, configure, state, run, position, response, message };
+        return { actor, configure, state, run, position, partition, message, execute };
       });
     }
 
@@ -124,6 +138,105 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
         expect(await position()).toBe(1n);
       });
     });
+
+    it("stops only the exhausted position and never applies a retry against a new consent", async () => {
+      const { actor, configure, run, state, partition, position } = await setup();
+      const { prisma } = fixture;
+      const { spaceId } = actor;
+      const job = {
+        spaceId,
+        policyRevision: partition.revision,
+        kind: partition.kind,
+        completed: "0",
+        consentVersion: "1",
+      };
+      const stop = () =>
+        runAsSystem("settle exhausted test job", () => stopFailedCompilation(prisma, job));
+      await runAsTenant(actor, async () => {
+        await configure(true);
+        await expect(stopFailedCompilation(prisma, job)).rejects.toThrow(IsolationError);
+        await stop();
+        expect(await run()).toBeNull();
+        await configure(true);
+        await stop();
+        expect(await run({ completed: 0n, consentVersion: 1n })).toBeNull();
+        expect(await run({ completed: 1n, consentVersion: 3n })).toBeNull();
+        expect(state.calls).toBe(0);
+        expect(await run({ completed: 0n, consentVersion: 3n })).toMatchObject({ created: 1 });
+        job.consentVersion = "3";
+        await stop();
+        expect(await position()).toBe(1n);
+        expect((await prisma.learningCompilationQueue.findFirstOrThrow()).enabled).toBe(true);
+      });
+    });
+
+    it("sends one captured batch through Graphile and settles it as the live signer", async () => {
+      const { actor, configure, state, partition, execute } = await setup();
+      const { spaceId, userId } = actor;
+      const { prisma, system } = fixture;
+      const pool = createPool(url!);
+      const publisher = new GraphileJobPublisher(pool);
+      const host = new GraphileJobWorkerHost(pool, {
+        concurrency: 1,
+        pollInterval: 25,
+        workload: "maintenance",
+      });
+      const work = createLearningAutomationWorker(
+        {
+          prisma,
+          mode: "pi",
+          runtime: new PiAgentRuntime(),
+          billingEnabled: false,
+          async resolveModel() {
+            throw new Error("Unexpected model resolution");
+          },
+        },
+        (deps, current, signal, claimed) =>
+          runAutomaticCompilation({ ...deps, execute }, current, signal, claimed),
+      );
+      const handlers = createBackgroundJobHandlers({
+        prisma,
+        learningCompilationWork: work,
+      } as Parameters<typeof createBackgroundJobHandlers>[0]);
+      const tick = learningAutomationSweep(prisma, publisher);
+      const scan = () =>
+        runAsSystem("test scheduled learning", () => tick(new AbortController().signal));
+      try {
+        await system.spaceMember.updateMany({
+          where: { spaceId, userId },
+          data: {
+            organizationModelConnectionId: partition.connectionId,
+            organizationModelProvider: "fixture",
+            organizationModelId: "synthetic",
+          },
+        });
+        await runAsTenant(actor, () => configure(true));
+        await scan();
+        await scan();
+        await host.start(handlers);
+        await vi.waitFor(
+          async () => {
+            const row = await system.learningCompilationQueue.findFirstOrThrow({
+              where: { spaceId },
+            });
+            expect(row.completed).toBe(1n);
+          },
+          { timeout: 5000, interval: 50 },
+        );
+        await scan();
+        expect(state.calls).toBe(1);
+        expect(
+          await system.learningAssetRevision.count({
+            where: { spaceId, authorUserId: userId, audience: "space" },
+          }),
+        ).toBe(1);
+        expect(await system.learningPublication.count({ where: { spaceId } })).toBe(0);
+      } finally {
+        await host.stop();
+        await publisher.close();
+        await pool.end();
+      }
+    }, 15000);
 
     it("advances past deleted sources without invoking a model", async () => {
       const { actor, configure, run, state, position, message } = await setup();

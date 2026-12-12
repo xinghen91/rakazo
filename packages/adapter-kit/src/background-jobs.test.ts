@@ -59,6 +59,7 @@ function handlers(): BackgroundJobHandlers {
     "team_chat.ambient": vi.fn(async () => undefined),
     "cloud_agent.poll": vi.fn(async () => undefined),
     "meeting.calendar-sync": vi.fn(async () => undefined),
+    "learning.compile": vi.fn(async () => undefined),
     "page.revise": vi.fn(async () => undefined),
     "page.app-unused": vi.fn(async () => undefined),
     "meeting.work": vi.fn(async () => undefined),
@@ -70,6 +71,30 @@ function handlers(): BackgroundJobHandlers {
 }
 
 describe("background job contracts", () => {
+  it("dispatches only a validated learning position without credentials or message bodies", async () => {
+    const payload = {
+      spaceId: "s",
+      policyRevision: 1,
+      kind: "conversation",
+      consentVersion: "1",
+      completed: "9007199254740993",
+    };
+    const target = handlers();
+    await dispatchBackgroundJob(target, "learning.compile", payload);
+    expect(target["learning.compile"]).toHaveBeenCalledOnce();
+    for (const patch of [
+      { userId: "other" },
+      { prompt: "body" },
+      { kind: "task" },
+      { policyRevision: 0 },
+      { consentVersion: "0" },
+      { completed: "9223372036854775808" },
+      { completed: "01" },
+      { completed: 1 },
+    ]) {
+      expect(() => parseBackgroundJob("learning.compile", { ...payload, ...patch })).toThrow();
+    }
+  });
   it("validates and dispatches captured memory cleanup with native retry limits", async () => {
     const payload = {
       spaceId: "space-1",

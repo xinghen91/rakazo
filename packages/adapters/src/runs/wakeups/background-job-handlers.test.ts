@@ -66,6 +66,31 @@ it("runs post-clear memory purge as its captured tenant after source rows are de
 });
 
 describe("createBackgroundJobHandlers", () => {
+  it("limits learning dispatch to the system lookup and sanitizes failures before retry", async () => {
+    const job = {
+      spaceId: "space-a",
+      policyRevision: 1,
+      kind: "document" as const,
+      consentVersion: "1",
+      completed: "0",
+    };
+    const lookup = vi.fn(async () => null);
+    const work = vi.fn(async () => {
+      expect(currentDbContext()?.kind).toBe("system");
+      throw new Error("sensitive model error");
+    });
+    const handlers = createBackgroundJobHandlers({
+      learningCompilationWork: work,
+      prisma: { learningCompilationQueue: { findFirst: lookup } },
+    } as unknown as Parameters<typeof createBackgroundJobHandlers>[0]);
+    const handle = (number: number) =>
+      handlers["learning.compile"](job, undefined, { number, max: 3 });
+    await expect(handle(1)).rejects.toThrow(/^Learning compilation failed\.$/);
+    expect(lookup).not.toHaveBeenCalled();
+    await expect(handle(3)).rejects.toThrow(/^Learning compilation failed\.$/);
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(work).toHaveBeenCalledWith(job);
+  });
   function chatHandlers() {
     const order: string[] = [];
     const continueRun = vi.fn(async () => {

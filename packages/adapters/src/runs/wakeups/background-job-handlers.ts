@@ -50,6 +50,7 @@ import {
 } from "../../devices/execution/device-invocations.js";
 import { retryConnectionCleanup } from "../../integrations/connection-cleanup.js";
 import type { ConnectorRegistry } from "../../integrations/connector-registry.js";
+import { stopFailedCompilation } from "../../learning/compilation-queue.js";
 import { pollMediaVideo } from "../../media/media-video-poll.js";
 import {
   abandonRetainedConversation,
@@ -134,6 +135,7 @@ export function createBackgroundJobHandlers(deps: {
   maxUploadSizeBytes?: number;
   /** Sends a lifecycle mail; absent where account mail is not configured, and the job is dropped. */
   meetingCalendarSync?: (job: BackgroundJobPayloads["meeting.calendar-sync"]) => Promise<void>;
+  learningCompilationWork?: (job: BackgroundJobPayloads["learning.compile"]) => Promise<void>;
   pageRevisionWork?: (requestId: string, attempt?: BackgroundJobAttempt) => Promise<void>;
   meetingWork?: (job: BackgroundJobPayloads["meeting.work"]) => Promise<unknown>;
   lifecycleEmail?: (job: BackgroundJobPayloads["email.lifecycle"]) => Promise<void>;
@@ -204,6 +206,23 @@ export function createBackgroundJobHandlers(deps: {
     )?.computer ?? null;
 
   return {
+    "learning.compile": async (payload, _execution, attempt) => {
+      await runAsSystem("resolve the current automatic compilation grant", async () => {
+        if (!deps.learningCompilationWork) return;
+        try {
+          await deps.learningCompilationWork(payload);
+        } catch {
+          if (attempt && attempt.number >= attempt.max) {
+            try {
+              await stopFailedCompilation(deps.prisma, payload);
+            } catch {
+              getLogger().warn("automatic learning could not pause exhausted work");
+            }
+          }
+          throw new Error("Learning compilation failed.");
+        }
+      });
+    },
     "page.revise": async ({ requestId }, _execution, attempt) => {
       // The page's Space and the requester's both have to be running.
       const holdRevision = () =>

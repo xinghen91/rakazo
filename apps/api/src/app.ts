@@ -554,6 +554,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const phoneCalls = await apiPhoneCalls({ ...foundation, jobs, notifications, env });
   const { runtime, executor, jobHandlers, messagingDelivery, teamChat, pageRevisions } =
     createRunRuntime(runtimeEnv, connectors, {
+      learningMode: env.agentRuntime,
       billingEnabled: modelCreditsEnabled,
       phoneCalls: phoneCalls.service,
       analytics,

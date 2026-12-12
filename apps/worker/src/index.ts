@@ -123,8 +123,9 @@ async function main() {
   // Read per request by model connections; refuse a bad value at boot like the API does.
   openAiCompatAllowPublicHosts();
   const boardEvents = createBoardEvents(realtime);
+  const agentRuntime = process.env.AGENT_RUNTIME ?? "pi";
   const runtime =
-    process.env.AGENT_RUNTIME === "scripted"
+    agentRuntime === "scripted"
       ? new ScriptedAgentRuntime()
       : new PiAgentRuntime({ sessionRoot: resolvePiSessionRoot(env.dataDir) });
   const sandboxProvider = resolveSandboxProvider(process.env);
@@ -223,6 +224,7 @@ async function main() {
   });
   const phoneCalls = await configuredPhoneCalls({ prisma, events, jobs, realtime, notifications });
   const { executor, jobHandlers, messagingDelivery, teamChat } = createRunRuntime(env, connectors, {
+    learningMode: agentRuntime,
     analytics,
     phoneCalls,
     pageRevisionRuntime: new PiAgentRuntime(),
