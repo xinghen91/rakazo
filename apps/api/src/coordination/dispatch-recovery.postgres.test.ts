@@ -46,6 +46,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
   const userId = randomUUID();
   const spaceId = randomUUID();
   const botId = randomUUID();
+  const second = randomUUID();
   const actor = { userId, spaceId };
   let db: ReturnType<typeof createDb>;
   let dataDir: string;
@@ -68,6 +69,12 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
     });
     await system.bot.create({
       data: { ...actor, id: botId, name: "Planner", color: "blue", computerId: computer.id },
+    });
+    const scheduler = await system.computer.create({
+      data: { ...actor, scopeKey: second, homeKey: second, kind: "fake", state: "running" },
+    });
+    await system.bot.create({
+      data: { ...actor, id: second, name: "Scheduler", color: "green", computerId: scheduler.id },
     });
   });
 
@@ -251,16 +258,8 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
     },
   );
 
-  it("runs parallel ticket branches and reviews the actual executor replies before a single join", async () => {
-    const { prisma } = db;
+  async function parallelBranches(prisma = db.prisma) {
     const system = asSystem(prisma);
-    const second = randomUUID();
-    const computer = await system.computer.create({
-      data: { ...actor, scopeKey: second, homeKey: second, kind: "fake", state: "running" },
-    });
-    await system.bot.create({
-      data: { ...actor, id: second, name: "Scheduler", color: "green", computerId: computer.id },
-    });
     const realtime = new InMemoryRealtimeFanout();
     const jobs = new InMemoryJobQueue();
     const runtime = new ScriptedAgentRuntime();
@@ -367,6 +366,158 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
           },
         },
       ).coordination;
+    return { system, deps, jobs, realtime, handlers, turns, changes, client };
+  }
+
+  async function commitJoinWithoutWake() {
+    const writer = createDb(url!);
+    const { client, jobs, realtime, handlers, turns } = await parallelBranches(writer.prisma);
+    try {
+      await jobs.start(handlers);
+      const { id, revision } = await client().propose({
+        requestId: randomUUID(),
+        business: "Schedule the order",
+      });
+      await client().start({ id, revision, requestId: randomUUID(), confirmed: true });
+      await jobs.awaitIdle();
+      const initial = (await client().get({ id })).execution!;
+      expect(initial.assignments.map((a) => a.nodeKey).sort()).toEqual(["load", "stock"]);
+      const reviews = initial.assignments.map((item) => ({
+        id,
+        revision: initial.revision,
+        requestId: randomUUID(),
+        nodeKey: item.nodeKey,
+        round: item.round,
+        version: item.evidence!.version,
+        decision: "accepted" as const,
+        reason: "Verified the executor output",
+      }));
+      // Independent reviewers read the same revision. Either can win the draft lock.
+      const results = await Promise.allSettled(reviews.map((request) => client().review(request)));
+      expect(results.filter((r) => r.status === "rejected")).toMatchObject([
+        { reason: { code: "COORDINATION_CHANGED" } },
+      ]);
+      const partial = await client().get({ id });
+      expect(partial.execution!.revision).toBe(initial.revision + 1);
+      expect(partial.execution!.assignments).toHaveLength(2);
+      expect(partial.decisions.join?.reason).toBe("dependencies");
+      const loser = reviews[results.findIndex((r) => r.status === "rejected")]!;
+      const remaining = partial.execution!.assignments.find((a) => a.nodeKey === loser.nodeKey)!;
+      expect(remaining.review).toBeUndefined();
+      expect(remaining.evidence!.version).toBe(loser.version);
+      const retry = { ...loser, revision: partial.execution!.revision, requestId: randomUUID() };
+
+      // Drop the post-commit handoff. No timer or queued job may survive the writer.
+      const lost: string[] = [];
+      const enqueue = jobs.enqueue.bind(jobs);
+      vi.spyOn(jobs, "enqueue").mockImplementation(async (job) => {
+        if (job.name === "run.continue") lost.push(job.payload.runId);
+        else await enqueue(job);
+      });
+      await Promise.all([client().review(retry), client().review(retry)]);
+      const committed = (await client().get({ id })).execution!;
+      expect(committed.revision).toBe(initial.revision + 2);
+      expect(committed.assignments).toHaveLength(3);
+      expect(committed.assignments.filter((a) => a.review === "accepted")).toHaveLength(2);
+      const join = committed.assignments.find((a) => a.nodeKey === "join")!;
+      expect(join).toMatchObject({ round: 1, status: "queued" });
+      expect(lost).toEqual([join.runId]);
+      expect(turns).toHaveBeenCalledTimes(2);
+      return { retry, committed, join, branches: initial.assignments };
+    } finally {
+      await jobs.close();
+      await realtime.close();
+      await writer.prisma.$disconnect();
+      await writer.pool.end();
+    }
+  }
+
+  it("recovers one join across concurrent reviews, a lost wake and competing restart scans", async () => {
+    const { retry, committed, join, branches } = await commitJoinWithoutWake();
+    const { client, system, deps, jobs, realtime, handlers, turns } = await parallelBranches();
+    const runId = join.runId!;
+    const workers = [new RunStarter(realtime), new RunStarter(realtime)].map((starter) => ({
+      host: new RunWorkerHost(db.prisma, realtime, starter),
+      delivered: deferred(),
+    }));
+    const ready = deferred();
+    const release = deferred();
+    let arrivals = 0;
+    try {
+      await jobs.start(handlers);
+      const enqueue = vi.spyOn(jobs, "enqueue");
+      expect((await client().review(retry)).execution).toEqual(committed);
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(await system.run.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+        ...actor,
+        status: "queued",
+        wakeAt: null,
+        leaseFence: 0,
+      });
+
+      // Both startup scans must discover this run before either executor can claim it.
+      for (const { host, delivered } of workers) {
+        const workerHandlers = createBackgroundJobHandlers({
+          ...deps,
+          workerId: randomUUID(),
+          executor: createRunExecutor(deps),
+        });
+        const resume = workerHandlers["run.continue"];
+        workerHandlers["run.continue"] = async (payload, execution) => {
+          if (payload.runId !== runId) return;
+          if (++arrivals === workers.length) ready.resolve();
+          await release.promise;
+          const resumed = resume(payload, execution);
+          delivered.resolve(resumed);
+          await resumed;
+        };
+        await host.start(workerHandlers);
+      }
+      const timeout = AbortSignal.timeout(10_000);
+      await withAbort(ready.promise, timeout);
+      release.resolve();
+      await withAbort(Promise.all(workers.map((w) => w.delivered.promise)), timeout);
+      const final = (await client().review(retry)).execution!;
+      await jobs.awaitIdle();
+      expect(jobs.failureCounts()).toEqual([]);
+      expect(final.revision).toBe(committed.revision);
+      expect(final.assignments.find((a) => a.nodeKey === "join")).toMatchObject({
+        ticketId: join.ticketId,
+        runId,
+        round: 1,
+        status: "completed",
+      });
+      expect(turns.mock.calls.map(([request]) => request.runId)).toEqual([runId]);
+      const parents = await system.ticketLink.findMany({
+        where: { kind: "parent", toTicketId: committed.rootTicketId! },
+      });
+      expect(parents.map((edge) => edge.fromTicketId).sort()).toEqual(
+        committed.assignments.map((a) => a.ticketId).sort(),
+      );
+      const edges = await system.ticketLink.findMany({
+        where: { kind: "blocks", toTicketId: join.ticketId },
+      });
+      expect(edges.map((edge) => edge.fromTicketId).sort()).toEqual(
+        branches.map((a) => a.ticketId).sort(),
+      );
+      const runs = await system.run.findMany({
+        where: { ...actor, thread: { ticketId: join.ticketId } },
+        include: { attempts: true },
+      });
+      expect(runs).toMatchObject([
+        { id: runId, leaseFence: 1, attempts: [{ fence: 1, status: "completed" }] },
+      ]);
+    } finally {
+      release.resolve();
+      await Promise.all(workers.map(({ host }) => host.stop()));
+      await jobs.close();
+      await realtime.close();
+    }
+  });
+
+  it("runs parallel ticket branches and reviews the actual executor replies before a single join", async () => {
+    const { system, deps, jobs, realtime, handlers, turns, changes, client } =
+      await parallelBranches();
     try {
       await jobs.start(handlers);
       const { id, revision } = await client().propose({
