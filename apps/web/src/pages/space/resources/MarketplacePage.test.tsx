@@ -540,3 +540,15 @@ it("submits the reviewed template version once and stays on failure until the us
   await backToMarket();
   expect(document.activeElement).toBe(action("Reporter"));
 });
+
+it("loads the reviewed catalog for the chosen space only when opened", async () => {
+  replies["assets/catalog"] = { items: [], nextCursor: null };
+  await mount("spaceId=b");
+  const requests = () => calls.filter((call) => call.path === "assets/catalog");
+  expect(requests()).toEqual([]);
+  await click("公共资产");
+  expect(requests()).toEqual([{ path: "assets/catalog", space: "b", input: { limit: 12 } }]);
+  expect(document.body.textContent).toContain("暂无可查看的已发布资产");
+  await click("收起公共资产");
+  expect(document.body.textContent).not.toContain("暂无可查看的已发布资产");
+});

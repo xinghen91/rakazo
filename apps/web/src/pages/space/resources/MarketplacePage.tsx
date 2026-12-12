@@ -21,6 +21,7 @@ import "../workspace-shell.css";
 import { Notice } from "../../../components/Notice";
 import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
+import { LearningCatalog } from "./LearningCatalog";
 import { useMarketCatalog } from "./MarketplacePageCatalog";
 import {
   managementLink,
@@ -150,6 +151,7 @@ function Catalog({
     );
   });
   const [requested, setRequested] = useState<string | null>(null);
+  const [published, setPublished] = useState(false);
   const [nextSpace, setNextSpace] = useState<string | null>(null);
   const { rows, issues, skipped, loading, canCreate, canSearch, searching, repeat } =
     useMarketCatalog(type, query, requested, restoreExternal);
@@ -253,6 +255,16 @@ function Catalog({
         <SectionHeading as="h1" variant="heading" className="min-w-0 flex-1">
           <Trans>统一市场</Trans>
         </SectionHeading>
+        <Button
+          type="button"
+          className="app-no-drag"
+          size="sm"
+          variant="secondary"
+          aria-expanded={published}
+          onClick={() => setPublished(!published)}
+        >
+          {published ? t`收起公共资产` : t`公共资产`}
+        </Button>
         {spaces.length > 1 ? (
           <OptionSelect
             aria-label={t`目标空间`}
@@ -278,6 +290,7 @@ function Catalog({
               </Button>
             </Notice>
           ) : null}
+          {published && !pendingSpace ? <LearningCatalog /> : null}
           {agent ? (
             <p className="text-body-sm text-muted-foreground">{t`目标 Agent 为 ${agent.name}`}</p>
           ) : restricted ? (
