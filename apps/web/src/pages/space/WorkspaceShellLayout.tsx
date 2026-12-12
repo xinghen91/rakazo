@@ -22,6 +22,7 @@ import {
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
+import { useBoundSpaceId } from "../../lib/query/space-rpc";
 import { marketplaceEntry } from "./resources/MarketplacePageLinks";
 import "./workspace-shell.css";
 
@@ -39,7 +40,17 @@ export function WorkspaceShellLayout() {
   const inboxStats = useQuery(queries.inbox.stats.queryOptions());
 
   const spaces = spacesQuery.data?.spaces ?? [];
-  const activeSpaceId = selectedSpaceId() ?? spacesQuery.data?.current?.id ?? spaces[0]?.id ?? "";
+  const bound = useBoundSpaceId();
+  const activeSpaceId =
+    (bound === undefined ? selectedSpaceId() : bound) ??
+    spacesQuery.data?.current?.id ??
+    spaces[0]?.id ??
+    "";
+  const settings = useQuery(
+    queries.spaceTaskSettings.get.queryOptions({
+      input: activeSpaceId ? { spaceId: activeSpaceId } : undefined,
+    }),
+  );
   const activeSpace =
     spaces.find((space) => space.id === activeSpaceId) ?? spacesQuery.data?.current;
   const unreadCount = inboxStats.data?.unread ?? 0;
@@ -65,7 +76,9 @@ export function WorkspaceShellLayout() {
   const spaceItems = [
     { to: "/app/board", label: t`任务`, icon: LayoutGrid, exact: true },
     { to: "/app/board/sprints", label: t`迭代`, icon: IterationCcw },
-    { to: "/app/board/triage", label: t`分拣台`, icon: Filter },
+    ...(settings.isSuccess && settings.data.triageEnabled
+      ? [{ to: "/app/board/triage", label: t`分拣台`, icon: Filter }]
+      : []),
     { to: "/app/board/views", label: t`视图`, icon: Layers },
     { to: "/app/board/projects", label: t`专项`, icon: FolderKanban },
     { to: "/app/board/automations", label: t`Agent 自动化`, icon: Zap },

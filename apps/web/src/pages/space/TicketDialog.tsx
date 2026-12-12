@@ -156,6 +156,13 @@ function TicketEditor({
   const boundSpaceId = useBoundSpaceId();
   const spaceId =
     ticket?.spaceId ?? (boundSpaceId === undefined ? selectedSpaceId() : boundSpaceId);
+  const settings = useQuery(
+    queries.spaceTaskSettings.get.queryOptions({
+      input: spaceId ? { spaceId } : undefined,
+    }),
+  );
+  const triageEnabled = settings.isSuccess && settings.data.triageEnabled;
+  const blockedTriage = newTriage && !triageEnabled;
   const membersQuery = useQuery(
     queries.spaces.members.list.queryOptions({ input: spaceId ? { spaceId } : skipToken }),
   );
@@ -272,11 +279,15 @@ function TicketEditor({
   }> = ticket?.triagePending
     ? [
         { value: "accept", label: t`Finish triage` },
-        ...(ticket.triageSnoozedUntil
+        ...(triageEnabled && ticket.triageSnoozedUntil
           ? ([{ value: "send", label: t`Return to triage` }] as const)
           : []),
-        { value: "tomorrow", label: t`Snooze for 24 hours` },
-        { value: "nextWeek", label: t`Snooze for 7 days` },
+        ...(triageEnabled
+          ? ([
+              { value: "tomorrow", label: t`Snooze for 24 hours` },
+              { value: "nextWeek", label: t`Snooze for 7 days` },
+            ] as const)
+          : []),
       ]
     : [{ value: "send", label: t`Send to triage` }];
   const busy = changing || saving.pending || commenting.pending;
@@ -730,7 +741,7 @@ function TicketEditor({
               <div className="border-t pt-3">
                 <TicketPlanFields ticket={ticket} />
               </div>
-              {!ticket.archivedAt ? (
+              {!ticket.archivedAt && (triageEnabled || ticket.triagePending) ? (
                 <div className="border-t pt-3">
                   <OptionSelect
                     aria-label={t`Triage action`}
@@ -751,7 +762,7 @@ function TicketEditor({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (busy || !title.trim()) return;
+              if (busy || blockedTriage || !title.trim()) return;
               commenting.reset();
               saving.run();
             }}
@@ -793,18 +804,28 @@ function TicketEditor({
               {propertiesPanel}
               {workflowPanel}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Field orientation="horizontal" className="w-auto gap-2">
-                  <Checkbox
-                    id={`${formId}-triage`}
-                    checked={newTriage}
-                    disabled={busy}
-                    onCheckedChange={setTriage}
-                  />
-                  <FieldLabel htmlFor={`${formId}-triage`}>
-                    <Trans>Send to triage</Trans>
-                  </FieldLabel>
-                </Field>
-                <Button type="submit" disabled={busy || !title.trim()}>
+                {triageEnabled || newTriage ? (
+                  <Field orientation="horizontal" className="w-auto gap-2">
+                    <Checkbox
+                      id={`${formId}-triage`}
+                      checked={newTriage}
+                      disabled={busy}
+                      onCheckedChange={setTriage}
+                    />
+                    <FieldLabel htmlFor={`${formId}-triage`}>
+                      {blockedTriage ? (
+                        <Trans>分拣不可用，请取消勾选后创建普通任务</Trans>
+                      ) : (
+                        <Trans>Send to triage</Trans>
+                      )}
+                    </FieldLabel>
+                  </Field>
+                ) : null}
+                <Button
+                  type="submit"
+                  className="ml-auto"
+                  disabled={busy || blockedTriage || !title.trim()}
+                >
                   <Trans>Create</Trans>
                 </Button>
               </div>

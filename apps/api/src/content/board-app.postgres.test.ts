@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_SPACE_TASK_SETTINGS } from "@rakazo/contracts";
 import { describe, expect, it } from "vitest";
 import { sessionCookieHeader } from "../../../../packages/testkit/src/index.js";
 import { createApp } from "../app.js";
@@ -216,6 +217,20 @@ describePostgres("ticket board app wiring", () => {
       expect(await (await call("boards/views")).json()).toMatchObject({
         json: [{ name: "My work", filters: { layout: "table", assignee: "me", q: "meeting" } }],
       });
+      const setTriage = async (triageEnabled: boolean) => {
+        const result = await call("spaceTaskSettings/save", {
+          ...DEFAULT_SPACE_TASK_SETTINGS,
+          triageEnabled,
+        });
+        expect(result.status).toBe(200);
+        expect(await (await call("spaceTaskSettings/get")).json()).toMatchObject({
+          json: { triageEnabled },
+        });
+      };
+      // Before the first settings save, the API must match the displayed default.
+      const send = () => call("tickets/update", { id: child.id, triage: "send" });
+      expect((await send()).status).toBe(400);
+      await setTriage(true);
       expect((await call("tickets/update", { id: child.id, triage: "send" })).status).toBe(200);
       const ready = await (await call("tickets/list", { triage: "ready" })).json();
       expect(ready).toMatchObject({ json: { tickets: [{ id: child.id }] } });
@@ -226,6 +241,12 @@ describePostgres("ticket board app wiring", () => {
       expect(await (await call("tickets/list", { triage: "snoozed" })).json()).toMatchObject({
         json: { tickets: [{ id: child.id }] },
       });
+      await setTriage(false);
+      expect(
+        (await call("tickets/create", { title: "Cannot enter triage", triagePending: true }))
+          .status,
+      ).toBe(400);
+      expect((await call("tickets/update", { id: child.id, triage: "tomorrow" })).status).toBe(400);
       const accepted = await call("tickets/update", { id: child.id, triage: "accept" });
       expect(await accepted.json()).toMatchObject({
         json: { triagePending: false, triageSnoozedUntil: null },

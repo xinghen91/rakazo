@@ -64,6 +64,7 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
       await fixtures.space.create({
         data: { id: spaceId, organizationId, name: "Factory", isDefault: true },
       });
+      await fixtures.spaceTaskSettings.create({ data: { spaceId, triageEnabled: true } });
       await fixtures.user.create({
         data: { id: userId, name: "Inspector", email: `${userId}@example.test`, labs: ["board"] },
       });

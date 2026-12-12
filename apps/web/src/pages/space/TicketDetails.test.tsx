@@ -17,6 +17,7 @@ import { TicketSubtasks } from "./TicketSubtasks";
 import { TicketSummon } from "./TicketSummon";
 
 const api = vi.hoisted(() => ({
+  spaceTaskSettings: { get: vi.fn() },
   boards: { plans: vi.fn(), workflows: vi.fn() },
   spaces: { list: vi.fn(), members: { list: vi.fn() } },
   tickets: {
@@ -68,6 +69,7 @@ beforeEach(() => {
     container,
     new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   );
+  api.spaceTaskSettings.get.mockResolvedValue({ triageEnabled: false });
   api.boards.workflows.mockResolvedValue({ workflows: [], canManage: false });
   api.spaces.list.mockResolvedValue({ spaces: [] });
   api.spaces.members.list.mockResolvedValue({ members: [] });
@@ -627,4 +629,38 @@ it("requires a fresh link and thread after a permission error before a draft can
   expect(api.threads.send).toHaveBeenCalledTimes(1);
   await click(button("发送"));
   expect(api.threads.send.mock.calls[1]?.[0]).toEqual(api.threads.send.mock.calls[0]?.[0]);
+});
+
+it("requires an explicit opt-out when triage closes during ticket creation", async () => {
+  api.boards.plans.mockResolvedValue([]);
+  api.spaceTaskSettings.get.mockResolvedValue({ triageEnabled: true });
+  await render(
+    <TicketDialog
+      ticket={null}
+      changing={false}
+      onChange={vi.fn()}
+      bots={[]}
+      groups={[]}
+      onClose={vi.fn()}
+      onOpen={onOpen}
+    />,
+  );
+  const checkbox = document.querySelector<HTMLElement>('[id$="-triage"]')!;
+  await click(checkbox);
+  await type("Review", document.querySelector<HTMLInputElement>('input[id$="-title"]')!);
+  const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(submit.disabled).toBe(false);
+  api.spaceTaskSettings.get.mockResolvedValue({ triageEnabled: false });
+  await act(async () => {
+    await root.queryClient.invalidateQueries();
+  });
+  await settle();
+  expect(submit.disabled).toBe(true);
+  await click(submit);
+  expect(api.tickets.create).not.toHaveBeenCalled();
+  await click(checkbox);
+  expect(document.querySelector('[id$="-triage"]')).toBeNull();
+  await click(submit);
+  expect(api.tickets.create).toHaveBeenCalledOnce();
+  expect(api.tickets.create.mock.calls[0]?.[0]).not.toHaveProperty("triagePending");
 });

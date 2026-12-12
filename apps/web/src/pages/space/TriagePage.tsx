@@ -12,6 +12,7 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
+  SectionHeading,
   Spinner,
   Textarea,
   toast,
@@ -34,6 +35,7 @@ import { Notice } from "../../components/Notice";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId } from "../../lib/query/rpc";
+import { useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { TicketDialog } from "./TicketDialog";
 import { useTicketPriorityLabels } from "./ticket-priority";
@@ -42,6 +44,15 @@ import { useTicketChange } from "./use-ticket-change";
 type TriageTab = "ready" | "snoozed";
 
 export function TriagePage() {
+  const queries = useSpaceQueries();
+  const bound = useBoundSpaceId();
+  const spaces = useQuery(queries.spaces.list.queryOptions());
+  const spaceId =
+    (bound === undefined ? selectedSpaceId() : bound) ?? spaces.data?.current?.id ?? "";
+  return <TriageQueue key={spaceId} activeSpaceId={spaceId} />;
+}
+
+function TriageQueue({ activeSpaceId }: { activeSpaceId: string }) {
   const { t } = useLingui();
   const formId = useId();
   const queries = useSpaceQueries();
@@ -69,17 +80,19 @@ export function TriagePage() {
   });
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
-  const spacesQuery = useQuery(queries.spaces.list.queryOptions());
-
-  const activeSpaceId = selectedSpaceId() ?? spacesQuery.data?.current?.id ?? "";
+  const settings = useQuery(
+    queries.spaceTaskSettings.get.queryOptions({
+      input: activeSpaceId ? { spaceId: activeSpaceId } : undefined,
+    }),
+  );
+  const enabled = settings.isSuccess && settings.data.triageEnabled;
   const change = useTicketChange("board", listInput);
 
   const act = useSave({
     save: (input: UpdateTicketInput, rpc) => rpc.tickets.update(input),
-    stale: [queries.tickets.list.key()],
+    stale: [queries.tickets.list.key(), queries.tickets.get.key()],
     failed: t`分拣操作失败`,
     onSaved: () => {
-      void queryClient.invalidateQueries({ queryKey: queries.tickets.list.key() });
       toast.success(t`已更新任务分拣状态`);
     },
   });
@@ -136,8 +149,8 @@ export function TriagePage() {
 
   const ownerOptions = [
     { value: "", label: t`指派并接受...` },
-    ...bots.map((bot) => ({ value: `bot:${bot.id}`, label: `Agent · ${bot.name}` })),
-    ...groups.map((group) => ({ value: `group:${group.id}`, label: `小队 · ${group.name}` })),
+    ...bots.map((bot) => ({ value: `bot:${bot.id}`, label: `${bot.name}（Agent）` })),
+    ...groups.map((group) => ({ value: `group:${group.id}`, label: `${group.name}（小队）` })),
   ];
 
   return (
@@ -145,9 +158,9 @@ export function TriagePage() {
       <header className="rk-page-header">
         <div className="flex items-center gap-2">
           <Filter className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1">
             <Trans>分拣台</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="rk-pill-group">
           <button
@@ -170,21 +183,23 @@ export function TriagePage() {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Input
             type="search"
-            className="h-8 w-48"
+            size="sm"
+            className="w-48"
+            aria-label={t`搜索待分拣任务`}
             placeholder={t`搜索待分拣任务...`}
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
           />
           {activeSpaceId ? (
             <Link
-              to={`/app/board/settings/spaces/${activeSpaceId}/task`}
+              to={`/app/board/settings/spaces/${encodeURIComponent(activeSpaceId)}/general`}
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-caption font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <Settings2 className="size-3.5" />
               <Trans>分拣规则</Trans>
             </Link>
           ) : null}
-          {bots.length > 0 ? (
+          {enabled && bots.length > 0 ? (
             <Button
               size="sm"
               variant="secondary"
@@ -197,13 +212,24 @@ export function TriagePage() {
               <Trans>用 Agent 创建</Trans>
             </Button>
           ) : null}
-          <Button size="sm" onClick={() => setSelectedId("new")}>
-            <Plus className="size-4" />
-            <Trans>新建任务</Trans>
-          </Button>
+          {enabled ? (
+            <Button size="sm" onClick={() => setSelectedId("new")}>
+              <Plus className="size-4" />
+              <Trans>新建任务</Trans>
+            </Button>
+          ) : null}
         </div>
       </header>
 
+      {settings.error ? (
+        <Notice tone="error" className="mx-4 mt-3">
+          {errorText(settings.error)}
+        </Notice>
+      ) : settings.isSuccess && !enabled ? (
+        <p className="mx-4 mt-3 text-body-sm text-muted-foreground">
+          <Trans>此空间已关闭分拣，已有任务仍可接受或归档。</Trans>
+        </p>
+      ) : null}
       {ticketsQuery.error ? (
         <Notice tone="error" className="mx-4 mt-3">
           {errorText(ticketsQuery.error)}
@@ -220,11 +246,11 @@ export function TriagePage() {
             <p className="text-body font-medium">
               {tab === "ready" ? <Trans>分拣队列已清空</Trans> : <Trans>没有稍后处理的任务</Trans>}
             </p>
-            <p className="mt-1.5 text-body-sm text-muted-foreground">
-              <Trans>
-                新建任务时勾选“发送至分拣台”，或在空间任务配置中开启自动分拣，任务将汇聚于此统一分派。
-              </Trans>
-            </p>
+            {enabled ? (
+              <p className="mt-1.5 text-body-sm text-muted-foreground">
+                <Trans>新建任务时可勾选“发送至分拣台”。</Trans>
+              </p>
+            ) : null}
           </div>
         ) : (
           <div className="divide-y">
@@ -270,14 +296,15 @@ export function TriagePage() {
                   {ownerOptions.length > 1 ? (
                     <OptionSelect
                       aria-label={t`指派并接受`}
-                      className="h-8 w-36"
+                      size="sm"
+                      className="w-36"
                       value=""
                       disabled={act.pending}
                       options={ownerOptions}
                       onValueChange={(value) => assignAndAccept(ticket, value)}
                     />
                   ) : null}
-                  {tab === "ready" ? (
+                  {!enabled ? null : tab === "ready" ? (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -314,7 +341,7 @@ export function TriagePage() {
         )}
       </main>
 
-      {selectedId === "new" || selectedTicket ? (
+      {(enabled && selectedId === "new") || selectedTicket ? (
         <TicketDialog
           key={selectedId ?? "new"}
           ticket={selectedTicket}
@@ -326,7 +353,7 @@ export function TriagePage() {
           onOpen={setSelectedId}
         />
       ) : null}
-      {agentModalOpen ? (
+      {enabled && agentModalOpen ? (
         <Dialog
           open
           onOpenChange={(open) => !open && !createWithAgent.pending && setAgentModalOpen(false)}

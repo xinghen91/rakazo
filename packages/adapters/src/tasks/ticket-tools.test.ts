@@ -333,6 +333,7 @@ function mutationDeps(initial = ticket()) {
     ticketEvent: { create: vi.fn(async () => ({ id: `event-${++eventNumber}` })) },
     spaceMember: { findMany: vi.fn(async () => []) },
     run: { updateManyAndReturn: vi.fn(async () => []) },
+    spaceTaskSettings: { findUnique: vi.fn().mockResolvedValue({ triageEnabled: true }) },
     ticketWorkflow: { findFirst: vi.fn().mockResolvedValue(null) },
     board: { update: vi.fn(async () => ({ nextNumber: 2 })) },
     ticket: {
@@ -557,6 +558,77 @@ describe("ticket mutations", () => {
     }
     expect(tx.ticket.create).not.toHaveBeenCalled();
     expect(changes).not.toHaveBeenCalled();
+  });
+
+  it("blocks explicit and workflow triage entry only for the configured space", async () => {
+    const { deps, tx, changes } = mutationDeps();
+    tx.spaceTaskSettings.findUnique.mockImplementation(async ({ where }) => ({
+      triageEnabled: where.spaceId !== "ws",
+    }));
+    const actor = { spaceId: "ws", userId: "user-1" };
+    const create = { ...actor, title: "Review", triagePending: true };
+    const update = { ...actor, id: "t1" };
+    const disabled = { error: "Triage is disabled in this space." };
+    expect(await createTicket(deps, create)).toEqual(disabled);
+    expect(await updateTicket(deps, { ...update, triage: "send" })).toEqual(disabled);
+    const workflow = { ...inspectionType(), defaultStage: taskStatusStageKey("triage") };
+    tx.ticketWorkflow.findFirst.mockResolvedValue(workflow);
+    expect(await createTicket(deps, { ...actor, title: "Review" })).toEqual(disabled);
+    expect(
+      await updateTicket(deps, {
+        ...update,
+        workflowId: workflow.id,
+        stageKey: workflow.defaultStage,
+      }),
+    ).toEqual(disabled);
+    expect(tx.board.update).not.toHaveBeenCalled();
+    expect(tx.ticket.update).not.toHaveBeenCalled();
+    expect(tx.ticketEvent.create).not.toHaveBeenCalled();
+    expect(changes).not.toHaveBeenCalled();
+    tx.ticketWorkflow.findFirst.mockResolvedValue(null);
+    expect(await createTicket(deps, { ...create, spaceId: "other" })).toMatchObject({
+      ticket: { triagePending: true },
+    });
+  });
+
+  it("can archive a legacy pending stage and still wakes an ordinary assignment", async () => {
+    const { deps, tx, changes } = mutationDeps(
+      ticket({
+        workflowId: "inspection",
+        stageKey: taskStatusStageKey("triage"),
+        triagePending: true,
+      }),
+    );
+    tx.spaceTaskSettings.findUnique.mockResolvedValue({ triageEnabled: false });
+    tx.ticketWorkflow.findFirst.mockResolvedValue(inspectionType());
+    const actor = { spaceId: "ws", userId: "user-1" };
+    expect(await updateTicket(deps, { ...actor, id: "t1", archived: true })).toMatchObject({
+      ticket: { archivedAt: expect.any(String), triagePending: true },
+    });
+    expect(
+      await createTicket(deps, { ...actor, title: "Review", ownerBotId: "bot-2" }),
+    ).toMatchObject({
+      ticket: { statusId: "a" },
+    });
+    expect(changes.mock.calls.map(([change]) => change.wakeAssignee)).toEqual([false, true]);
+  });
+
+  it("drains a disabled queue without snoozing or waking the assignee before acceptance", async () => {
+    const { deps, tx, changes } = mutationDeps(
+      ticket({ triagePending: true, triageSnoozedUntil: NOW }),
+    );
+    tx.spaceTaskSettings.findUnique.mockResolvedValue({ triageEnabled: false });
+    const input = { spaceId: "ws", userId: "user-1", id: "t1" };
+    for (const triage of ["tomorrow", "nextWeek", "send"] as const) {
+      expect(await updateTicket(deps, { ...input, triage })).toHaveProperty("error");
+    }
+    expect(await updateTicket(deps, { ...input, title: "Edited" })).toMatchObject({
+      ticket: { triagePending: true },
+    });
+    expect(await updateTicket(deps, { ...input, triage: "accept" })).toMatchObject({
+      ticket: { triagePending: false, triageSnoozedUntil: null },
+    });
+    expect(changes.mock.calls.map(([change]) => change.wakeAssignee)).toEqual([false, true]);
   });
 
   it("keeps triage pending until an explicit acceptance and blocks terminal transitions", async () => {

@@ -3,6 +3,7 @@ import type { TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
   CreateTicketInput,
+  DEFAULT_SPACE_TASK_SETTINGS,
   TICKET_TITLE_MAX_LENGTH,
   TicketStatusSchema,
   UpdateTicketInput,
@@ -40,6 +41,17 @@ type TicketToolDeps = {
     eventId: string;
   }) => Promise<void>;
 };
+
+// A missing settings row must behave exactly like the settings screen.
+async function triageDisabled(tx: Pick<PrismaClient, "spaceTaskSettings">, spaceId: string) {
+  const settings = await tx.spaceTaskSettings.findUnique({
+    where: { spaceId },
+    select: { triageEnabled: true },
+  });
+  return !(settings?.triageEnabled ?? DEFAULT_SPACE_TASK_SETTINGS.triageEnabled);
+}
+
+const TRIAGE_DISABLED = "Triage is disabled in this space.";
 
 function ticketInputError(error: { issues: Array<{ path: PropertyKey[]; message: string }> }) {
   return error.issues
@@ -288,6 +300,12 @@ export async function createTicket(
     }
     const workflow = await resolveTicketWorkflow(tx, input.spaceId, data);
     if (workflow.error !== undefined) return { error: workflow.error };
+    if (
+      (data.triagePending || workflow.data.triagePending) &&
+      (await triageDisabled(tx, input.spaceId))
+    ) {
+      return { error: TRIAGE_DISABLED };
+    }
     const number = await allocateTicketNumber(tx, board.id);
     const row = await tx.ticket.create({
       include: ticketStatusInclude,
@@ -398,6 +416,18 @@ export async function updateTicket(
     }
     const workflow = await resolveTicketWorkflow(tx, input.spaceId, data, current);
     if (workflow.error !== undefined) return { error: workflow.error };
+    // Keep edits and acceptance available for the existing queue, including snoozed tickets.
+    const enteringStage =
+      workflow.data.triagePending &&
+      (!inTriage ||
+        (workflow.data.stageKey && workflow.data.stageKey !== current.stageKey) ||
+        (workflow.data.workflowId && workflow.data.workflowId !== current.workflowId));
+    if (
+      ((triage && triage !== "accept") || enteringStage) &&
+      (await triageDisabled(tx, input.spaceId))
+    ) {
+      return { error: TRIAGE_DISABLED } as const;
+    }
     const delayDays = triage === "tomorrow" ? 1 : triage === "nextWeek" ? 7 : 0;
     const row = await tx.ticket.update({
       where: { id: current.id },
