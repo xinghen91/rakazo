@@ -133,8 +133,44 @@ const draft = summary.extend({
     }),
   ),
 });
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const choice = z.strictObject({ key: Id, nodeKey: Id, ref: Id });
+const value = z.object({
+  nodeKey: Id,
+  value: z.union([z.string(), z.boolean(), z.number()]),
+  unit: z.string().nullable(),
+});
+const confirmation = command.extend({
+  digest: hash,
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+  choices: z.array(choice).max(1024),
+});
+const delivery = z.object({
+  revision: z.number().int().positive(),
+  version: z.number().int().positive(),
+  versions: z.array(z.number().int().positive()),
+  status: z.enum(["blocked", "needs_confirmation", "delivered", "stale"]),
+  digest: hash.optional(),
+  reason: z.string().optional(),
+  deliverables: z.array(z.string()),
+  sources: z.array(
+    z.object({
+      nodeKey: Id,
+      output: z.string(),
+      round: z.number().int().positive(),
+      text: z.string(),
+    }),
+  ),
+  conflicts: z.array(z.object({ key: Id, alternatives: z.array(value.extend({ ref: Id })) })),
+  merged: z.array(value.extend({ key: Id })),
+});
+
 export const coordinationRpc = {
   coordination: {
+    delivery: oc
+      .input(z.strictObject({ id: Id, version: z.number().int().positive().optional() }))
+      .output(delivery),
+    confirmDelivery: oc.input(confirmation).output(delivery),
     review: oc.input(ReviewCoordination).output(draft),
     start: oc.input(StartCoordination).output(draft),
     control: oc.input(ControlCoordination).output(draft),

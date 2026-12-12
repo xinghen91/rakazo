@@ -873,6 +873,18 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["security/events"],
       ["audit/events"],
       ["coordination/list"],
+      ["coordination/delivery", { id: "missing" }],
+      [
+        "coordination/confirmDelivery",
+        {
+          id: "missing",
+          revision: 1,
+          requestId: "5a5a4037-24d7-4b07-b4e2-880aec4784b7",
+          digest: "a".repeat(64),
+          reason: "Review",
+          choices: [],
+        },
+      ],
       ["coordination/review"],
       [
         "coordination/start",

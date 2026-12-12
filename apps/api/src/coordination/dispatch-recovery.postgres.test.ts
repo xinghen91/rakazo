@@ -108,7 +108,14 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
             facts: [],
             rules: [],
             nodes: [
-              { key: "stock", title: "Stock", role: "Planner", needs: [], output: "Inventory" },
+              {
+                key: "stock",
+                title: "Stock",
+                role: "Planner",
+                needs: [],
+                output: "Inventory",
+                fields: [{ key: "quantity", type: "number", unit: "items" }],
+              },
             ],
             deliverables: ["Inventory"],
           },
@@ -261,7 +268,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
     const turns = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
       const run = await system.run.findUniqueOrThrow({
         where: { id: request.runId },
-        select: { thread: { select: { ticketId: true } } },
+        select: { botId: true, thread: { select: { ticketId: true } } },
       });
       const id = run.thread.ticketId!;
       yield* original(
@@ -271,7 +278,13 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
             { toolCalls: [{ name: "ticket_get", args: { id } }] },
             {
               toolCalls: [
-                { name: "ticket_comment", args: { id, body: "Reviewed output from ticket work" } },
+                {
+                  name: "ticket_comment",
+                  args: {
+                    id,
+                    body: JSON.stringify({ quantity: run.botId === second ? 112 : 130 }),
+                  },
+                },
               ],
             },
             { assistant: "Background narrative", complete: true },
@@ -307,8 +320,22 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       facts: [],
       rules: [],
       nodes: [
-        { key: "stock", title: "Stock", role: "Planner", needs: [], output: "Inventory" },
-        { key: "load", title: "Load", role: "Scheduler", needs: [], output: "Capacity" },
+        {
+          key: "stock",
+          title: "Stock",
+          role: "Planner",
+          needs: [],
+          output: "Inventory",
+          fields: [{ key: "quantity", type: "number", unit: "items" }],
+        },
+        {
+          key: "load",
+          title: "Load",
+          role: "Scheduler",
+          needs: [],
+          output: "Capacity",
+          fields: [{ key: "quantity", type: "number", unit: "items" }],
+        },
         {
           key: "join",
           title: "Schedule",
@@ -364,7 +391,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       const review = async (nodeKey: string) => {
         const snapshot = (await read()).execution!;
         const item = snapshot.assignments.find((a) => a.nodeKey === nodeKey)!;
-        expect(item.evidence?.text).toBe("Reviewed output from ticket work");
+        expect([112, 130]).toContain(JSON.parse(item.evidence!.text).quantity);
         const request = {
           id,
           nodeKey,
@@ -424,6 +451,10 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       expect(turns).toHaveBeenCalledTimes(2);
       await review("load");
       expect(turns).toHaveBeenCalledTimes(3);
+      await expect(client().delivery({ id })).resolves.toMatchObject({
+        status: "blocked",
+        versions: [],
+      });
       await review("join");
       const final = await read();
       expect(Object.values(final.decisions).map((d) => d.status)).toEqual([
@@ -434,11 +465,75 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       expect(final.execution!.assignments).toHaveLength(3);
       expect(turns).toHaveBeenCalledTimes(3);
       expect(jobs.failureCounts()).toEqual([]);
+      const preview = await client().delivery({ id });
+      expect(preview).toMatchObject({
+        status: "needs_confirmation",
+        version: 1,
+        versions: [],
+        conflicts: [{ key: "field:quantity" }],
+      });
+      const difference = preview.conflicts[0]!;
+      expect(difference.alternatives.map((a) => a.value).sort()).toEqual([112, 130]);
+      const selected = difference.alternatives.find((a) => a.value === 112)!;
+      const confirmation = {
+        id,
+        revision: preview.revision,
+        requestId: randomUUID(),
+        reason: "Checked all outputs",
+        choices: [{ key: difference.key, nodeKey: selected.nodeKey, ref: selected.ref }],
+        digest: preview.digest!,
+      };
+      await expect(
+        client().confirmDelivery({ ...confirmation, digest: "0".repeat(64) }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(
+        client().confirmDelivery({ ...confirmation, choices: [] }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(
+        client().confirmDelivery({
+          ...confirmation,
+          choices: [{ key: difference.key, nodeKey: selected.nodeKey, ref: "comment:unverified" }],
+        }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      const confirmed = await Promise.all([
+        client().confirmDelivery(confirmation),
+        client().confirmDelivery(confirmation),
+      ]);
+      for (const result of confirmed) {
+        expect(result).toMatchObject({
+          status: "delivered",
+          version: 1,
+          versions: [1],
+          revision: preview.revision + 1,
+        });
+        expect(result.sources).toHaveLength(3);
+        expect(result.merged).toContainEqual(
+          expect.objectContaining({
+            key: "field:quantity",
+            value: 112,
+            unit: "items",
+            nodeKey: selected.nodeKey,
+          }),
+        );
+        expect(JSON.stringify(result)).not.toContain(stored.id);
+      }
+      await expect(
+        client().confirmDelivery({ ...confirmation, reason: "changed" }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(client().delivery({ id, version: 1 })).resolves.toMatchObject({
+        status: "delivered",
+        versions: [1],
+      });
       const joined = final.execution!.assignments.find((a) => a.nodeKey === "join")!;
       const proof = await system.ticketComment.findFirstOrThrow({
         where: { spaceId, ticketId: joined.ticketId, authorBotId: { not: null } },
       });
       await system.ticketComment.update({ where: { id: proof.id }, data: { body: "Edited" } });
+      await expect(client().delivery({ id, version: 1 })).resolves.toMatchObject({
+        status: "stale",
+        sources: [],
+        merged: [],
+      });
       const latestJoin = async () =>
         (await read()).execution!.assignments.find((a) => a.nodeKey === "join")!;
       expect((await latestJoin()).review).toBe("stale");

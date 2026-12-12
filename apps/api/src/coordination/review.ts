@@ -3,13 +3,19 @@ import type { ArtifactStore } from "@rakazo/adapter-kit";
 import type { ReviewCoordination } from "@rakazo/contracts";
 import { MessageBlock, RunStatus } from "@rakazo/contracts";
 import type {
+  CoordinationDeliveryInput,
   CoordinationEvidence,
   CoordinationNode,
   CoordinationPlan,
   CoordinationState,
   CoordinationValue,
 } from "@rakazo/core";
-import { ClientError, evaluateCoordinationPlan, validateCoordinationEvidence } from "@rakazo/core";
+import {
+  ClientError,
+  coordinationOutputVersion,
+  evaluateCoordinationPlan,
+  validateCoordinationEvidence,
+} from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma } from "@rakazo/db";
 import { readMessageBlocks } from "@rakazo/db";
@@ -145,6 +151,7 @@ export async function inspectAssignments(
   const evidenceByNode = new Map<string, CoordinationEvidence>();
   // Hash one assignment at a time to bound peak memory for large files.
   const assignments = [];
+  const sources = new Map<string, CoordinationDeliveryInput["sources"][number]>();
   for (const item of log.assignments) {
     const { nodeKey, round, ticketId, ref } = item;
     const run = runs.find(
@@ -188,43 +195,50 @@ export async function inspectAssignments(
       eligible && comment !== null
         ? await inspectArtifactEvidence(tx, artifacts, scope, item, lock)
         : [];
-    // Preserve existing review versions for text-only work. Never silently drop an
-    // invalid attachment or substitute file summaries for missing quantitative fields.
-    const evidence =
-      files === null
-        ? undefined
-        : files.length
-          ? {
-              text: report?.text ?? files.map((file) => file.summary).join("\n"),
-              version: createHash("sha256")
-                .update(
-                  stableJsonValue([
-                    item.runId,
-                    report?.version ?? null,
-                    files.map((file) => file.version),
-                  ]),
-                )
-                .digest("hex"),
-              files: files.map(({ ref, name, fileVersion, size, sha256 }) => ({
-                artifactId: ref.slice("artifact:".length),
-                botId: item.botId,
-                name,
-                fileVersion,
-                size,
-                sha256,
-              })),
-            }
-          : report;
-    const sourceRef = comment
+    const messageRef = comment
       ? `comment:${comment.id}`
       : message && report
         ? `message:${message.id}`
-        : files?.[0]?.ref;
+        : undefined;
+    const source = {
+      nodeKey,
+      round,
+      runId: item.runId,
+      files,
+      ...(report && messageRef ? { message: { ref: messageRef, version: report.version } } : {}),
+    };
+    const version = await coordinationOutputVersion(source);
+    const sourceRef = messageRef ?? files?.[0]?.ref;
+    const evidence =
+      !version || !files
+        ? undefined
+        : {
+            text: report?.text ?? files.map((file) => file.summary).join("\n"),
+            version,
+            ...(files.length
+              ? {
+                  files: files.map(({ ref, name, fileVersion, size, sha256 }) => ({
+                    artifactId: ref.slice("artifact:".length),
+                    botId: item.botId,
+                    name,
+                    fileVersion,
+                    size,
+                    sha256,
+                  })),
+                }
+              : {}),
+          };
     const verified =
       sourceRef && node && evidence
         ? verifiedEvidence(node, item, scope.userId, sourceRef, evidence)
         : undefined;
-    if (verified) evidenceByNode.set(nodeKey, verified);
+    if (verified) {
+      evidenceByNode.set(nodeKey, verified);
+      sources.set(nodeKey, source);
+    } else {
+      sources.delete(nodeKey);
+      evidenceByNode.delete(nodeKey);
+    }
     const review =
       item.review &&
       (verified?.version === item.review.version ? item.review.decision : ("stale" as const));
@@ -262,7 +276,7 @@ export async function inspectAssignments(
       review,
     });
   }
-  return { nodes, assignments, evidenceByNode };
+  return { nodes, assignments, evidenceByNode, sources: [...sources.values()] };
 }
 
 export async function recordReview(
