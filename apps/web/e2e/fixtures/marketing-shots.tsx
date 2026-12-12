@@ -75,6 +75,10 @@ function inboxBot(): Bot {
     instructions: "File routine mail. Ask before sending anything.",
     color: "ink",
     notifyOnFinish: true,
+    maxTaskConcurrency: 50,
+    maxChatConcurrency: 10,
+    maxRunMinutes: 60,
+    queueTimeoutHours: 24,
     pinned: false,
     sectionId: null,
     archivedAt: null,
@@ -158,6 +162,7 @@ function ModelShot() {
         onSave={async () => undefined}
         onExport={async () => undefined}
         onClear={() => undefined}
+        onArchive={async () => undefined}
       />
     </main>
   );
@@ -171,6 +176,7 @@ function RoutineShot() {
     schedules: [preset],
     webhookEnabled: false,
     githubEnabled: false,
+    taskEvents: false,
     messageProvider: null,
     emailSenders: null,
     eventContains: {},

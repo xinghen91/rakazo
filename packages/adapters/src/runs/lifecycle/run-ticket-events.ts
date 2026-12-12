@@ -1,6 +1,6 @@
+import type { PrismaClient } from "@rakazo/db";
 import { notifyTicketInbox, recordTicketEvent, ticketForRunThread } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import type { PrismaClient } from "@rakazo/db";
 
 /**
  * Runs whose thread is a ticket's conversation leave a line in that ticket's timeline,
@@ -12,7 +12,7 @@ export async function recordRunTicketEvent(
   outcome: { kind: "run_started" | "run_failed" | "run_completed"; error?: string },
 ) {
   try {
-    const ticket = await ticketForRunThread(prisma, run.threadId);
+    const ticket = await ticketForRunThread(prisma, run.threadId, run.spaceId);
     if (!ticket) return;
     const failed = outcome.kind === "run_failed";
     await prisma.$transaction(async (tx) => {
@@ -31,6 +31,7 @@ export async function recordRunTicketEvent(
           body: outcome.error ?? "The run failed.",
           authorUserId: null,
           type: "agent_blocked",
+          eventId: run.id,
         });
       }
     });

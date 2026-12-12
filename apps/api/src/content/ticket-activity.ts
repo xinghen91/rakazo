@@ -1,39 +1,10 @@
-import * as z from "zod";
 import type { Actor, InboxItem, ListInboxInput, TicketEvent } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { Prisma, PrismaClient, TicketEvent as EventRow } from "@rakazo/db";
-import { readJsonColumn, runAsSystem } from "@rakazo/db";
+import type { TicketEvent as EventRow, Prisma, PrismaClient } from "@rakazo/db";
+import { readJsonColumn } from "@rakazo/db";
+import * as z from "zod";
 
 const ticketEventMetadata = z.record(z.string(), z.unknown());
-
-type TicketEventKind = TicketEvent["kind"];
-type TicketEventActor = { type: "user" | "bot" | "system"; id: string | null };
-
-/**
- * Append one timeline entry. Writing through the system role keeps history intact
- * when the actor is a bot whose membership the member cannot see.
- */
-export async function recordTicketEvent(
-  tx: Prisma.TransactionClient,
-  input: {
-    spaceId: string;
-    ticketId: string;
-    kind: TicketEventKind;
-    actor: TicketEventActor;
-    metadata?: Prisma.InputJsonObject;
-  },
-) {
-  return tx.ticketEvent.create({
-    data: {
-      spaceId: input.spaceId,
-      ticketId: input.ticketId,
-      kind: input.kind,
-      actorType: input.actor.type,
-      actorId: input.actor.id,
-      metadata: input.metadata ?? {},
-    },
-  });
-}
 
 function toTicketEventDto(row: EventRow, actorName: string | null): TicketEvent {
   return {
@@ -80,11 +51,23 @@ export async function listTicketTimeline(
 }
 
 async function actorNames(prisma: PrismaClient, rows: EventRow[]) {
-  const botIds = [...new Set(rows.flatMap((row) => (row.actorType === "bot" && row.actorId ? [row.actorId] : [])))];
-  const userIds = [...new Set(rows.flatMap((row) => (row.actorType === "user" && row.actorId ? [row.actorId] : [])))];
+  const botIds = [
+    ...new Set(
+      rows.flatMap((row) => (row.actorType === "bot" && row.actorId ? [row.actorId] : [])),
+    ),
+  ];
+  const userIds = [
+    ...new Set(
+      rows.flatMap((row) => (row.actorType === "user" && row.actorId ? [row.actorId] : [])),
+    ),
+  ];
   const [bots, users] = await Promise.all([
-    botIds.length ? prisma.bot.findMany({ where: { id: { in: botIds } }, select: { id: true, name: true } }) : [],
-    userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
+    botIds.length
+      ? prisma.bot.findMany({ where: { id: { in: botIds } }, select: { id: true, name: true } })
+      : [],
+    userIds.length
+      ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
+      : [],
   ]);
   return new Map([
     ...bots.map(({ id, name }) => [`bot:${id}`, name] as const),
@@ -135,7 +118,12 @@ export async function listInbox(prisma: PrismaClient, actor: Actor, input: ListI
           ? { archivedAt: null, snoozedUntil: { gt: now } }
           : {}),
     ...(input.cursor
-      ? { OR: [{ createdAt: { lt: new Date(input.cursor.createdAt) } }, { createdAt: new Date(input.cursor.createdAt), id: { lt: input.cursor.id } }] }
+      ? {
+          OR: [
+            { createdAt: { lt: new Date(input.cursor.createdAt) } },
+            { createdAt: new Date(input.cursor.createdAt), id: { lt: input.cursor.id } },
+          ],
+        }
       : {}),
   };
   const rows = await prisma.inboxItem.findMany({
@@ -147,9 +135,10 @@ export async function listInbox(prisma: PrismaClient, actor: Actor, input: ListI
   const last = page.at(-1);
   return {
     items: page.map(toInboxDto),
-    nextCursor: rows.length > input.limit && last
-      ? { createdAt: last.createdAt.toISOString(), id: last.id }
-      : null,
+    nextCursor:
+      rows.length > input.limit && last
+        ? { createdAt: last.createdAt.toISOString(), id: last.id }
+        : null,
   };
 }
 
@@ -182,8 +171,12 @@ export async function markInboxRead(prisma: PrismaClient, actor: Actor, id: stri
 export async function snoozeInbox(prisma: PrismaClient, actor: Actor, id: string, until: string) {
   await ownItem(prisma, actor, id);
   const date = new Date(until);
-  if (!Number.isFinite(date.getTime())) throw new ClientError("BAD_REQUEST", "Choose a valid time.");
-  await prisma.inboxItem.update({ where: { id }, data: { snoozedUntil: date, readAt: new Date() } });
+  if (!Number.isFinite(date.getTime()))
+    throw new ClientError("BAD_REQUEST", "Choose a valid time.");
+  await prisma.inboxItem.update({
+    where: { id },
+    data: { snoozedUntil: date, readAt: new Date() },
+  });
   return { snoozed: true as const };
 }
 
@@ -198,7 +191,12 @@ export async function clearInbox(prisma: PrismaClient, actor: Actor, id: string,
 
 export async function readAllInbox(prisma: PrismaClient, actor: Actor) {
   await prisma.inboxItem.updateMany({
-    where: { recipientUserId: actor.userId, spaceId: actor.spaceId, readAt: null, archivedAt: null },
+    where: {
+      recipientUserId: actor.userId,
+      spaceId: actor.spaceId,
+      readAt: null,
+      archivedAt: null,
+    },
     data: { readAt: new Date() },
   });
   return { read: true as const };
