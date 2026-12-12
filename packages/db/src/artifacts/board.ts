@@ -90,7 +90,10 @@ function coerceTicketPriority(value: string | null | undefined): TicketPriority 
   return parsed.success ? parsed.data : "normal";
 }
 
-export function toTicketDto(row: TicketRow, ticketPrefix: string): Ticket {
+export function toTicketDto(
+  row: TicketRow,
+  ticketPrefix: string,
+): Ticket & { statusId: string | null } {
   return {
     id: row.id,
     boardId: row.boardId,
@@ -104,6 +107,7 @@ export function toTicketDto(row: TicketRow, ticketPrefix: string): Ticket {
     title: row.title,
     description: row.description,
     status: coerceTicketStatus(row.status),
+    statusId: row.statusId,
     priority: coerceTicketPriority(row.priority),
     estimateHours: row.estimateHours ?? null,
     dueDate: row.dueDate ? row.dueDate.toISOString() : null,

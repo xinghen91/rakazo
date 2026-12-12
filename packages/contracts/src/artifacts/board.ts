@@ -195,6 +195,8 @@ export const TicketSchema = z.object({
   sprintId: Id.nullish(),
   workflowId: Id.nullish(),
   stageKey: TicketSettingKey.nullish(),
+  /** The bound organization status, absent on legacy tickets or local-only stages. */
+  statusId: Id.nullish(),
   fieldValues: TicketFieldValues.optional(),
   title: z.string(),
   description: z.string().nullable(),

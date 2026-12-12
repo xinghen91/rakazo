@@ -1,4 +1,4 @@
-import type { Ticket, TicketStatus } from "@rakazo/contracts";
+import type { TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
   CreateTicketInput,
@@ -33,7 +33,7 @@ type TicketToolDeps = {
   prisma: PrismaClient;
   onTicketChange?: TicketChangeNotifier;
   onTicketEvent?: (event: {
-    ticket: Ticket;
+    ticket: ReturnType<typeof toTicketDto>;
     kind: "status_changed" | "assignee_changed";
     eventId: string;
   }) => Promise<void>;
@@ -390,7 +390,8 @@ export async function updateTicket(
     });
     if (!current) return null;
     const { triage } = data;
-    if (triage && (current.archivedAt || (!current.triagePending && triage !== "send"))) {
+    const inTriage = current.triagePending || current.statusRow?.category === "triage";
+    if (triage && (current.archivedAt || (!inTriage && triage !== "send"))) {
       return { error: "This ticket cannot be moved in triage." } as const;
     }
     const workflow = await resolveTicketWorkflow(tx, input.spaceId, data, current);
@@ -439,10 +440,11 @@ export async function updateTicket(
       ? { type: "bot" as const, id: input.botId }
       : { type: "user" as const, id: input.userId };
     const events: Array<{ kind: "status_changed" | "assignee_changed"; eventId: string }> = [];
+    // Resolving a previously missing status ID leaves the business stage unchanged.
     if (
       row.status !== current.status ||
       row.stageKey !== current.stageKey ||
-      row.statusId !== current.statusId
+      (current.statusId !== null && row.statusId !== current.statusId)
     ) {
       const statusEvent = await recordTicketEvent(tx, {
         spaceId: input.spaceId,
@@ -454,6 +456,8 @@ export async function updateTicket(
           toStatus: row.status,
           ...(current.stageKey ? { fromStage: current.stageKey } : {}),
           ...(row.stageKey ? { toStage: row.stageKey } : {}),
+          ...(current.statusId ? { fromStatusId: current.statusId } : {}),
+          ...(row.statusId ? { toStatusId: row.statusId } : {}),
         },
       });
       events.push({ kind: "status_changed", eventId: statusEvent.id });

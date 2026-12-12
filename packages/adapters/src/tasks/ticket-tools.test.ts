@@ -2,6 +2,7 @@ import {
   TICKET_COMMENT_MAX_LENGTH,
   TICKET_DESCRIPTION_MAX_LENGTH,
   TICKET_TITLE_MAX_LENGTH,
+  taskStatusStageKey,
 } from "@rakazo/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { TOOL_RESULT_TEXT_LIMIT } from "../runtime/pi/pi-runtime-limits.js";
@@ -374,7 +375,250 @@ function mutationDeps(initial = ticket()) {
   };
 }
 
+function inspectionType() {
+  const organizationId = "org";
+  const statuses = [
+    { id: "a", name: "首检", category: "started" },
+    { id: "b", name: "复检", category: "started" },
+    { id: "triage", name: "分拣", category: "triage" },
+    { id: "ready", name: "就绪", category: "unstarted" },
+    { id: "cancel", name: "取消", category: "canceled" },
+    { id: "duplicate", name: "重复", category: "duplicate" },
+  ];
+  return {
+    id: "inspection",
+    spaceId: "ws",
+    space: { organizationId },
+    name: "质检",
+    description: "",
+    active: true,
+    isDefault: true,
+    defaultStage: taskStatusStageKey("a"),
+    fields: [],
+    stages: statuses.map(({ id, name, category }) => ({
+      key: id === "b" ? "old_review" : taskStatusStageKey(id),
+      name: id === "a" ? "初检" : name,
+      category,
+    })),
+    statusTypes: statuses.map((status) => ({
+      organizationId,
+      status: { ...status, organizationId, archivedAt: null },
+    })),
+  };
+}
+
 describe("ticket mutations", () => {
+  it("keeps Chinese stages distinct, including a legacy name, and clears the ID on detach", async () => {
+    const { deps, tx, changes, events } = mutationDeps();
+    const input = { spaceId: "ws", userId: "user-1", id: "t1" };
+    const first = taskStatusStageKey("a");
+    const second = taskStatusStageKey("b");
+    tx.ticketWorkflow.findFirst.mockResolvedValue(inspectionType());
+    expect(
+      await createTicket(deps, { ...input, title: "质检", ownerBotId: "bot-2" }),
+    ).toMatchObject({
+      ticket: { workflowId: "inspection", stageKey: first, statusId: "a", status: "doing" },
+    });
+    expect(await updateTicket(deps, { ...input, stageKey: second })).toMatchObject({
+      ticket: { stageKey: "old_review", statusId: "b", status: "doing" },
+    });
+    expect(await updateTicket(deps, { ...input, status: "doing" })).toMatchObject({
+      ticket: { stageKey: "old_review", statusId: "b" },
+    });
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(changes.mock.calls.map(([change]) => change.wakeAssignee)).toEqual([true, false, false]);
+    expect(await updateTicket(deps, { ...input, workflowId: null })).toMatchObject({
+      ticket: { statusId: null },
+    });
+    expect(tx.ticket.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ workflowId: null, stageKey: null, statusId: null }),
+      }),
+    );
+  });
+
+  it("repairs a missing ID on an old ticket without a transition or wake", async () => {
+    const { deps, tx, changes, events } = mutationDeps(
+      ticket({
+        workflowId: "inspection",
+        stageKey: "old_review",
+        status: "doing",
+      }),
+    );
+    tx.ticketWorkflow.findFirst.mockResolvedValue(inspectionType());
+    expect(
+      await updateTicket(deps, { spaceId: "ws", userId: "user-1", id: "t1", title: "新标题" }),
+    ).toMatchObject({
+      ticket: { statusId: "b", stageKey: "old_review" },
+    });
+    expect(events).not.toHaveBeenCalled();
+    expect(changes.mock.calls[0]?.[0].wakeAssignee).toBe(false);
+  });
+
+  it("accepts a historic triage binding without its pending flag and wakes only on acceptance", async () => {
+    const { deps, tx, changes } = mutationDeps(
+      ticket({
+        workflowId: "inspection",
+        stageKey: taskStatusStageKey("triage"),
+        statusId: "triage",
+        statusRow: { category: "triage" },
+        triagePending: false,
+      }),
+    );
+    tx.ticketWorkflow.findFirst.mockResolvedValue(inspectionType());
+    tx.ticket.update.mockImplementationOnce(async ({ data }) =>
+      ticket({ ...data, statusRow: { category: "unstarted" } }),
+    );
+    const result = await updateTicket(deps, {
+      spaceId: "ws",
+      userId: "user-1",
+      id: "t1",
+      triage: "accept",
+    });
+    expect(result).toMatchObject({ ticket: { statusId: "ready", triagePending: false } });
+    expect(changes.mock.calls[0]?.[0].wakeAssignee).toBe(true);
+  });
+
+  it("resolves a unique older alias to the workflow key and preserves an exact Chinese legacy key", async () => {
+    const { deps, tx } = mutationDeps();
+    const workflow = inspectionType();
+    tx.ticketWorkflow.findFirst.mockResolvedValue({
+      ...workflow,
+      stages: workflow.stages.map((stage) =>
+        stage.key === "old_review"
+          ? { ...stage, key: "status_" }
+          : stage.key === taskStatusStageKey("a")
+            ? { ...stage, name: "First check" }
+            : stage,
+      ),
+    });
+    const input = { spaceId: "ws", userId: "user-1", id: "t1" };
+    expect(
+      await createTicket(deps, { ...input, title: "测试", stageKey: "status_first_check" }),
+    ).toMatchObject({
+      ticket: { stageKey: taskStatusStageKey("a"), statusId: "a" },
+    });
+    expect(await updateTicket(deps, { ...input, stageKey: "status_" })).toMatchObject({
+      ticket: { stageKey: "status_", statusId: "b" },
+    });
+  });
+
+  it("keeps local workflow stages usable but refuses an unbound organization triage stage", async () => {
+    const { deps, tx, changes } = mutationDeps();
+    const local = { ...inspectionType(), defaultStage: "local", statusTypes: [] };
+    const input = { spaceId: "ws", userId: "user-1", title: "本地任务", ownerBotId: "bot-2" };
+    tx.ticketWorkflow.findFirst.mockResolvedValue({
+      ...local,
+      stages: [{ key: "local", name: "分拣", category: "triage" }],
+    });
+    expect(await createTicket(deps, input)).toHaveProperty("error");
+    expect(changes).not.toHaveBeenCalled();
+    tx.ticketWorkflow.findFirst.mockResolvedValue({
+      ...local,
+      stages: [{ key: "local", name: "检查", category: "review" }],
+    });
+    expect(await createTicket(deps, input)).toMatchObject({
+      ticket: { statusId: null, stageKey: "local", status: "review" },
+    });
+  });
+
+  it("refuses ambiguous aliases, missing and foreign bindings, archived statuses and category drift", async () => {
+    const { deps, tx, changes } = mutationDeps();
+    const ordinary = inspectionType();
+    const binding = ordinary.statusTypes[0]!;
+    const wrong = (patch: Record<string, unknown>) => ({
+      ...ordinary,
+      statusTypes: [
+        { ...binding, status: { ...binding.status, ...patch } },
+        ...ordinary.statusTypes.slice(1),
+      ],
+    });
+    for (const [workflow, stageKey] of [
+      [ordinary, "status_"],
+      [ordinary, taskStatusStageKey("outside")],
+      [{ ...ordinary, statusTypes: [] }, undefined],
+      [wrong({ organizationId: "elsewhere" }), undefined],
+      [wrong({ archivedAt: NOW }), undefined],
+      [wrong({ category: "duplicate" }), undefined],
+      [
+        {
+          ...ordinary,
+          stages: ordinary.stages.map((stage) =>
+            stage.category === "triage" ? { ...stage, category: "unstarted" } : stage,
+          ),
+        },
+        undefined,
+      ],
+    ] as const) {
+      tx.ticketWorkflow.findFirst.mockResolvedValue(workflow);
+      expect(
+        await createTicket(deps, { spaceId: "ws", userId: "user-1", title: "质检", stageKey }),
+      ).toHaveProperty("error");
+    }
+    expect(tx.ticket.create).not.toHaveBeenCalled();
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it("keeps triage pending until an explicit acceptance and blocks terminal transitions", async () => {
+    const { deps, tx, changes } = mutationDeps();
+    const workflow = inspectionType();
+    const key = taskStatusStageKey;
+    tx.ticketWorkflow.findFirst.mockResolvedValue({ ...workflow, defaultStage: key("triage") });
+    const input = { spaceId: "ws", userId: "user-1", id: "t1" };
+    expect(
+      await createTicket(deps, { ...input, title: "分拣", ownerBotId: "bot-2" }),
+    ).toMatchObject({
+      ticket: { triagePending: true, statusId: "triage", status: "todo" },
+    });
+    expect(await updateTicket(deps, { ...input, triage: "accept" })).toMatchObject({
+      ticket: { triagePending: false, statusId: "ready", stageKey: key("ready") },
+    });
+    expect(await updateTicket(deps, { ...input, status: "closed" })).toHaveProperty("error");
+    for (const statusId of ["cancel", "duplicate"]) {
+      expect(await updateTicket(deps, { ...input, stageKey: key(statusId) })).toMatchObject({
+        ticket: { statusId, status: "closed", completedAt: expect.any(String) },
+      });
+    }
+    expect(changes.mock.calls.map(([change]) => change.wakeAssignee)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect(tx.run.updateManyAndReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the new type's binding when the same old stage key appears in both types", async () => {
+    const { deps, tx } = mutationDeps(
+      ticket({
+        workflowId: "old",
+        stageKey: "old_review",
+        statusId: "old-status",
+        status: "doing",
+      }),
+    );
+    tx.ticketWorkflow.findFirst.mockResolvedValue(inspectionType());
+    const result = await updateTicket(deps, {
+      spaceId: "ws",
+      userId: "user-1",
+      id: "t1",
+      workflowId: "inspection",
+      stageKey: "old_review",
+    });
+    expect(result).toMatchObject({ ticket: { statusId: "b", stageKey: "old_review" } });
+    expect(tx.ticketEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: "status_changed",
+          metadata: expect.objectContaining({
+            fromStatusId: "old-status",
+            toStatusId: "b",
+          }),
+        }),
+      }),
+    );
+  });
+
   it("switches executors atomically and emits only actual changes", async () => {
     const { deps, changes, events } = mutationDeps();
     const input = { spaceId: "ws", userId: "user-1", id: "t1" };
