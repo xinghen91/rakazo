@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   bots: { list: vi.fn() },
   groups: { list: vi.fn(async () => []) },
   boards: { plans: vi.fn(), workflows: vi.fn() },
+  spaceTaskSettings: { get: vi.fn(async () => ({ sprintEnabled: false, triageEnabled: false })) },
   spaces: {
     list: vi.fn(async () => []),
     members: {

@@ -8,7 +8,6 @@ import {
   Filter,
   FolderKanban,
   Inbox,
-  IterationCcw,
   Layers,
   LayoutGrid,
   Plus,
@@ -24,6 +23,7 @@ import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
 import { useBoundSpaceId } from "../../lib/query/space-rpc";
 import { marketplaceEntry } from "./resources/MarketplacePageLinks";
+import { useSprintAvailability, useSprintNavigation } from "./sprints/SprintAvailability";
 import "./workspace-shell.css";
 
 /**
@@ -46,11 +46,9 @@ export function WorkspaceShellLayout() {
     spacesQuery.data?.current?.id ??
     spaces[0]?.id ??
     "";
-  const settings = useQuery(
-    queries.spaceTaskSettings.get.queryOptions({
-      input: activeSpaceId ? { spaceId: activeSpaceId } : undefined,
-    }),
-  );
+  const availability = useSprintAvailability(activeSpaceId);
+  const { settings } = availability;
+  const sprintNav = useSprintNavigation(availability);
   const activeSpace =
     spaces.find((space) => space.id === activeSpaceId) ?? spacesQuery.data?.current;
   const unreadCount = inboxStats.data?.unread ?? 0;
@@ -73,18 +71,19 @@ export function WorkspaceShellLayout() {
     { to: "/app/board/people", label: t`成员与资源`, icon: Users },
   ];
 
-  const spaceItems = [
-    { to: "/app/board", label: t`任务`, icon: LayoutGrid, exact: true },
-    { to: "/app/board/sprints", label: t`迭代`, icon: IterationCcw },
-    ...(settings.isSuccess && settings.data.triageEnabled
-      ? [{ to: "/app/board/triage", label: t`分拣台`, icon: Filter }]
-      : []),
-    { to: "/app/board/views", label: t`视图`, icon: Layers },
-    { to: "/app/board/projects", label: t`专项`, icon: FolderKanban },
-    { to: "/app/board/automations", label: t`Agent 自动化`, icon: Zap },
-    { to: "/app/documents", label: t`文档库`, icon: FileText },
-    { to: "/app/board/skills", label: t`技能与连接器`, icon: Wrench },
-  ];
+  const spaceItems: Array<{ to: string; label: string; icon: typeof LayoutGrid; exact?: boolean }> =
+    [
+      { to: "/app/board", label: t`任务`, icon: LayoutGrid, exact: true },
+      ...(sprintNav ? [sprintNav] : []),
+      ...(settings.isSuccess && settings.data.triageEnabled
+        ? [{ to: "/app/board/triage", label: t`分拣台`, icon: Filter }]
+        : []),
+      { to: "/app/board/views", label: t`视图`, icon: Layers },
+      { to: "/app/board/projects", label: t`专项`, icon: FolderKanban },
+      { to: "/app/board/automations", label: t`Agent 自动化`, icon: Zap },
+      { to: "/app/documents", label: t`文档库`, icon: FileText },
+      { to: "/app/board/skills", label: t`技能与连接器`, icon: Wrench },
+    ];
 
   return (
     <div className="rk-workspace-shell" data-testid="workspace-shell">

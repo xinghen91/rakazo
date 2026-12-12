@@ -8,7 +8,12 @@ import type {
 import { TICKET_COMPLETED_STATUSES, TicketPlanKind, TicketPlanState } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { ensureBoard, managedOrganizationId } from "@rakazo/db";
+import {
+  ensureBoard,
+  lockActiveTicketPlan,
+  managedOrganizationId,
+  requireSprintWrites,
+} from "@rakazo/db";
 
 export async function listTicketPlans(
   prisma: PrismaClient,
@@ -36,7 +41,11 @@ export async function listTicketPlans(
     }),
     prisma.ticket.groupBy({
       by: ["projectId"],
-      where: { ...projectCountable, projectId: { not: null }, status: { in: [...TICKET_COMPLETED_STATUSES] } },
+      where: {
+        ...projectCountable,
+        projectId: { not: null },
+        status: { in: [...TICKET_COMPLETED_STATUSES] },
+      },
       _count: { _all: true },
     }),
     prisma.ticket.groupBy({
@@ -58,9 +67,7 @@ export async function listTicketPlans(
     ...byProject.flatMap((row) =>
       row.projectId ? [[row.projectId, row._count._all] as const] : [],
     ),
-    ...bySprint.flatMap((row) =>
-      row.sprintId ? [[row.sprintId, row._count._all] as const] : [],
-    ),
+    ...bySprint.flatMap((row) => (row.sprintId ? [[row.sprintId, row._count._all] as const] : [])),
   ]);
   const names = new Map(spaceNames.map((space) => [space.id, space.name]));
   const projectCounts = new Map<string, Map<string, number>>();
@@ -100,7 +107,10 @@ export async function listTicketPlans(
 }
 
 async function organizationIdOf(prisma: PrismaClient, spaceId: string) {
-  const space = await prisma.space.findUnique({ where: { id: spaceId }, select: { organizationId: true } });
+  const space = await prisma.space.findUnique({
+    where: { id: spaceId },
+    select: { organizationId: true },
+  });
   return space?.organizationId ?? "";
 }
 
@@ -116,13 +126,16 @@ export async function saveTicketPlan(
     endsOn: endsOn ? new Date(endsOn) : null,
     ...(archived !== undefined && { archivedAt: archived ? new Date() : null }),
   };
-  if (!id) {
-    const row = await prisma.ticketPlan.create({ data: { ...data, spaceId, kind } });
-    return { id: row.id };
-  }
-  const result = await prisma.ticketPlan.updateMany({ where: { id, spaceId, kind }, data });
-  if (!result.count) throw new ClientError("NOT_FOUND", "Plan not found in this space.");
-  return { id };
+  return prisma.$transaction(async (tx) => {
+    if (kind === "sprint") await requireSprintWrites(tx, spaceId);
+    if (!id) {
+      const row = await tx.ticketPlan.create({ data: { ...data, spaceId, kind } });
+      return { id: row.id };
+    }
+    const result = await tx.ticketPlan.updateMany({ where: { id, spaceId, kind }, data });
+    if (!result.count) throw new ClientError("NOT_FOUND", "Plan not found in this space.");
+    return { id };
+  });
 }
 
 export async function assignTicketPlan(
@@ -133,14 +146,8 @@ export async function assignTicketPlan(
   const { id, kind, planId } = input;
   const board = await ensureBoard(prisma, spaceId);
   await prisma.$transaction(async (tx) => {
-    if (planId) {
-      // Hold the plan row through assignment so archiving cannot race this check.
-      const [plan] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM ticket_plans
-        WHERE id = ${planId} AND "spaceId" = ${spaceId} AND kind = ${kind} AND "archivedAt" IS NULL
-        FOR UPDATE
-      `;
-      if (!plan) throw new ClientError("NOT_FOUND", "Active plan not found in this space.");
+    if (planId && !(await lockActiveTicketPlan(tx, spaceId, kind, planId))) {
+      throw new ClientError("NOT_FOUND", "Active plan not found in this space.");
     }
     const result = await tx.ticket.updateMany({
       where: { id, boardId: board.id, spaceId },

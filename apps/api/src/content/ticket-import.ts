@@ -5,6 +5,7 @@ import type { PrismaClient } from "@rakazo/db";
 import {
   ensureBoard,
   requireSpaceOwner,
+  requireSprintWrites,
   resolveTicketWorkflow,
   validTicketField,
 } from "@rakazo/db";
@@ -19,6 +20,9 @@ export async function importBoardTickets(
   const { spaceId, userId } = actor;
   const board = await ensureBoard(prisma, spaceId);
   return prisma.$transaction(async (tx) => {
+    if (input.version === 2 && input.plans.some((plan) => plan.kind === "sprint")) {
+      await requireSprintWrites(tx, spaceId);
+    }
     // Use the same board-row lock as normal ticket creation before checking for duplicate imports.
     await tx.$queryRaw`SELECT id FROM boards WHERE id = ${board.id} FOR UPDATE`;
     const workflows = input.version === 2 ? (input.workflows ?? []) : [];

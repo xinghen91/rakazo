@@ -27,14 +27,31 @@ import { useId, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
+import {
+  SprintAvailabilityField,
+  SprintAvailabilityNotice,
+  sprintSelection,
+  useSprintAvailability,
+} from "./sprints/SprintAvailability";
 
-export function TicketPlanning({
-  onClose,
-  onFilter,
-}: {
+type PlanningProps = {
   onClose: () => void;
   onFilter: (plan: TicketPlan) => void;
+};
+
+export function TicketPlanning(props: PlanningProps) {
+  const availability = useSprintAvailability();
+  return <SpacePlanning key={availability.spaceId} {...props} availability={availability} />;
+}
+
+function SpacePlanning({
+  onClose,
+  onFilter,
+  availability,
+}: PlanningProps & {
+  availability: ReturnType<typeof useSprintAvailability>;
 }) {
+  const { canWrite } = availability;
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const plans = useQuery(queries.boards.plans.queryOptions());
@@ -60,7 +77,7 @@ export function TicketPlanning({
   });
   const kinds: Array<{ value: TicketPlanKind; label: string }> = [
     { value: "project", label: t`Project` },
-    { value: "sprint", label: t`Sprint` },
+    ...(canWrite ? [{ value: "sprint" as const, label: t`Sprint` }] : []),
   ];
   const states = [
     { value: "planned", label: t`Planned` },
@@ -69,6 +86,7 @@ export function TicketPlanning({
     { value: "canceled", label: t`Canceled` },
   ] as const;
   function begin(plan?: TicketPlan) {
+    if (plan?.kind === "sprint" && !canWrite) return;
     if (plan) {
       const { id, kind, name, description, state, startsOn, endsOn } = plan;
       setDraft({ id, kind, name, description, state, startsOn, endsOn });
@@ -95,15 +113,23 @@ export function TicketPlanning({
             <Trans>Projects and sprints</Trans>
           </DialogTitle>
         </DialogHeader>
-        {draft ? (
+        {draft?.kind === "sprint" && !canWrite ? (
+          <>
+            <SprintAvailabilityNotice availability={availability} />
+            <Button variant="secondary" onClick={() => setDraft(null)}>
+              <Trans>Back</Trans>
+            </Button>
+          </>
+        ) : draft ? (
           <form
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (draft.name.trim() && !invalidRange) save.run(draft);
+              if ((draft.kind === "project" || canWrite) && draft.name.trim() && !invalidRange)
+                save.run(draft);
             }}
           >
-            {!draft.id ? (
+            {!draft.id && canWrite ? (
               <Field>
                 <FieldLabel htmlFor={`${formId}-kind`}>
                   <Trans>Type</Trans>
@@ -284,35 +310,47 @@ export function TicketPlanning({
                         )}
                       </Button>
                     ) : null}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={save.pending}
-                      onClick={() => begin(plan)}
-                    >
-                      <Trans>Edit</Trans>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={save.pending}
-                      onClick={() => {
-                        const { id, kind, name, description, state, startsOn, endsOn, archivedAt } =
-                          plan;
-                        save.run({
-                          id,
-                          kind,
-                          name,
-                          description,
-                          state,
-                          startsOn,
-                          endsOn,
-                          archived: !archivedAt,
-                        });
-                      }}
-                    >
-                      {plan.archivedAt ? t`Restore` : t`Archive`}
-                    </Button>
+                    {plan.kind === "project" || canWrite ? (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={save.pending}
+                          onClick={() => begin(plan)}
+                        >
+                          <Trans>Edit</Trans>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={save.pending}
+                          onClick={() => {
+                            const {
+                              id,
+                              kind,
+                              name,
+                              description,
+                              state,
+                              startsOn,
+                              endsOn,
+                              archivedAt,
+                            } = plan;
+                            save.run({
+                              id,
+                              kind,
+                              name,
+                              description,
+                              state,
+                              startsOn,
+                              endsOn,
+                              archived: !archivedAt,
+                            });
+                          }}
+                        >
+                          {plan.archivedAt ? t`Restore` : t`Archive`}
+                        </Button>
+                      </>
+                    ) : null}
                   </div>
                 </div>
                 {plan.kind === "sprint" && burnupFor === plan.id ? (
@@ -336,49 +374,63 @@ export function TicketPlanFields({ ticket }: { ticket: Ticket }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const formId = useId();
+  const availability = useSprintAvailability();
   const [opened, setOpened] = useState(Boolean(ticket.projectId || ticket.sprintId));
   const plans = useQuery({ ...queries.boards.plans.queryOptions(), enabled: opened });
   const assign = useSave({
     save: (input: { kind: TicketPlanKind; planId: string | null }, rpc) =>
       rpc.boards.assignPlan({ ...input, id: ticket.id }),
-    stale: [queries.tickets.list.key(), queries.boards.plans.key()],
+    stale: [queries.tickets.list.key(), queries.tickets.get.key(), queries.boards.plans.key()],
     failed: t`Could not update ticket plan`,
   });
   if (!opened) {
     return (
       <Button type="button" variant="ghost" onClick={() => setOpened(true)}>
-        <Trans>Assign to a project or sprint</Trans>
+        {availability.canWrite ? (
+          <Trans>Assign to a project or sprint</Trans>
+        ) : (
+          <Trans>Assign to a project</Trans>
+        )}
       </Button>
     );
   }
   if (plans.isPending) return <Spinner />;
   if (plans.error) return <Notice tone="error">{errorText(plans.error)}</Notice>;
+  const selection = sprintSelection(availability, plans.data, ticket.sprintId, ticket.sprintId);
   return (
     <div className="grid grid-cols-2 gap-2">
-      {(
-        [
-          { kind: "project", id: ticket.projectId, label: t`Project` },
-          { kind: "sprint", id: ticket.sprintId, label: t`Sprint` },
-        ] as const
-      ).map(({ kind, id, label }) => (
-        <Field key={kind}>
-          <FieldLabel htmlFor={`${formId}-${kind}`}>{label}</FieldLabel>
-          <OptionSelect
-            id={`${formId}-${kind}`}
-            value={id ?? ""}
-            disabled={assign.pending}
-            options={[
-              { value: "", label: t`Unassigned` },
-              ...(plans.data ?? [])
-                .filter((plan) => plan.kind === kind && (!plan.archivedAt || plan.id === id))
-                .map((plan) => ({ value: plan.id, label: plan.name })),
-            ]}
-            onValueChange={(value) => {
-              if ((value || null) !== (id ?? null)) assign.run({ kind, planId: value || null });
-            }}
-          />
-        </Field>
-      ))}
+      <Field>
+        <FieldLabel htmlFor={`${formId}-project`}>
+          <Trans>Project</Trans>
+        </FieldLabel>
+        <OptionSelect
+          id={`${formId}-project`}
+          value={ticket.projectId ?? ""}
+          disabled={assign.pending}
+          options={[
+            { value: "", label: t`Unassigned` },
+            ...plans.data
+              .filter(
+                (plan) =>
+                  plan.kind === "project" && (!plan.archivedAt || plan.id === ticket.projectId),
+              )
+              .map((plan) => ({ value: plan.id, label: plan.name })),
+          ]}
+          onValueChange={(value) => {
+            if ((value || null) !== (ticket.projectId ?? null))
+              assign.run({ kind: "project", planId: value || null });
+          }}
+        />
+      </Field>
+      <SprintAvailabilityField
+        selection={selection}
+        disabled={assign.pending}
+        onChange={(planId) => {
+          if (planId === (ticket.sprintId ?? null)) return;
+          if (sprintSelection(availability, plans.data, planId, ticket.sprintId).blocked) return;
+          assign.run({ kind: "sprint", planId });
+        }}
+      />
     </div>
   );
 }

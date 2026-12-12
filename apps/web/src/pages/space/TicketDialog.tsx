@@ -45,6 +45,11 @@ import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query"
 import { selectedSpaceId } from "../../lib/query/rpc";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
+import {
+  SprintAvailabilityField,
+  sprintSelection,
+  useSprintAvailability,
+} from "./sprints/SprintAvailability";
 import { TicketAttachments } from "./TicketAttachments";
 import { TicketConversations } from "./TicketConversations";
 import { TicketCrewEvaluation } from "./TicketCrewEvaluation";
@@ -156,11 +161,8 @@ function TicketEditor({
   const boundSpaceId = useBoundSpaceId();
   const spaceId =
     ticket?.spaceId ?? (boundSpaceId === undefined ? selectedSpaceId() : boundSpaceId);
-  const settings = useQuery(
-    queries.spaceTaskSettings.get.queryOptions({
-      input: spaceId ? { spaceId } : undefined,
-    }),
-  );
+  const availability = useSprintAvailability(spaceId ?? undefined);
+  const { settings } = availability;
   const triageEnabled = settings.isSuccess && settings.data.triageEnabled;
   const blockedTriage = newTriage && !triageEnabled;
   const membersQuery = useQuery(
@@ -182,8 +184,10 @@ function TicketEditor({
   const projectOptions = (plansQuery.data ?? []).filter(
     (plan) => plan.kind === "project" && !plan.archivedAt,
   );
-  const sprintOptions = (plansQuery.data ?? []).filter(
-    (plan) => plan.kind === "sprint" && !plan.archivedAt,
+  const sprint = sprintSelection(
+    availability,
+    plansQuery.isSuccess ? plansQuery.data : [],
+    newSprintId,
   );
   const taskLabels = labelsQuery.data?.labels ?? [];
   const queryClient = useQueryClient();
@@ -240,7 +244,7 @@ function TicketEditor({
           ...(newAssignee ? { assigneeUserId: newAssignee } : {}),
           ...(newTriage ? { triagePending: true } : {}),
           ...(newProjectId ? { projectId: newProjectId } : {}),
-          ...(newSprintId ? { sprintId: newSprintId } : {}),
+          ...(sprint.current ? { sprintId: sprint.current.id } : {}),
           ...(estimateHours !== undefined ? { estimateHours } : {}),
           ...(dueDate ? { dueDate } : {}),
           ...(newLabelIds.length > 0 ? { labelIds: newLabelIds } : {}),
@@ -450,22 +454,8 @@ function TicketEditor({
           />
         </Field>
       ) : null}
-      {!ticket && sprintOptions.length > 0 ? (
-        <Field>
-          <FieldLabel htmlFor={`${formId}-new-sprint`}>
-            <Trans>迭代</Trans>
-          </FieldLabel>
-          <OptionSelect
-            id={`${formId}-new-sprint`}
-            value={newSprintId ?? UNASSIGNED_OWNER}
-            onValueChange={(value) => setSprintId(value || null)}
-            disabled={busy}
-            options={[
-              { value: UNASSIGNED_OWNER, label: t`不加入迭代` },
-              ...sprintOptions.map((plan) => ({ value: plan.id, label: plan.name })),
-            ]}
-          />
-        </Field>
+      {!ticket ? (
+        <SprintAvailabilityField selection={sprint} disabled={busy} onChange={setSprintId} />
       ) : null}
       <Field>
         <FieldLabel htmlFor={`${formId}-estimate`}>
@@ -762,7 +752,7 @@ function TicketEditor({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (busy || blockedTriage || !title.trim()) return;
+              if (busy || blockedTriage || sprint.blocked || !title.trim()) return;
               commenting.reset();
               saving.run();
             }}
@@ -824,7 +814,7 @@ function TicketEditor({
                 <Button
                   type="submit"
                   className="ml-auto"
-                  disabled={busy || blockedTriage || !title.trim()}
+                  disabled={busy || blockedTriage || sprint.blocked || !title.trim()}
                 >
                   <Trans>Create</Trans>
                 </Button>

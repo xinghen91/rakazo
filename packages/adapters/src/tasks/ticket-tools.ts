@@ -16,6 +16,7 @@ import {
   ensureBoard,
   findTicket,
   listTicketComments,
+  lockActiveTicketPlan,
   notifyTicketInbox,
   recordTicketEvent,
   resolveTicketWorkflow,
@@ -305,6 +306,18 @@ export async function createTicket(
       (await triageDisabled(tx, input.spaceId))
     ) {
       return { error: TRIAGE_DISABLED };
+    }
+    if (
+      data.sprintId &&
+      !(await lockActiveTicketPlan(tx, input.spaceId, "sprint", data.sprintId))
+    ) {
+      return { error: "Active sprint not found in this space." };
+    }
+    if (
+      data.projectId &&
+      !(await lockActiveTicketPlan(tx, input.spaceId, "project", data.projectId))
+    ) {
+      return { error: "Active project not found in this space." };
     }
     const number = await allocateTicketNumber(tx, board.id);
     const row = await tx.ticket.create({

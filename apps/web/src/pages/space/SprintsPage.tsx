@@ -30,8 +30,8 @@ import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
-import { selectedSpaceId } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
+import { SprintAvailabilityNotice, useSprintAvailability } from "./sprints/SprintAvailability";
 import { TicketDialog } from "./TicketDialog";
 import { SprintBurnupChart } from "./TicketPlans";
 import { useTicketPriorityLabels } from "./ticket-priority";
@@ -41,13 +41,23 @@ import { useTicketChange } from "./use-ticket-change";
 type StateFilter = "all" | TicketPlanState | "archived";
 
 export function SprintsPage() {
+  const availability = useSprintAvailability();
+  return <SpaceSprints key={availability.spaceId} availability={availability} />;
+}
+
+function SpaceSprints({
+  availability,
+}: {
+  availability: ReturnType<typeof useSprintAvailability>;
+}) {
+  const { canWrite, settings: taskSettingsQuery } = availability;
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const statuses = useTicketStatusLabels();
   const priorities = useTicketPriorityLabels();
   const formId = useId();
 
-  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
+  const [filter, setStateFilter] = useState<StateFilter | null>(null);
   const [selectedSprintId, setSelectedSprintId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SaveTicketPlanInput | null>(null);
   const [openTicketId, setOpenTicketId] = useState<string | null>(null);
@@ -56,19 +66,14 @@ export function SprintsPage() {
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const groupsQuery = useQuery(queries.groups.list.queryOptions());
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
-  const activeSpaceId = selectedSpaceId() ?? spacesQuery.data?.current?.id ?? "";
-  const taskSettingsQuery = useQuery({
-    ...queries.spaceTaskSettings.get.queryOptions({
-      input: activeSpaceId ? { spaceId: activeSpaceId } : undefined,
-    }),
-    enabled: Boolean(activeSpaceId),
-  });
-
+  const activeSpaceId = availability.spaceId ?? spacesQuery.data?.current?.id;
   const sprints = useMemo(
     () => (plansQuery.data ?? []).filter((plan) => plan.kind === "sprint"),
     [plansQuery.data],
   );
 
+  const stateFilter =
+    filter ?? (sprints.length && sprints.every((plan) => plan.archivedAt) ? "archived" : "all");
   const filtered = useMemo(() => {
     return sprints.filter((sprint) => {
       if (stateFilter === "archived") return Boolean(sprint.archivedAt);
@@ -110,6 +115,7 @@ export function SprintsPage() {
   };
 
   function openEditor(plan?: TicketPlan) {
+    if (!canWrite) return;
     if (plan) {
       setDraft({
         id: plan.id,
@@ -154,9 +160,9 @@ export function SprintsPage() {
       <header className="rk-page-header">
         <div className="flex items-center gap-2">
           <IterationCcw className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1">
             <Trans>迭代</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="rk-pill-group">
           {filterTabs.map((tab) => (
@@ -172,29 +178,36 @@ export function SprintsPage() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {taskSettingsQuery.data ? (
+          {canWrite && taskSettingsQuery.data ? (
             <Badge variant="outline" className="hidden sm:inline-flex">
               {taskSettingsQuery.data.sprintMode === "auto"
-                ? t`自动周期 · ${taskSettingsQuery.data.sprintLengthDays}天`
+                ? t`每 ${taskSettingsQuery.data.sprintLengthDays} 天一个周期`
                 : t`手动迭代模式`}
             </Badge>
           ) : null}
           {activeSpaceId ? (
             <Link
-              to={`/app/board/settings/spaces/${activeSpaceId}/task`}
+              to={`/app/board/settings/spaces/${encodeURIComponent(activeSpaceId)}/general`}
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-caption font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <Settings2 className="size-3.5" />
               <Trans>迭代配置</Trans>
             </Link>
           ) : null}
-          <Button size="sm" onClick={() => openEditor()}>
-            <Plus className="size-4" />
-            <Trans>新建迭代</Trans>
-          </Button>
+          {canWrite ? (
+            <Button size="sm" onClick={() => openEditor()}>
+              <Plus className="size-4" />
+              <Trans>新建迭代</Trans>
+            </Button>
+          ) : null}
         </div>
       </header>
 
+      {!canWrite ? (
+        <div className="mx-4 mt-3">
+          <SprintAvailabilityNotice availability={availability} />
+        </div>
+      ) : null}
       {plansQuery.error ? (
         <Notice tone="error" className="mx-4 mt-3">
           {errorText(plansQuery.error)}
@@ -212,9 +225,11 @@ export function SprintsPage() {
               <p>
                 <Trans>当前筛选下暂无迭代</Trans>
               </p>
-              <Button size="sm" variant="secondary" className="mt-3" onClick={() => openEditor()}>
-                <Trans>创建第一个迭代</Trans>
-              </Button>
+              {canWrite ? (
+                <Button size="sm" variant="secondary" className="mt-3" onClick={() => openEditor()}>
+                  <Trans>创建第一个迭代</Trans>
+                </Button>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-2">
@@ -288,30 +303,38 @@ export function SprintsPage() {
                     <ExternalLink className="size-3.5" />
                     <Trans>在看板查看</Trans>
                   </Link>
-                  <Button size="sm" variant="secondary" onClick={() => openEditor(activeSprint)}>
-                    <Pencil className="size-3.5" />
-                    <Trans>编辑</Trans>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={save.pending}
-                    onClick={() =>
-                      save.run({
-                        id: activeSprint.id,
-                        kind: "sprint",
-                        name: activeSprint.name,
-                        description: activeSprint.description,
-                        state: activeSprint.state,
-                        startsOn: activeSprint.startsOn,
-                        endsOn: activeSprint.endsOn,
-                        archived: !activeSprint.archivedAt,
-                      })
-                    }
-                  >
-                    <Archive className="size-3.5" />
-                    {activeSprint.archivedAt ? <Trans>恢复</Trans> : <Trans>归档</Trans>}
-                  </Button>
+                  {canWrite ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => openEditor(activeSprint)}
+                      >
+                        <Pencil className="size-3.5" />
+                        <Trans>编辑</Trans>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={save.pending}
+                        onClick={() =>
+                          save.run({
+                            id: activeSprint.id,
+                            kind: "sprint",
+                            name: activeSprint.name,
+                            description: activeSprint.description,
+                            state: activeSprint.state,
+                            startsOn: activeSprint.startsOn,
+                            endsOn: activeSprint.endsOn,
+                            archived: !activeSprint.archivedAt,
+                          })
+                        }
+                      >
+                        <Archive className="size-3.5" />
+                        {activeSprint.archivedAt ? <Trans>恢复</Trans> : <Trans>归档</Trans>}
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               </div>
 
@@ -365,13 +388,13 @@ export function SprintsPage() {
             </div>
           ) : (
             <div className="flex h-full items-center justify-center text-body-sm text-muted-foreground">
-              <Trans>选择或新建一个迭代以查看燃尽图和任务进度</Trans>
+              <Trans>选择迭代以查看燃尽图和任务进度</Trans>
             </div>
           )}
         </main>
       </div>
 
-      {draft ? (
+      {canWrite && draft ? (
         <Dialog open onOpenChange={(open) => !open && !save.pending && setDraft(null)}>
           <DialogContent>
             <DialogHeader>
@@ -383,7 +406,7 @@ export function SprintsPage() {
               className="space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (draft.name.trim() && !invalidRange) save.run(draft);
+                if (canWrite && draft.name.trim() && !invalidRange) save.run(draft);
               }}
             >
               <Field>

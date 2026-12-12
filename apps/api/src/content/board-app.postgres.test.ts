@@ -251,9 +251,84 @@ describePostgres("ticket board app wiring", () => {
       expect(await accepted.json()).toMatchObject({
         json: { triagePending: false, triageSnoozedUntil: null },
       });
+      await verifySprints(call, child.id, project.id, space.id);
     } finally {
       await handles.stop();
       await rm(dataDir, { recursive: true, force: true });
     }
   });
 });
+
+async function verifySprints(
+  call: (procedure: string, json?: unknown, spaceId?: string) => Promise<Response> | Response,
+  ticketId: string,
+  projectId: string,
+  otherSpace: string,
+) {
+  const sprint = {
+    kind: "sprint",
+    name: "Launch iteration",
+    description: null,
+    state: "active",
+    startsOn: "2026-12-12",
+    endsOn: "2026-12-19",
+  };
+  const setEnabled = async (sprintEnabled: boolean, spaceId?: string) => {
+    expect(
+      (
+        await call(
+          "spaceTaskSettings/save",
+          {
+            ...DEFAULT_SPACE_TASK_SETTINGS,
+            sprintEnabled,
+          },
+          spaceId,
+        )
+      ).status,
+    ).toBe(200);
+  };
+  const bundle = {
+    version: 2,
+    tickets: [],
+    plans: [{ ...sprint, sourceKey: "demo:iteration" }],
+  };
+  // The second space has no saved settings. The first has an explicit off switch.
+  expect((await call("boards/savePlan", sprint, otherSpace)).status).toBe(400);
+  expect((await call("boards/savePlan", sprint)).status).toBe(400);
+  expect((await call("tickets/import", bundle)).status).toBe(400);
+  await setEnabled(true);
+  const saved = await call("boards/savePlan", sprint);
+  expect(saved.status).toBe(200);
+  const {
+    json: { id },
+  } = await saved.json();
+  const assign = (planId: string | null) =>
+    call("boards/assignPlan", { id: ticketId, kind: "sprint", planId });
+  const create = (sprintId: string, spaceId?: string) =>
+    call("tickets/create", { title: "Iteration work", sprintId }, spaceId);
+  expect((await create(projectId)).status).toBe(400);
+  expect((await create(id)).status).toBe(200);
+  expect((await assign(id)).status).toBe(200);
+  await setEnabled(true, otherSpace);
+  expect((await create(id, otherSpace)).status).toBe(400);
+  await setEnabled(false);
+  expect((await call("boards/savePlan", { ...sprint, id, archived: true })).status).toBe(400);
+  expect((await create(id)).status).toBe(400);
+  expect((await assign(id)).status).toBe(400);
+  expect(await (await call("tickets/list", { sprintId: id })).json()).toMatchObject({
+    json: {
+      tickets: [
+        expect.objectContaining({ sprintId: id }),
+        expect.objectContaining({ sprintId: id }),
+      ],
+    },
+  });
+  expect((await assign(null)).status).toBe(200);
+  expect((await call("boards/savePlan", { ...sprint, kind: "project" })).status).toBe(200);
+  await setEnabled(true);
+  expect(await (await call("tickets/import", bundle)).json()).toMatchObject({
+    json: { plansCreated: 1 },
+  });
+  expect((await call("boards/savePlan", { ...sprint, id, archived: true })).status).toBe(200);
+  expect((await create(id)).status).toBe(400);
+}
