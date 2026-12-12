@@ -31,9 +31,11 @@ import {
   personalOrOrganizationItemIn,
   spaceAvailability,
 } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 import { requireAdmin } from "../auth/admins.js";
 import { searchIntegrationCatalog } from "../integrations/integration-catalog.js";
 import { installMcpSource } from "../integrations/mcp-installs.js";
+import { confirmMcpRelink, previewMcpRelink } from "../integrations/mcp-relink.js";
 import { assertMcpRemoteEndpoint, mayUsePrivateEndpoint } from "../integrations/mcp-servers.js";
 import {
   installConfig,
@@ -149,6 +151,19 @@ export function capabilitiesRoutes(ctx: RouterContext) {
       }),
     },
     capabilities: {
+      previewMcpRelink: authed.capabilities.previewMcpRelink.handler(({ context, input }) =>
+        previewMcpRelink(deps.prisma, context.actor, input),
+      ),
+      confirmMcpRelink: authed.capabilities.confirmMcpRelink.handler(async ({ context, input }) => {
+        const result = await confirmMcpRelink(deps.prisma, context.actor, input);
+        if (result.created && deps.events?.publishSpaceChange) {
+          await bestEffort(
+            "signal MCP installation relink",
+            deps.events.publishSpaceChange(context.actor.spaceId, "capabilities"),
+          );
+        }
+        return result;
+      }),
       list: authed.capabilities.list.handler(async ({ context }) => {
         const managedId = await managedOrganizationId(deps.prisma, context.actor);
         const rows = await deps.prisma.capabilityInstall.findMany({

@@ -32,6 +32,7 @@ import {
   McpSourcePresetSchema,
 } from "./mcp.js";
 import { McpCapturesLoopbackSchema, McpOAuthClientKindSchema } from "./mcp-oauth-return.js";
+import { mcpRelinkRpc } from "./mcp-relink.js";
 import {
   MessagingAgentConnectionSchema,
   MessagingChannelMembershipSchema,
@@ -121,6 +122,7 @@ export const integrationsRpc = {
     review: oc.input(PluginSubmissionReviewSchema).output(PluginSubmissionSchema),
   },
   capabilities: {
+    ...mcpRelinkRpc,
     list: oc.output(z.array(CapabilityInstallSchema)),
     sourcePresets: oc.output(z.array(McpSourcePresetSchema)),
     catalogSearch: oc
