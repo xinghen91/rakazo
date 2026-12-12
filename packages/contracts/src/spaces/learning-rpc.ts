@@ -71,6 +71,28 @@ export type EnableLearning = z.infer<typeof enable>;
 export const learningRpc = {
   learning: {
     get: oc.output(policy.nullable()),
+    extract: oc
+      .input(
+        z.strictObject({
+          expectedRevision: z.int32().positive(),
+          kind: sourceKind,
+          audience: z.enum(["space", "organization"]),
+          confirmed: z.literal(true),
+          cursor: cursor.optional(),
+        }),
+      )
+      .output(
+        z.strictObject({
+          revision: z.int32().positive(),
+          kind: sourceKind,
+          nextCursor: cursor.nullable(),
+          status: LearningCompilationPreview.shape.status,
+          created: z.int().nonnegative(),
+          unchanged: z.int().nonnegative(),
+          supplemented: z.int().nonnegative(),
+          restricted: z.int().nonnegative(),
+        }),
+      ),
     compile: oc
       .input(
         z.strictObject({

@@ -1062,6 +1062,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["spacePolicy/save"],
       ["learning/get"],
       ["learning/compile", { expectedRevision: 1, kind: "conversation", confirmed: true }],
+      [
+        "learning/extract",
+        { expectedRevision: 1, kind: "conversation", confirmed: true, audience: "space" },
+      ],
       ["learning/progress"],
       ["learning/preview"],
       ["learning/enable"],
@@ -1240,6 +1244,29 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(await call("learning/enable", request)).toMatchObject({ revision: 1, enabled: true });
     expect(await call("learning/get")).toMatchObject({ revision: 1, enabled: true });
     const compile = { expectedRevision: 1, kind: "conversation", confirmed: true };
+    const extract = { ...compile, audience: "space" };
+    expect(await call("learning/extract", extract)).toEqual({
+      kind: "conversation",
+      revision: 1,
+      nextCursor: null,
+      status: "empty",
+      created: 0,
+      unchanged: 0,
+      supplemented: 0,
+      restricted: 0,
+    });
+    for (const patch of [
+      { audience: "public" },
+      { confirmed: false },
+      { sourceIds: ["external"] },
+      { candidates: [] },
+      { userId: actor.userId },
+    ]) {
+      expect(
+        (await raw(app, cookie, "learning/extract", { ...extract, ...patch }, actor.spaceId))
+          .status,
+      ).toBe(400);
+    }
     expect(await call("learning/compile", compile)).toEqual({
       kind: "conversation",
       revision: 1,
@@ -1285,6 +1312,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
     });
     expect(await call("learning/progress")).toBeNull();
     expect((await raw(app, cookie, "learning/compile", compile, actor.spaceId)).status).toBe(409);
+    expect((await raw(app, cookie, "learning/extract", extract, actor.spaceId)).status).toBe(409);
     const stale = await raw(app, cookie, "learning/enable", request, actor.spaceId);
     expect(stale.status).toBe(409);
   });
