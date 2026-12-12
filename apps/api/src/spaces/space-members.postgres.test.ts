@@ -724,6 +724,53 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
     );
   });
 
+  it("returns the same scoped captain in active and inactive spaces, including revocation", async () => {
+    const owner = await person("crew-owner");
+    const viewer = await person("crew-viewer");
+    const spaceId = await sharedSpace(owner, "Service");
+    const actor = inSpace(owner.actor, spaceId);
+    const botIds = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of botIds) {
+      await system.bot.create({ data: { id, spaceId, userId: owner.id, name: id, color: "blue" } });
+      await system.thread.create({ data: { spaceId, userId: owner.id, botId: id } });
+    }
+    const created = await call(actor, "groups/create", {
+      name: "Service crew",
+      botIds,
+      leaderBotId: botIds[1],
+    });
+    expect(created.status).toBe(200);
+    const groupId = created.json.id;
+    const list = async (active: boolean) => {
+      const response = await call(
+        active ? inSpace(viewer.actor, spaceId) : viewer.actor,
+        "spaces/list",
+        {},
+      );
+      expect(response.status).toBe(200);
+      return (response.json.spaces as Array<{ id: string; groups: Array<{ id: string }> }>)
+        .find((space) => space.id === spaceId)
+        ?.groups.find((group) => group.id === groupId);
+    };
+    expect(await list(false)).toBeUndefined();
+    await call(viewer.actor, "spaces/invites/accept", { token: await invite(owner, spaceId) });
+    for (const active of [false, true]) {
+      expect(await list(active)).toMatchObject({
+        id: groupId,
+        leaderBotId: botIds[1],
+        leaderConfirmed: true,
+      });
+    }
+    await system.bot.update({ where: { id: botIds[1] }, data: { archivedAt: new Date() } });
+    for (const active of [true, false]) {
+      expect(await list(active)).toMatchObject({
+        id: groupId,
+        leaderBotId: null,
+        leaderConfirmed: false,
+      });
+    }
+  });
+
   it("lists shared spaces across organizations and creates new spaces in the member's own", async () => {
     const owner = await person("owner");
     const invitee = await person("invitee");

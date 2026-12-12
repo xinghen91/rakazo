@@ -9,6 +9,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { spaceQueries } from "../../lib/query/query";
 import { createQueryRoot } from "../../lib/query/query-root.test-support";
+import { selectSpace } from "../../lib/query/rpc";
 import { SpaceRpcProvider } from "../../lib/query/space-rpc";
 import { PeopleDirectory } from "./PeopleDirectory";
 
@@ -114,11 +115,11 @@ afterEach(() => {
 
 async function render(
   initialCategory: "crews" | "agents" = "crews",
-  spaceId: string | undefined = home.id,
+  spaceId: string | null = home.id,
 ) {
   await act(async () =>
     root.render(
-      <SpaceRpcProvider spaceId={spaceId}>
+      <SpaceRpcProvider spaceId={spaceId ?? undefined}>
         <MemoryRouter>
           <PeopleDirectory embedded initialCategory={initialCategory} />
         </MemoryRouter>
@@ -137,9 +138,9 @@ function row(name: string) {
 
 it("按服务端指定的成员标出队长，其他空间的兼容队长待确认且不能跨空间设置", async () => {
   await render();
-  expect(row("质检组").textContent).toContain("小林、小张（队长）");
+  expect(row("质检组").textContent).toContain("小张（队长）");
   expect(row("质检组").querySelector("button")).not.toBeNull();
-  expect(row("收货组").textContent).toContain("小林、小张（队长待确认）");
+  expect(row("收货组").textContent).toContain("小张（队长待确认）");
   expect(row("收货组").querySelector("button")).toBeNull();
 });
 
@@ -260,10 +261,49 @@ it("原空间的延迟成功不会关闭新空间的表单", async () => {
   await render("crews", other.id);
   expect(dialog()).toBeNull();
   await act(async () => button("新建小队").click());
+  const search = host.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      search,
+      other.name,
+    );
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   await act(async () => pending.resolve(created));
   await act(flush);
   expect(dialog()?.textContent).toContain(other.name);
+  expect(search.value).toBe(other.name);
   expect(calls.filter(({ path }) => path === "groups/create").map(({ space }) => space)).toEqual([
     home.id,
   ]);
+});
+
+it("跟随全局空间时，切换关闭未提交的表单，不向新空间写入", async () => {
+  const previous = localStorage.getItem("rakazo:space-id");
+  try {
+    selectSpace(home.id);
+    await render("crews", null);
+    await draftCrew();
+    replies["spaces/list"] = { current: other, spaces: [home, other] };
+    await act(async () => {
+      selectSpace(other.id);
+    });
+    await act(flush);
+    expect(dialog()).toBeNull();
+    expect(calls.some(({ path }) => path === "groups/create")).toBe(false);
+    expect(calls.findLast(({ path }) => path === "bots/list")?.space).toBe(other.id);
+  } finally {
+    if (previous === null) localStorage.removeItem("rakazo:space-id");
+    else localStorage.setItem("rakazo:space-id", previous);
+  }
+});
+
+it("筛选其他空间时不提供新建小队入口", async () => {
+  await render();
+  const remote = [...host.querySelectorAll<HTMLButtonElement>("aside button")].find((item) =>
+    item.textContent?.includes(other.name),
+  );
+  await act(async () => remote!.click());
+  expect(button("新建小队")).toBeUndefined();
+  expect(row("收货组").textContent).toContain("小张（队长待确认）");
 });

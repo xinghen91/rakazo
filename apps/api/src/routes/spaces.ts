@@ -718,6 +718,8 @@ async function memberSpaceNavigation(
           pinned: group.pinned,
           sectionId: group.sectionId,
           members: group.members,
+          leaderBotId: group.leaderBotId,
+          leaderConfirmed: group.leaderConfirmed,
           preview: group.preview,
           unread: group.unread,
           snoozedUntil: group.snoozedUntil,
