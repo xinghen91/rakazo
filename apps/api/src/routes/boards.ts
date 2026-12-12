@@ -1,10 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import {
-  commentTicket,
-  createTicket,
-  summonTicket,
-  updateTicket,
-} from "@rakazo/adapters";
+import { commentTicket, createTicket, summonTicket, updateTicket } from "@rakazo/adapters";
 import {
   parseTicketRef,
   SavedBoardView,
@@ -28,9 +23,32 @@ import {
   toTicketDto,
   workflowDto,
 } from "@rakazo/db";
-import { listMyTickets, myTicketSpaces } from "../content/my-tickets.js";
 import { listCrewEvaluations, saveCrewEvaluation } from "../content/crew-evaluations.js";
-import { wakeTaskEventRoutines } from "../tasks/task-event-routines.js";
+import { listMyTickets, myTicketSpaces } from "../content/my-tickets.js";
+import {
+  archiveCustomField,
+  archiveLinkType,
+  archiveTaskStatus,
+  listCustomFields,
+  listLinkTypes,
+  listTaskStatuses,
+  reorderTaskStatuses,
+  saveBoardWorkflow,
+  saveCustomField,
+  saveLinkType,
+  saveTaskStatus,
+  saveTypeFields,
+  saveTypeStatuses,
+} from "../content/task-config.js";
+import {
+  clearInbox,
+  inboxStats,
+  listInbox,
+  listTicketTimeline,
+  markInboxRead,
+  readAllInbox,
+  snoozeInbox,
+} from "../content/ticket-activity.js";
 import {
   addTicketAttachments,
   getTicketAttachment,
@@ -44,6 +62,7 @@ import {
 } from "../content/ticket-conversations.js";
 import { importBoardTickets } from "../content/ticket-import.js";
 import { listTicketLinks, updateTicketLink } from "../content/ticket-links.js";
+import { moveTicketSpace } from "../content/ticket-move-space.js";
 import {
   assignTicketPlan,
   listTicketPlans,
@@ -51,35 +70,8 @@ import {
   saveTicketPlan,
   sprintBurnup,
 } from "../content/ticket-plans.js";
-import { moveTicketSpace } from "../content/ticket-move-space.js";
-import {
-  getTicketFields,
-  listTicketWorkflows,
-  saveTicketWorkflow,
-} from "../content/ticket-workflows.js";
-import {
-  clearInbox,
-  inboxStats,
-  listInbox,
-  listTicketTimeline,
-  markInboxRead,
-  readAllInbox,
-  snoozeInbox,
-} from "../content/ticket-activity.js";
-import {
-  archiveCustomField,
-  archiveLinkType,
-  archiveTaskStatus,
-  listCustomFields,
-  listLinkTypes,
-  listTaskStatuses,
-  reorderTaskStatuses,
-  saveCustomField,
-  saveLinkType,
-  saveTaskStatus,
-  saveTypeFields,
-  saveTypeStatuses,
-} from "../content/task-config.js";
+import { getTicketFields, listTicketWorkflows } from "../content/ticket-workflows.js";
+import { wakeTaskEventRoutines } from "../tasks/task-event-routines.js";
 import type { RouterContext } from "./context.js";
 import { HEARTBEAT, mergeStreams, withHeartbeats } from "./shared.js";
 
@@ -97,6 +89,21 @@ async function resolveSpaceBoard(
 
 export function boardsRoutes(ctx: RouterContext) {
   const { deps, repos, boardEnabled, ticketDeps } = ctx;
+  const ticketUpdateDeps: Parameters<typeof updateTicket>[0] = {
+    ...ticketDeps,
+    onTicketEvent: ({ ticket, ...event }) =>
+      wakeTaskEventRoutines(deps, {
+        ...event,
+        spaceId: ticket.spaceId,
+        ticketId: ticket.id,
+        ref: ticket.ref,
+        title: ticket.title,
+        status: ticket.status,
+        priority: ticket.priority,
+        assignee: ticket.assigneeBotId ?? ticket.assigneeGroupId,
+        detail: event.kind === "status_changed" ? `moved to ${ticket.status}` : "changed assignee",
+      }),
+  };
   return {
     boards: {
       list: boardEnabled.boards.list.handler(async ({ context }) => {
@@ -112,7 +119,7 @@ export function boardsRoutes(ctx: RouterContext) {
         listTicketWorkflows(deps.prisma, context.actor),
       ),
       saveWorkflow: boardEnabled.boards.saveWorkflow.handler(async ({ context, input }) => {
-        const value = await saveTicketWorkflow(deps.prisma, context.actor, input);
+        const value = await saveBoardWorkflow(deps.prisma, context.actor, input);
         await deps.boardEvents.notify(context.actor.spaceId);
         return value;
       }),
@@ -124,18 +131,16 @@ export function boardsRoutes(ctx: RouterContext) {
         await deps.boardEvents.notify(context.actor.spaceId);
         return value;
       }),
-      archiveTaskStatus: boardEnabled.boards.archiveTaskStatus.handler(async ({ context, input }) => {
-        const value = await archiveTaskStatus(deps.prisma, context.actor, input.id);
-        await deps.boardEvents.notify(context.actor.spaceId);
-        return value;
-      }),
+      archiveTaskStatus: boardEnabled.boards.archiveTaskStatus.handler(
+        async ({ context, input }) => {
+          const value = await archiveTaskStatus(deps.prisma, context.actor, input.id);
+          await deps.boardEvents.notify(context.actor.spaceId);
+          return value;
+        },
+      ),
       reorderTaskStatuses: boardEnabled.boards.reorderTaskStatuses.handler(
         async ({ context, input }) => {
-          const value = await reorderTaskStatuses(
-            deps.prisma,
-            context.actor,
-            input.statusIds,
-          );
+          const value = await reorderTaskStatuses(deps.prisma, context.actor, input.statusIds);
           await deps.boardEvents.notify(context.actor.spaceId);
           return value;
         },
@@ -148,11 +153,13 @@ export function boardsRoutes(ctx: RouterContext) {
         await deps.boardEvents.notify(context.actor.spaceId);
         return value;
       }),
-      archiveCustomField: boardEnabled.boards.archiveCustomField.handler(async ({ context, input }) => {
-        const value = await archiveCustomField(deps.prisma, context.actor, input.id);
-        await deps.boardEvents.notify(context.actor.spaceId);
-        return value;
-      }),
+      archiveCustomField: boardEnabled.boards.archiveCustomField.handler(
+        async ({ context, input }) => {
+          const value = await archiveCustomField(deps.prisma, context.actor, input.id);
+          await deps.boardEvents.notify(context.actor.spaceId);
+          return value;
+        },
+      ),
       linkTypes: boardEnabled.boards.linkTypes.handler(({ context }) =>
         listLinkTypes(deps.prisma, context.actor),
       ),
@@ -473,6 +480,7 @@ export function boardsRoutes(ctx: RouterContext) {
           ref: result.ticket.ref,
           title: result.ticket.title,
           kind: "created",
+          eventId: result.ticket.id,
           status: result.ticket.status,
           priority: result.ticket.priority,
           assignee: result.ticket.assigneeBotId ?? result.ticket.assigneeGroupId,
@@ -496,28 +504,17 @@ export function boardsRoutes(ctx: RouterContext) {
       }),
       update: boardEnabled.tickets.update.handler(async ({ context, input }) => {
         if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
-        const result = await updateTicket(ticketDeps, {
+        const result = await updateTicket(ticketUpdateDeps, {
           ...input,
           spaceId: context.actor.spaceId,
           userId: context.actor.userId,
           ownerBotId: input.assigneeBotId,
         });
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
-        await wakeTaskEventRoutines(deps, {
-          spaceId: context.actor.spaceId,
-          ticketId: result.ticket.id,
-          ref: result.ticket.ref,
-          title: result.ticket.title,
-          kind: input.status || input.stageKey ? "status_changed" : "assignee_changed",
-          status: result.ticket.status,
-          priority: result.ticket.priority,
-          assignee: result.ticket.assigneeBotId ?? result.ticket.assigneeGroupId,
-          detail: input.status ? `moved to ${input.status}` : "was updated",
-        });
         return result.ticket;
       }),
       move: boardEnabled.tickets.move.handler(async ({ context, input }) => {
-        const result = await updateTicket(ticketDeps, {
+        const result = await updateTicket(ticketUpdateDeps, {
           ...input,
           spaceId: context.actor.spaceId,
           userId: context.actor.userId,
@@ -561,6 +558,7 @@ export function boardsRoutes(ctx: RouterContext) {
             ref: `${ticket.board.ticketPrefix}-${ticket.number}`,
             title: ticket.title,
             kind: "commented",
+            eventId: result.comment.id,
             status: ticket.status,
             priority: ticket.priority ?? "normal",
             assignee: ticket.assigneeBotId ?? ticket.assigneeGroupId,

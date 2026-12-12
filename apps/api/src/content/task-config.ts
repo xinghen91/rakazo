@@ -4,17 +4,31 @@ import type {
   SaveCustomFieldInput,
   SaveTaskLinkTypeInput,
   SaveTaskStatusInput,
+  SaveTicketWorkflow,
 } from "@rakazo/contracts";
 import {
   CustomFieldSchema,
   OrgTaskLinkTypeSchema,
   OrgTaskStatusSchema,
-  TicketStage,
+  SaveTicketTypeStatusesInput,
+  TicketWorkflowSettings,
 } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { Prisma, PrismaClient } from "@rakazo/db";
-import { managedOrganizationId, readJsonColumn } from "@rakazo/db";
-import * as z from "zod";
+import type { PrismaClient } from "@rakazo/db";
+import {
+  lockManagedOrganization,
+  managedOrganizationId,
+  Prisma,
+  requireSpaceOwner,
+  runAsSystemInTransaction,
+  validTicketField,
+} from "@rakazo/db";
+import {
+  organizationStatusCategory,
+  planTypeStatuses,
+  workflowStatusSelection,
+} from "./task-config-workflow.js";
+import { saveTicketWorkflow } from "./ticket-workflows.js";
 
 /**
  * Organization task configuration: the shared pools of statuses, fields and link
@@ -58,7 +72,7 @@ function statusDto(
     name: row.name,
     description: row.description,
     color: row.color,
-    category: row.category as OrgTaskStatus["category"],
+    category: organizationStatusCategory(row.category),
     position: row.position,
     isDefault: row.isDefault,
     archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -95,18 +109,6 @@ async function seedOrganizationTaskConfig(prisma: PrismaClient, organizationId: 
     prisma.customField.count({ where: { organizationId } }),
   ]);
   if (statusCount && fieldCount) return;
-  const types = await prisma.ticketWorkflow.findMany({
-    where: { space: { organizationId } },
-    select: { id: true, stages: true, fields: true },
-  });
-  const stageCategoryToStatusCategory: Record<string, PrismaTaskStatusRow["category"]> = {
-    todo: "unstarted",
-    doing: "started",
-    review: "started",
-    blocked: "started",
-    done: "completed",
-    closed: "completed",
-  };
   const statusColors: Record<string, string> = {
     triage: "#f59e0b",
     backlog: "#a78bfa",
@@ -117,15 +119,29 @@ async function seedOrganizationTaskConfig(prisma: PrismaClient, organizationId: 
     duplicate: "#64748b",
   };
   await prisma.$transaction(async (tx) => {
+    await lockOrganization(tx, organizationId);
+    const types = await tx.ticketWorkflow.findMany({
+      where: { space: { organizationId } },
+      select: {
+        id: true,
+        stages: true,
+        fields: true,
+        statusTypes: { select: { statusId: true }, take: 1 },
+      },
+    });
     let position = await tx.taskStatus.count({ where: { organizationId } });
     for (const type of types) {
-      const stages = Array.isArray(type.stages) ? type.stages : [];
+      const stages = !type.statusTypes.length && Array.isArray(type.stages) ? type.stages : [];
       for (const [index, raw] of stages.entries()) {
         const stage = raw as { name?: string; category?: string };
-        if (!stage.name) continue;
-        const category = stageCategoryToStatusCategory[stage.category ?? ""] ?? "backlog";
+        if (!stage?.name) continue;
+        const category = organizationStatusCategory(stage.category ?? "backlog");
         const existing = await tx.taskStatus.findFirst({
-          where: { organizationId, name: { equals: stage.name, mode: "insensitive" } },
+          where: {
+            organizationId,
+            archivedAt: null,
+            name: { equals: stage.name, mode: "insensitive" },
+          },
           select: { id: true },
         });
         const statusId =
@@ -228,11 +244,10 @@ export async function saveTaskStatus(
   actor: Actor,
   input: SaveTaskStatusInput,
 ) {
-  const organizationId = await requireManage(prisma, actor);
   return prisma.$transaction(async (tx) => {
-    await lockOrganization(tx, organizationId);
+    const organizationId = await lockStatusPool(tx, actor);
     const before = input.id
-      ? await tx.taskStatus.findFirst({ where: { id: input.id, organizationId } })
+      ? await tx.taskStatus.findFirst({ where: { id: input.id, organizationId, archivedAt: null } })
       : null;
     if (input.id && !before) throw new ClientError("NOT_FOUND", "Status not found.");
     const clash = await tx.taskStatus.findFirst({
@@ -254,16 +269,8 @@ export async function saveTaskStatus(
       color: input.color ?? before?.color ?? "#e2e2e2",
       isDefault,
     };
-    if (before?.category !== input.category) {
-      const affected = await tx.ticket.count({
-        where: { statusId: before?.id ?? "", space: { organizationId } },
-      });
-      if (affected) {
-        throw new ClientError(
-          "BAD_REQUEST",
-          "Move tickets out of this status before changing its category.",
-        );
-      }
+    if (before && organizationStatusCategory(before.category) !== input.category) {
+      await requireUnusedStatus(tx, organizationId, before.id);
     }
     const row = before
       ? await tx.taskStatus.update({ where: { id: before.id }, data })
@@ -273,6 +280,9 @@ export async function saveTaskStatus(
             position: await tx.taskStatus.count({ where: { organizationId, archivedAt: null } }),
           },
         });
+    if (before && (before.name !== row.name || before.category !== row.category)) {
+      await syncBoundWorkflows(tx, organizationId, before);
+    }
     return OrgTaskStatusSchema.parse({
       ...row,
       archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -288,43 +298,67 @@ async function lockOrganization(tx: PrismaTransaction, organizationId: string) {
 
 type PrismaTransaction = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
+async function lockStatusPool(tx: PrismaTransaction, actor: Actor) {
+  const organizationId = await lockManagedOrganization(tx, actor);
+  if (!organizationId) throw new ClientError("FORBIDDEN", "Organization admin required.");
+  await lockOrganization(tx, organizationId);
+  return organizationId;
+}
+
+async function requireUnusedStatus(
+  tx: PrismaTransaction,
+  organizationId: string,
+  statusId: string,
+) {
+  const affected = await runAsSystemInTransaction(
+    tx,
+    "count tickets using a managed organization status",
+    () => tx.ticket.count({ where: { statusId, space: { organizationId } } }),
+  );
+  if (affected) {
+    throw new ClientError(
+      "CONFLICT",
+      `Move ${affected} ticket${affected === 1 ? "" : "s"} out of this status first.`,
+    );
+  }
+}
+
 export async function archiveTaskStatus(prisma: PrismaClient, actor: Actor, id: string) {
-  const organizationId = await requireManage(prisma, actor);
   return prisma.$transaction(async (tx) => {
-    await lockOrganization(tx, organizationId);
+    const organizationId = await lockStatusPool(tx, actor);
     const row = await tx.taskStatus.findFirst({ where: { id, organizationId } });
     if (!row) throw new ClientError("NOT_FOUND", "Status not found.");
-    const affected = await tx.ticket.count({ where: { statusId: id } });
-    if (affected) {
+    const bindings = await tx.taskStatusType.count({ where: { organizationId, statusId: id } });
+    if (bindings) {
       throw new ClientError(
         "CONFLICT",
-        `Move ${affected} ticket${affected === 1 ? "" : "s"} out of this status first.`,
+        `Unbind the status from ${bindings} ticket type${bindings === 1 ? "" : "s"} first.`,
       );
     }
-    await tx.taskStatusType.deleteMany({ where: { statusId: id } });
+    await requireUnusedStatus(tx, organizationId, id);
     await tx.taskStatus.update({
       where: { id },
       data: { archivedAt: new Date(), isDefault: false },
     });
-    return { archived: true, affected };
+    return { archived: true, affected: 0 };
   });
 }
 
 export async function reorderTaskStatuses(prisma: PrismaClient, actor: Actor, statusIds: string[]) {
-  const organizationId = await requireManage(prisma, actor);
   await prisma.$transaction(async (tx) => {
-    await lockOrganization(tx, organizationId);
+    const organizationId = await lockStatusPool(tx, actor);
     const existing = await tx.taskStatus.findMany({
       where: { organizationId, archivedAt: null },
       select: { id: true },
     });
     const known = new Set(existing.map(({ id }) => id));
-    if (statusIds.some((id) => !known.has(id)) || new Set(statusIds).size !== statusIds.length) {
+    if (known.size !== statusIds.length || statusIds.some((id) => !known.delete(id))) {
       throw new ClientError("BAD_REQUEST", "Reorder every active status exactly once.");
     }
     for (const [index, id] of statusIds.entries()) {
       await tx.taskStatus.update({ where: { id }, data: { position: index } });
     }
+    await syncBoundWorkflows(tx, organizationId);
   });
   return { reordered: true as const };
 }
@@ -564,95 +598,227 @@ export async function archiveLinkType(prisma: PrismaClient, actor: Actor, id: st
   });
 }
 
-/** Replace which organization statuses a space's ticket type offers. */
+function activeStatuses(tx: PrismaTransaction, organizationId: string) {
+  return tx.taskStatus.findMany({
+    where: { organizationId, archivedAt: null },
+    orderBy: [{ position: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, category: true, isDefault: true },
+  });
+}
+
+async function checkStageChanges(
+  tx: PrismaTransaction,
+  type: { id: string; spaceId: string },
+  plan: ReturnType<typeof planTypeStatuses>,
+) {
+  if (!plan.removedKeys.length && !plan.removedIds.length) return;
+  const affected = await tx.ticket.count({
+    where: {
+      spaceId: type.spaceId,
+      workflowId: type.id,
+      OR: [{ stageKey: { in: plan.removedKeys } }, { statusId: { in: plan.removedIds } }],
+    },
+  });
+  if (affected) {
+    throw new ClientError(
+      "CONFLICT",
+      `Move ${affected} ticket${affected === 1 ? "" : "s"} out of the affected statuses first.`,
+    );
+  }
+}
+
+async function writeStatusBindings(
+  tx: PrismaTransaction,
+  organizationId: string,
+  taskTypeId: string,
+  statusIds: string[],
+) {
+  await tx.taskStatusType.deleteMany({ where: { organizationId, taskTypeId } });
+  await tx.taskStatusType.createMany({
+    data: statusIds.map((statusId, position) => ({
+      organizationId,
+      taskTypeId,
+      statusId,
+      position,
+    })),
+  });
+}
+
+async function syncBoundWorkflows(
+  tx: PrismaTransaction,
+  organizationId: string,
+  previousStatus?: PrismaTaskStatusRow,
+) {
+  const pool = await activeStatuses(tx, organizationId);
+  await runAsSystemInTransaction(
+    tx,
+    "sync the managed organization's bound workflow stages",
+    async () => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT workflow.id FROM ticket_workflows workflow
+      JOIN spaces space ON space.id = workflow."spaceId"
+      WHERE space."organizationId" = ${organizationId} AND EXISTS (
+        SELECT 1 FROM task_status_types binding
+        WHERE binding."taskTypeId" = workflow.id AND binding."organizationId" = ${organizationId}
+        ${previousStatus ? Prisma.sql`AND binding."statusId" = ${previousStatus.id}` : Prisma.empty}
+      ) ORDER BY workflow.id FOR UPDATE OF workflow`;
+      if (!locked.length) return;
+      const types = await tx.ticketWorkflow.findMany({
+        where: { id: { in: locked.map(({ id }) => id) }, space: { organizationId } },
+        select: {
+          id: true,
+          spaceId: true,
+          stages: true,
+          defaultStage: true,
+          statusTypes: { where: { organizationId }, select: { statusId: true, position: true } },
+        },
+      });
+      for (const type of types) {
+        const statusIds = type.statusTypes.map(({ statusId }) => statusId);
+        const plan = planTypeStatuses(pool, statusIds, type, undefined, previousStatus);
+        await checkStageChanges(tx, type, plan);
+        await tx.ticketWorkflow.update({
+          where: { id: type.id },
+          data: { stages: plan.stages, defaultStage: plan.defaultStage },
+        });
+        if (
+          type.statusTypes.some(({ statusId, position }) => plan.statusIds[position] !== statusId)
+        ) {
+          await writeStatusBindings(tx, organizationId, type.id, plan.statusIds);
+        }
+      }
+    },
+  );
+}
+
 export async function saveTypeStatuses(
   prisma: PrismaClient,
   actor: Actor,
-  input: { taskTypeId: string; statusIds: string[] },
+  input: SaveTicketTypeStatusesInput,
 ) {
-  await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM spaces WHERE id = ${actor.spaceId} FOR UPDATE`;
-    const type = await tx.ticketWorkflow.findFirst({
-      where: { id: input.taskTypeId, spaceId: actor.spaceId },
-    });
-    if (!type) throw new ClientError("NOT_FOUND", "Ticket type not found.");
-    const organizationId = (
-      await tx.space.findUnique({ where: { id: actor.spaceId }, select: { organizationId: true } })
-    )?.organizationId;
-    if (!organizationId) throw new ClientError("NOT_FOUND", "Space not found.");
-    const known = await tx.taskStatus.findMany({
-      where: { organizationId, archivedAt: null },
-      select: { id: true },
-    });
-    const knownIds = new Set(known.map(({ id }) => id));
-    if (input.statusIds.some((id) => !knownIds.has(id))) {
-      throw new ClientError("BAD_REQUEST", "Choose statuses from the organization pool.");
-    }
-    const removed = readJsonColumn(
-      z.array(TicketStage),
-      type.stages,
-      { table: "ticket_workflows", column: "stages", id: type.id },
-      { fallback: [] },
-    );
-    const nextKeys = new Set(
-      (
-        await tx.taskStatus.findMany({
-          where: { id: { in: input.statusIds } },
-          select: { name: true, category: true, color: true },
-        })
-      ).map((status) => statusKey(status)),
-    );
-    const removedKeys = removed.filter(({ key }) => !nextKeys.has(key)).map(({ key }) => key);
-    if (removedKeys.length) {
-      const affected = await tx.ticket.count({
-        where: { spaceId: actor.spaceId, workflowId: type.id, stageKey: { in: removedKeys } },
-      });
-      if (affected) {
-        throw new ClientError(
-          "CONFLICT",
-          `Move ${affected} ticket${affected === 1 ? "" : "s"} out of the removed statuses first.`,
-        );
-      }
-    }
-    // Mirror the organization statuses into the type's legacy stage list so every
-    // existing caller keeps working during the move to the shared pool.
-    const stages = await tx.taskStatus.findMany({
-      where: { organizationId, id: { in: input.statusIds } },
-      orderBy: { position: "asc" },
-    });
-    const nextStages = stages.map((status) => ({
-      key: statusKey(status),
-      name: status.name,
-      category: status.category,
-    }));
-    if (!nextStages.length) throw new ClientError("BAD_REQUEST", "Keep at least one status.");
-    const defaultStage = nextStages.some(({ key }) => key === type.defaultStage)
-      ? type.defaultStage
-      : nextStages[0]!.key;
-    await tx.ticketWorkflow.update({
-      where: { id: type.id },
-      data: { stages: nextStages, defaultStage },
-    });
-    await tx.taskStatusType.deleteMany({ where: { taskTypeId: type.id } });
-    if (input.statusIds.length) {
-      await tx.taskStatusType.createMany({
-        data: input.statusIds.map((statusId, position) => ({
-          organizationId,
-          statusId,
-          taskTypeId: type.id,
-          position,
-        })),
-      });
-    }
-  });
+  const parsed = SaveTicketTypeStatusesInput.safeParse(input);
+  if (!parsed.success)
+    throw new ClientError("BAD_REQUEST", "Check the task type and its statuses.");
+  await saveBoundType(prisma, actor, parsed.data);
   return { saved: true as const };
 }
 
-function statusKey(status: { name: string; category: string }) {
-  return `status_${status.name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "")}`;
+export async function saveBoardWorkflow(
+  prisma: PrismaClient,
+  actor: Actor,
+  input: SaveTicketWorkflow,
+) {
+  // Standalone workflows predate the organization pool and may use arbitrary local stages.
+  const poolKeys = input.settings.stages.some(
+    ({ key }) => key.startsWith("status:") || key.startsWith("status_"),
+  );
+  if (
+    !poolKeys &&
+    !(
+      input.id &&
+      (await prisma.ticketWorkflow.findFirst({
+        where: { id: input.id, spaceId: actor.spaceId, statusTypes: { some: {} } },
+        select: { id: true },
+      }))
+    )
+  ) {
+    return saveTicketWorkflow(prisma, actor, input);
+  }
+  return saveBoundType(prisma, actor, { taskTypeId: input.id, settings: input.settings });
+}
+
+async function saveBoundType(
+  prisma: PrismaClient,
+  actor: Actor,
+  input:
+    | SaveTicketTypeStatusesInput
+    | { taskTypeId?: string; settings: SaveTicketWorkflow["settings"] },
+) {
+  const { taskTypeId, settings } = input;
+  const { spaceId } = actor;
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM spaces WHERE id = ${spaceId} FOR UPDATE`;
+    await requireSpaceOwner(tx, actor);
+    const space = await tx.space.findUnique({
+      where: { id: spaceId },
+      select: { organizationId: true },
+    });
+    if (!space) throw new ClientError("NOT_FOUND", "Space not found.");
+    const { organizationId } = space;
+    await lockOrganization(tx, organizationId);
+    if (taskTypeId) {
+      await tx.$queryRaw`SELECT id FROM ticket_workflows WHERE id = ${taskTypeId} AND "spaceId" = ${spaceId} FOR UPDATE`;
+    }
+    const before = taskTypeId
+      ? await tx.ticketWorkflow.findFirst({
+          where: { id: taskTypeId, spaceId, archivedAt: null },
+          include: { statusTypes: { where: { organizationId }, select: { statusId: true } } },
+        })
+      : null;
+    if (taskTypeId && !before) throw new ClientError("NOT_FOUND", "Ticket type not found.");
+    const pool = await activeStatuses(tx, organizationId);
+    const { statusIds, defaultStatusId } =
+      "statusIds" in input ? input : workflowStatusSelection(pool, input.settings);
+    const plan = planTypeStatuses(pool, statusIds, before ?? undefined, defaultStatusId);
+    const workflow = TicketWorkflowSettings.safeParse({
+      ...(settings ?? before),
+      fields: settings?.fields ?? before?.fields ?? [],
+      stages: plan.stages,
+      defaultStage: plan.defaultStage,
+    });
+    if (!workflow.success) throw new ClientError("BAD_REQUEST", "Check the ticket type settings.");
+    if (before) await checkStageChanges(tx, before, plan);
+    if (settings) {
+      const existing = await tx.ticketWorkflow.findFirst({
+        where: { spaceId, name: settings.name, ...(before ? { id: { not: before.id } } : {}) },
+        select: { id: true },
+      });
+      if (existing) throw new ClientError("BAD_REQUEST", "A ticket type already uses this name.");
+    }
+    if (settings?.fields) {
+      for (const field of settings.fields) {
+        if (
+          field.defaultValue != null &&
+          !(await validTicketField(tx, spaceId, field, field.defaultValue))
+        ) {
+          throw new ClientError("BAD_REQUEST", "A custom field has an invalid default value.");
+        }
+      }
+      if (before) {
+        const previous = TicketWorkflowSettings.shape.fields.safeParse(before.fields);
+        if (!previous.success) throw new ClientError("CONFLICT", "Review the saved fields first.");
+        for (const field of previous.data) {
+          const next = settings.fields.find(({ key }) => key === field.key);
+          const options = new Set(next?.options?.map(({ key }) => key));
+          if (next?.kind === field.kind && !field.options?.some(({ key }) => !options.has(key)))
+            continue;
+          const used = await tx.ticket.count({
+            where: {
+              spaceId,
+              workflowId: before.id,
+              fieldValues: { path: [field.key], not: Prisma.AnyNull },
+            },
+          });
+          if (used)
+            throw new ClientError(
+              "CONFLICT",
+              "Clear saved field values before changing the field.",
+            );
+        }
+      }
+    }
+    if (settings?.isDefault) {
+      await tx.ticketWorkflow.updateMany({
+        where: { spaceId, isDefault: true, ...(before ? { id: { not: before.id } } : {}) },
+        data: { isDefault: false },
+      });
+    }
+    const row = before
+      ? await tx.ticketWorkflow.update({ where: { id: before.id }, data: workflow.data })
+      : await tx.ticketWorkflow.create({ data: { ...workflow.data, spaceId } });
+    await writeStatusBindings(tx, organizationId, row.id, plan.statusIds);
+    return { id: row.id, ...workflow.data };
+  });
 }
 
 export async function saveTypeFields(

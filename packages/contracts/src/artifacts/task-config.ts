@@ -1,6 +1,13 @@
 import * as z from "zod";
 import { Id } from "../ids.js";
-import { TicketFieldKind, TicketFieldValue, TicketSettingKey, TicketSettingName } from "./board.js";
+import type { TicketStage, TicketStatus } from "./board.js";
+import {
+  TicketFieldKind,
+  TicketFieldValue,
+  TicketSettingKey,
+  TicketSettingName,
+  TicketWorkflowSettings,
+} from "./board.js";
 
 /** The seven status categories every board groups by. */
 export const TASK_STATUS_CATEGORIES = [
@@ -12,8 +19,45 @@ export const TASK_STATUS_CATEGORIES = [
   "canceled",
   "duplicate",
 ] as const;
-const TaskStatusCategorySchema = z.enum(TASK_STATUS_CATEGORIES);
+export const TaskStatusCategorySchema = z.enum(TASK_STATUS_CATEGORIES);
 export type TaskStatusCategory = z.infer<typeof TaskStatusCategorySchema>;
+
+const ticketCategories = {
+  triage: "todo",
+  backlog: "todo",
+  unstarted: "todo",
+  started: "doing",
+  completed: "done",
+  canceled: "closed",
+  duplicate: "closed",
+} as const satisfies Record<TaskStatusCategory, TicketStatus>;
+
+export function ticketStatusForTaskStatus(
+  category: TaskStatusCategory,
+  previous?: TicketStatus,
+): TicketStatus {
+  if (category === "started" && (previous === "review" || previous === "blocked")) return previous;
+  return ticketCategories[category];
+}
+
+export function taskStatusStageKey(statusId: string) {
+  return `status:${statusId}`;
+}
+
+export function taskStatusIdForStage(
+  stage: Pick<TicketStage, "key" | "name">,
+  statuses: readonly Pick<OrgTaskStatus, "id" | "name">[],
+): string | undefined {
+  if (!stage.key.trim()) return undefined;
+  // A missing stable ID must never attach to a new status that reused the name.
+  const stable = stage.key.startsWith("status:");
+  const normalized = stage.name.trim().toLowerCase();
+  if (!stable && !normalized) return undefined;
+  const matches = statuses.filter(({ id, name }) =>
+    stable ? taskStatusStageKey(id) === stage.key : name.trim().toLowerCase() === normalized,
+  );
+  return matches.length === 1 ? matches[0]?.id : undefined;
+}
 
 /** Hex colors keep board columns legible on both themes. */
 const StatusColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit hex color.");
@@ -31,7 +75,9 @@ export const OrgTaskStatusSchema = z.object({
   /** How many ticket types in the organization offer this status. */
   typeUsageCount: z.number().int().nonnegative(),
   /** Ticket counts grouped by space, so a removal can report its blast radius. */
-  spaceUsage: z.array(z.object({ spaceId: Id, spaceName: z.string(), count: z.number().int().nonnegative() })),
+  spaceUsage: z.array(
+    z.object({ spaceId: Id, spaceName: z.string(), count: z.number().int().nonnegative() }),
+  ),
 });
 export type OrgTaskStatus = z.infer<typeof OrgTaskStatusSchema>;
 
@@ -48,10 +94,33 @@ export const ReorderTaskStatusesInput = z.object({
   statusIds: z.array(Id).min(1).max(100),
 });
 
-export const SaveTicketTypeStatusesInput = z.object({
-  taskTypeId: Id,
-  statusIds: z.array(Id).max(100),
-});
+const workflow = TicketWorkflowSettings.shape;
+export const SaveTicketTypeStatusesInput = z
+  .object({
+    taskTypeId: Id.optional(),
+    settings: z
+      .object({
+        name: workflow.name,
+        description: workflow.description,
+        active: workflow.active,
+        isDefault: workflow.isDefault,
+        fields: workflow.fields.optional(),
+      })
+      .refine(({ active, isDefault }) => active || !isDefault, "The default type must be active.")
+      .optional(),
+    statusIds: z.array(Id).min(1).max(30),
+    defaultStatusId: Id.optional(),
+  })
+  .refine(({ taskTypeId, settings }) => Boolean(taskTypeId || settings), "Choose a ticket type.")
+  .refine(
+    ({ statusIds }) => new Set(statusIds).size === statusIds.length,
+    "Choose each status once.",
+  )
+  .refine(
+    ({ statusIds, defaultStatusId }) => !defaultStatusId || statusIds.includes(defaultStatusId),
+    "Choose a default from the selected statuses.",
+  );
+export type SaveTicketTypeStatusesInput = z.infer<typeof SaveTicketTypeStatusesInput>;
 
 /** A shared custom field, plus which types bind it. */
 export const CustomFieldSchema = z.object({
@@ -61,7 +130,10 @@ export const CustomFieldSchema = z.object({
   name: TicketSettingName,
   description: z.string().max(400),
   kind: TicketFieldKind,
-  options: z.array(z.object({ key: TicketSettingKey, name: TicketSettingName })).max(40).nullable(),
+  options: z
+    .array(z.object({ key: TicketSettingKey, name: TicketSettingName }))
+    .max(40)
+    .nullable(),
   required: z.boolean(),
   defaultValue: TicketFieldValue.optional(),
   position: z.number().int(),
@@ -76,7 +148,10 @@ export const SaveCustomFieldInput = z.object({
   name: TicketSettingName,
   description: z.string().max(400).optional(),
   kind: TicketFieldKind,
-  options: z.array(z.object({ key: TicketSettingKey, name: TicketSettingName })).max(40).optional(),
+  options: z
+    .array(z.object({ key: TicketSettingKey, name: TicketSettingName }))
+    .max(40)
+    .optional(),
   required: z.boolean().optional(),
   defaultValue: TicketFieldValue.optional(),
 });
@@ -146,14 +221,16 @@ export type CrewEvaluation = z.infer<typeof CrewEvaluationSchema>;
  * conversation on the ticket and starts a run in it, without changing who owns
  * the ticket or who is assigned to it.
  */
-export const SummonTicketInput = z.object({
-  ticketId: Id,
-  botId: Id.optional(),
-  groupId: Id.optional(),
-  message: z.string().trim().max(4_000).optional(),
-}).refine((value) => Boolean(value.botId) !== Boolean(value.groupId), {
-  message: "Choose an agent or a crew, not both.",
-});
+export const SummonTicketInput = z
+  .object({
+    ticketId: Id,
+    botId: Id.optional(),
+    groupId: Id.optional(),
+    message: z.string().trim().max(4_000).optional(),
+  })
+  .refine((value) => Boolean(value.botId) !== Boolean(value.groupId), {
+    message: "Choose an agent or a crew, not both.",
+  });
 export type SummonTicketInput = z.infer<typeof SummonTicketInput>;
 
 export const SummonTicketResult = z.object({

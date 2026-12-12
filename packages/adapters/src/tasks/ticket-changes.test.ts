@@ -16,9 +16,13 @@ function setup(ownerLabs: string[], status = "todo") {
   const createRun = vi.fn(async () => ({ id: "run-1" }));
   const createTask = vi.fn(async () => ({ id: "task-1" }));
   const tx = {
+    $queryRaw: vi.fn(),
+    thread: { create: vi.fn(async () => ({ id: "ticket-thread" })) },
+    ticketConversation: { create: vi.fn() },
     ticket: {
       findFirst: vi.fn(async () => ({
         id: "ticket-1",
+        updatedAt: new Date(0),
         status,
         number: 1,
         board: { ticketPrefix: "RAK" },
@@ -29,7 +33,7 @@ function setup(ownerLabs: string[], status = "todo") {
     },
     user: { findUnique: vi.fn(async () => ({ labs: ownerLabs })) },
     task: { create: createTask },
-    run: { create: createRun },
+    run: { create: createRun, findFirst: vi.fn(async () => null) },
   };
   const transaction = vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx));
   const changes = createTicketChangeNotifier({
@@ -57,6 +61,7 @@ describe("ticket changes", () => {
       expect(s.createRun).toHaveBeenCalledTimes(1);
       expect(s.createRun).toHaveBeenCalledWith({
         data: expect.objectContaining({ trigger: "tickets", status: "queued" }),
+        select: { id: true },
       });
       expect(s.enqueue).toHaveBeenCalledTimes(1);
       expect(s.enqueue).toHaveBeenCalledWith(

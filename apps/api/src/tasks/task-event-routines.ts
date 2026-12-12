@@ -13,6 +13,7 @@ type TaskRoutineDeps = {
 type TicketRoutineEvent = {
   spaceId: string;
   ticketId: string;
+  eventId: string;
   ref: string;
   title: string;
   kind: "created" | "status_changed" | "commented" | "assignee_changed";
@@ -37,7 +38,8 @@ function ticketRoutineEvent(event: TicketRoutineEvent): RoutineEvent {
     text: [event.ref, event.title, event.kind, event.status, event.priority, event.detail].join(
       "\n",
     ),
-    field: (name) => (Object.hasOwn(fields, name) ? fields[name as keyof typeof fields] : undefined),
+    field: (name) =>
+      Object.hasOwn(fields, name) ? fields[name as keyof typeof fields] : undefined,
   };
 }
 
@@ -124,7 +126,7 @@ export async function wakeTaskEventRoutines(deps: TaskRoutineDeps, event: Ticket
           routines: runnable,
           source: "tickets",
           // Each change is its own delivery, but one change delivered twice is one run.
-          idempotencyKey: `ticket:${event.ticketId}:${event.kind}:${event.detail}`,
+          idempotencyKey: `ticket:${event.ticketId}:${event.kind}:${event.eventId}`,
         },
       );
     }

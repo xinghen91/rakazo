@@ -1,4 +1,4 @@
-import type { TicketStatus } from "@rakazo/contracts";
+import type { Ticket, TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
   CreateTicketInput,
@@ -21,10 +21,22 @@ import {
 } from "@rakazo/db";
 import { TOOL_RESULT_TEXT_LIMIT } from "../runtime/pi/pi-runtime-limits.js";
 import type { TicketChangeNotifier } from "./ticket-changes.js";
+import {
+  cancelPendingTicketRuns,
+  canDispatchTicket,
+  lockTicket,
+  ticketCrewLeader,
+  ticketStatusInclude,
+} from "./ticket-dispatch.js";
 
 type TicketToolDeps = {
   prisma: PrismaClient;
   onTicketChange?: TicketChangeNotifier;
+  onTicketEvent?: (event: {
+    ticket: Ticket;
+    kind: "status_changed" | "assignee_changed";
+    eventId: string;
+  }) => Promise<void>;
 };
 
 function ticketInputError(error: { issues: Array<{ path: PropertyKey[]; message: string }> }) {
@@ -58,21 +70,6 @@ async function ownBotInSpace(
       select: { id: true },
     }),
   );
-}
-
-/**
- * An executor crew must be one the acting user can chat with in this space. Its
- * leader is the agent that runs when the crew is assigned.
- */
-async function ownGroupInSpace(
-  deps: TicketToolDeps,
-  input: { spaceId: string; userId: string },
-  groupId: string,
-) {
-  return deps.prisma.chatGroup.findFirst({
-    where: { id: groupId, spaceId: input.spaceId, archivedAt: null },
-    select: { id: true, members: { select: { botId: true } } },
-  });
 }
 
 async function lockTicketAssignee(
@@ -264,7 +261,8 @@ export async function createTicket(
 ) {
   const parsed = CreateTicketInput.safeParse({
     ...input,
-    assigneeBotId: input.ownerBotId === undefined ? input.botId : input.ownerBotId,
+    assigneeBotId:
+      input.ownerBotId === undefined && !input.assigneeGroupId ? input.botId : input.ownerBotId,
   });
   if (!parsed.success) return { error: ticketInputError(parsed.error) };
   const data = parsed.data;
@@ -274,9 +272,10 @@ export async function createTicket(
   if (data.assigneeBotId && data.assigneeGroupId) {
     return { error: "Choose an agent or a crew, not both." };
   }
-  if (data.assigneeGroupId && !(await ownGroupInSpace(deps, input, data.assigneeGroupId))) {
-    return { error: "Unknown crew." };
-  }
+  const leader = data.assigneeGroupId
+    ? await ticketCrewLeader(deps.prisma, input.spaceId, data.assigneeGroupId)
+    : null;
+  if (data.assigneeGroupId && !leader) return { error: "Unknown crew." };
   const board = await ensureBoard(deps.prisma, input.spaceId);
   const row = await deps.prisma.$transaction(async (tx) => {
     if (
@@ -289,6 +288,7 @@ export async function createTicket(
     if (workflow.error !== undefined) return { error: workflow.error };
     const number = await allocateTicketNumber(tx, board.id);
     const row = await tx.ticket.create({
+      include: ticketStatusInclude,
       data: {
         ...workflow.data,
         boardId: board.id,
@@ -330,8 +330,9 @@ export async function createTicket(
     assigneeBotId: row.assigneeBotId,
     assigneeGroupId: row.assigneeGroupId,
     wakeAssignee:
-      (row.assigneeBotId !== null && row.assigneeBotId !== input.botId) ||
-      row.assigneeGroupId !== null,
+      canDispatchTicket(row) &&
+      Boolean(row.assigneeBotId ?? leader) &&
+      (row.assigneeBotId ?? leader) !== input.botId,
   });
   return { ticket: toTicketDto(row, board.ticketPrefix) };
 }
@@ -370,9 +371,10 @@ export async function updateTicket(
   if (data.assigneeBotId && data.assigneeGroupId) {
     return { error: "Choose an agent or a crew, not both." };
   }
-  if (data.assigneeGroupId && !(await ownGroupInSpace(deps, input, data.assigneeGroupId))) {
-    return { error: "Unknown crew." };
-  }
+  const leader = data.assigneeGroupId
+    ? await ticketCrewLeader(deps.prisma, input.spaceId, data.assigneeGroupId)
+    : null;
+  if (data.assigneeGroupId && !leader) return { error: "Unknown crew." };
   const board = await ensureBoard(deps.prisma, input.spaceId);
   const result = await deps.prisma.$transaction(async (tx) => {
     if (
@@ -381,9 +383,10 @@ export async function updateTicket(
     ) {
       return { error: "Unknown space member." } as const;
     }
-    await tx.$queryRaw`SELECT id FROM tickets WHERE id = ${data.id} AND "spaceId" = ${input.spaceId} FOR UPDATE`;
+    await lockTicket(tx, input.spaceId, data.id);
     const current = await tx.ticket.findFirst({
       where: { id: data.id, spaceId: input.spaceId, boardId: board.id },
+      include: ticketStatusInclude,
     });
     if (!current) return null;
     const { triage } = data;
@@ -395,6 +398,7 @@ export async function updateTicket(
     const delayDays = triage === "tomorrow" ? 1 : triage === "nextWeek" ? 7 : 0;
     const row = await tx.ticket.update({
       where: { id: current.id },
+      include: ticketStatusInclude,
       data: {
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
@@ -404,8 +408,12 @@ export async function updateTicket(
           ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
           : {}),
         ...(data.labelIds !== undefined ? { labelIds: data.labelIds } : {}),
-        ...(data.assigneeBotId !== undefined ? { assigneeBotId: data.assigneeBotId } : {}),
-        ...(data.assigneeGroupId !== undefined ? { assigneeGroupId: data.assigneeGroupId } : {}),
+        ...(data.assigneeGroupId || data.assigneeBotId !== undefined
+          ? { assigneeBotId: data.assigneeGroupId ? null : data.assigneeBotId }
+          : {}),
+        ...(data.assigneeBotId || data.assigneeGroupId !== undefined
+          ? { assigneeGroupId: data.assigneeBotId ? null : data.assigneeGroupId }
+          : {}),
         ...(data.assigneeUserId !== undefined ? { assigneeUserId: data.assigneeUserId } : {}),
         ...(triage
           ? {
@@ -419,13 +427,24 @@ export async function updateTicket(
         ...workflow.data,
       },
     });
-    const reassigned = row.assigneeBotId !== current.assigneeBotId;
-    const restored = current.archivedAt !== null && row.archivedAt === null;
+    const reassigned =
+      row.assigneeBotId !== current.assigneeBotId ||
+      row.assigneeGroupId !== current.assigneeGroupId;
+    const ready = canDispatchTicket(row);
+    const wasReady = canDispatchTicket(current);
+    if (reassigned || (wasReady && !ready)) {
+      await cancelPendingTicketRuns(tx, row, !ready);
+    }
     const actor = input.botId
       ? { type: "bot" as const, id: input.botId }
       : { type: "user" as const, id: input.userId };
-    if (row.status !== current.status || row.stageKey !== current.stageKey) {
-      await recordTicketEvent(tx, {
+    const events: Array<{ kind: "status_changed" | "assignee_changed"; eventId: string }> = [];
+    if (
+      row.status !== current.status ||
+      row.stageKey !== current.stageKey ||
+      row.statusId !== current.statusId
+    ) {
+      const statusEvent = await recordTicketEvent(tx, {
         spaceId: input.spaceId,
         ticketId: row.id,
         kind: "status_changed",
@@ -437,56 +456,60 @@ export async function updateTicket(
           ...(row.stageKey ? { toStage: row.stageKey } : {}),
         },
       });
+      events.push({ kind: "status_changed", eventId: statusEvent.id });
+      await notifyTicketInbox(tx, {
+        spaceId: input.spaceId,
+        ticketId: row.id,
+        title: "Status changed",
+        body: row.status === current.status ? row.title : `${current.status} → ${row.status}`,
+        authorUserId: input.userId,
+        type: "status_changed",
+        eventId: statusEvent.id,
+      });
     }
     if (reassigned || row.assigneeUserId !== current.assigneeUserId) {
-      await recordTicketEvent(tx, {
+      const assignmentEvent = await recordTicketEvent(tx, {
         spaceId: input.spaceId,
         ticketId: row.id,
         kind: "assignee_changed",
         actor,
         metadata: {
           assigneeBotId: row.assigneeBotId,
+          assigneeGroupId: row.assigneeGroupId,
           assigneeUserId: row.assigneeUserId,
         },
       });
-    }
-    if (row.status !== current.status && input.userId) {
-      await notifyTicketInbox(tx, {
-        spaceId: input.spaceId,
-        ticketId: row.id,
-        title: "Status changed",
-        body: `${current.status} → ${row.status}`,
-        authorUserId: input.userId,
-        type: "comment_mentioned",
-      });
+      events.push({ kind: "assignee_changed", eventId: assignmentEvent.id });
     }
     return {
       row,
-      reassigned,
-      wake:
-        !row.archivedAt &&
-        (reassigned || restored) &&
-        row.assigneeBotId !== null &&
-        row.assigneeBotId !== input.botId,
+      events,
+      wake: ready && (reassigned || !wasReady),
     };
   });
   if (!result) return { error: "Ticket not found." };
   if (result.error !== undefined) return { error: result.error };
-  // A new assignee was checked above. A restore keeps the assignee, so it wakes
-  // that bot only when it belongs to the acting user.
-  const wakeAssignee =
-    result.wake &&
-    (result.reassigned ||
-      (result.row.assigneeBotId !== null &&
-        (await ownBotInSpace(deps, input, result.row.assigneeBotId))));
+  const { assigneeBotId, assigneeGroupId } = result.row;
+  let wakeAssignee = false;
+  if (result.wake && assigneeBotId && assigneeBotId !== input.botId) {
+    wakeAssignee =
+      data.assigneeBotId === assigneeBotId || (await ownBotInSpace(deps, input, assigneeBotId));
+  } else if (result.wake && assigneeGroupId) {
+    const executor =
+      leader ?? (await ticketCrewLeader(deps.prisma, input.spaceId, assigneeGroupId));
+    wakeAssignee = executor !== null && executor !== input.botId;
+  }
   await deps.onTicketChange?.({
     spaceId: input.spaceId,
     boardId: board.id,
     ticketId: result.row.id,
-    assigneeBotId: result.row.assigneeBotId,
+    assigneeBotId,
+    assigneeGroupId,
     wakeAssignee,
   });
-  return { ticket: toTicketDto(result.row, board.ticketPrefix) };
+  const ticket = toTicketDto(result.row, board.ticketPrefix);
+  for (const event of result.events) await deps.onTicketEvent?.({ ticket, ...event });
+  return { ticket };
 }
 
 export async function commentTicket(

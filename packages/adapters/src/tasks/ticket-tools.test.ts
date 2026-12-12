@@ -52,6 +52,12 @@ function ticket(overrides: Record<string, unknown> = {}) {
     status: "todo",
     priority: null,
     assigneeBotId: "bot-1",
+    assigneeGroupId: null,
+    assigneeUserId: null,
+    stageKey: null,
+    statusId: null,
+    space: { organizationId: "org" },
+    board: { ticketPrefix: "RAK" },
     createdByBotId: null,
     createdByUserId: null,
     createdAt: NOW,
@@ -320,7 +326,12 @@ describe("ticket tools", () => {
 function mutationDeps(initial = ticket()) {
   let current = initial;
   const changes = vi.fn(async (_change: { wakeAssignee: boolean }) => {});
+  const events = vi.fn();
+  let eventNumber = 0;
   const tx = {
+    ticketEvent: { create: vi.fn(async () => ({ id: `event-${++eventNumber}` })) },
+    spaceMember: { findMany: vi.fn(async () => []) },
+    run: { updateManyAndReturn: vi.fn(async () => []) },
     ticketWorkflow: { findFirst: vi.fn().mockResolvedValue(null) },
     board: { update: vi.fn(async () => ({ nextNumber: 2 })) },
     ticket: {
@@ -349,19 +360,85 @@ function mutationDeps(initial = ticket()) {
   const prisma = {
     ...boardSpace(),
     bot: { findFirst: vi.fn(async () => ({ id: "bot-2" })) },
+    chatGroupMember: { findFirst: vi.fn(async () => ({ botId: "leader" })) },
     ticket: tx.ticket,
     ticketComment: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
   };
   return {
-    deps: { prisma, onTicketChange: changes } as never,
+    deps: { prisma, onTicketChange: changes, onTicketEvent: events } as never,
     prisma,
     tx,
     changes,
+    events,
   };
 }
 
 describe("ticket mutations", () => {
+  it("switches executors atomically and emits only actual changes", async () => {
+    const { deps, changes, events } = mutationDeps();
+    const input = { spaceId: "ws", userId: "user-1", id: "t1" };
+    await updateTicket(deps, { ...input, assigneeGroupId: "group-1" });
+    await updateTicket(deps, {
+      ...input,
+      ownerGroupId: "group-1",
+      title: "Renamed",
+      status: "todo",
+    });
+    await updateTicket(deps, { ...input, ownerGroupId: "group-2" });
+    await updateTicket(deps, { ...input, archived: true });
+    await updateTicket(deps, { ...input, archived: false });
+    await updateTicket(deps, { ...input, assigneeGroupId: null });
+    await updateTicket(deps, { ...input, assigneeGroupId: "group-1", status: "doing" });
+    await updateTicket(deps, { ...input, ownerBotId: "bot-2" });
+    expect(changes.mock.calls.map(([change]) => change.wakeAssignee)).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+    ]);
+    expect(changes.mock.calls[0]?.[0]).toMatchObject({
+      assigneeBotId: null,
+      assigneeGroupId: "group-1",
+    });
+    expect(changes.mock.calls[7]?.[0]).toMatchObject({
+      assigneeBotId: "bot-2",
+      assigneeGroupId: null,
+    });
+    expect(events.mock.calls.map(([event]) => event.kind)).toEqual([
+      "assignee_changed",
+      "assignee_changed",
+      "assignee_changed",
+      "status_changed",
+      "assignee_changed",
+      "assignee_changed",
+    ]);
+  });
+
+  it("holds a crew assignment in triage until accepted and prevents a leader waking itself", async () => {
+    const { deps, changes } = mutationDeps();
+    const input = { spaceId: "ws", userId: "user-1", id: "t1" };
+    await createTicket(deps, {
+      ...input,
+      title: "Plan",
+      assigneeGroupId: "crew",
+      triagePending: true,
+    });
+    await updateTicket(deps, { ...input, triage: "accept" });
+    await updateTicket(deps, { ...input, botId: "leader", assigneeGroupId: "other-crew" });
+    await updateTicket(deps, { ...input, ownerBotId: "bot-2", status: "closed" });
+    expect(changes.mock.calls.map(([change]) => change.wakeAssignee)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it("archives and restores a ticket without changing its status or reference", async () => {
     const { deps } = mutationDeps();
     const input = { spaceId: "ws", userId: "user-1", id: "t1" };

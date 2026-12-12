@@ -1,124 +1,88 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import type { LabFeature } from "@rakazo/contracts";
-import {
-  hasLab,
-  isTicketCompletedStatus,
-  resolveLabs,
-  TicketStatusSchema,
-} from "@rakazo/contracts";
+import { hasLab, resolveLabs } from "@rakazo/contracts";
+import { ACTIVE_RUN_STATUSES } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { ticketWakePrompt } from "../runs/wakeups/wakes.prompt.js";
+import {
+  ASSIGNMENT_PREFIX,
+  canDispatchTicket,
+  createTicketRun,
+  lockTicket,
+  ticketCrewLeader,
+  ticketStatusInclude,
+} from "./ticket-dispatch.js";
 
-/** Assignment wakes only its current owner, without posting a chat message. */
-export async function wakeTicketAssignee(
-  deps: { prisma: PrismaClient; jobs: JobPublisher; deploymentLabs?: readonly LabFeature[] },
-  input: { spaceId: string; ticketId: string; botId: string },
-): Promise<void> {
-  const run = await deps.prisma.$transaction(async (tx) => {
-    const ticket = await tx.ticket.findFirst({
-      where: {
-        id: input.ticketId,
-        spaceId: input.spaceId,
-        assigneeBotId: input.botId,
-        archivedAt: null,
-      },
-      include: { board: { select: { ticketPrefix: true } } },
-    });
-    if (!ticket) return null;
-    const status = TicketStatusSchema.safeParse(ticket.status);
-    if (!status.success || isTicketCompletedStatus(status.data)) return null;
-    const bot = await tx.bot.findFirst({
-      where: { id: input.botId, spaceId: input.spaceId, archivedAt: null },
-      select: { id: true, userId: true, thread: { select: { id: true } } },
-    });
-    if (!bot?.thread) return null;
-    const owner = await tx.user.findUnique({ where: { id: bot.userId }, select: { labs: true } });
-    if (!hasLab(resolveLabs(owner?.labs, deps.deploymentLabs), "board")) return null;
-    const task = await tx.task.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: bot.thread.id,
-        userId: bot.userId,
-        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
-        status: "queued",
-      },
-    });
-    return tx.run.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: bot.thread.id,
-        userId: bot.userId,
-        taskId: task.id,
-        trigger: "tickets",
-        status: "queued",
-      },
-    });
-  });
-  if (!run) return;
-  await wakeRun(deps.jobs, run.id);
+type WakeDeps = {
+  prisma: PrismaClient;
+  jobs: JobPublisher;
+  deploymentLabs?: readonly LabFeature[];
+};
+type TicketTarget = { spaceId: string; ticketId: string };
+
+export function wakeTicketAssignee(deps: WakeDeps, input: TicketTarget & { botId: string }) {
+  return wakeAssignment(deps, input);
 }
 
-/**
- * Assigning a crew wakes its leader. HiFox runs crew-delegated work through the
- * leader, who then splits it across the crew's members.
- */
-export async function wakeTicketCrewLeader(
-  deps: { prisma: PrismaClient; jobs: JobPublisher; deploymentLabs?: readonly LabFeature[] },
-  input: { spaceId: string; ticketId: string; groupId: string },
-): Promise<void> {
+export function wakeTicketCrewLeader(deps: WakeDeps, input: TicketTarget & { groupId: string }) {
+  return wakeAssignment(deps, input);
+}
+
+async function wakeAssignment(
+  deps: WakeDeps,
+  input: TicketTarget & ({ botId: string } | { groupId: string }),
+) {
+  const { spaceId, ticketId } = input;
   const run = await deps.prisma.$transaction(async (tx) => {
+    await lockTicket(tx, spaceId, ticketId);
     const ticket = await tx.ticket.findFirst({
       where: {
-        id: input.ticketId,
-        spaceId: input.spaceId,
-        assigneeGroupId: input.groupId,
-        archivedAt: null,
+        id: ticketId,
+        spaceId,
+        ...("groupId" in input
+          ? { assigneeGroupId: input.groupId, assigneeBotId: null }
+          : { assigneeBotId: input.botId, assigneeGroupId: null }),
       },
-      include: { board: { select: { ticketPrefix: true } } },
+      include: { ...ticketStatusInclude, board: { select: { ticketPrefix: true } } },
     });
-    if (!ticket) return null;
-    const status = TicketStatusSchema.safeParse(ticket.status);
-    if (!status.success || isTicketCompletedStatus(status.data)) return null;
-    // The leader is the crew member the owner first added, which is how the group
-    // UI presents it; every member is an agent in the same space.
-    const group = await tx.chatGroup.findFirst({
-      where: { id: input.groupId, spaceId: input.spaceId, archivedAt: null },
-      select: { thread: { select: { id: true } }, members: { select: { botId: true } } },
-    });
-    const leaderBotId = group?.members[0]?.botId;
-    if (!group?.thread || !leaderBotId) return null;
+    if (!ticket || !canDispatchTicket(ticket)) return null;
+    const botId =
+      "groupId" in input ? await ticketCrewLeader(tx, spaceId, input.groupId) : input.botId;
+    if (!botId) return null;
     const bot = await tx.bot.findFirst({
-      where: { id: leaderBotId, spaceId: input.spaceId, archivedAt: null },
-      select: { id: true, userId: true, thread: { select: { id: true } } },
+      where: { id: botId, spaceId, archivedAt: null },
+      select: { id: true, userId: true },
     });
-    if (!bot?.thread) return null;
+    if (!bot) return null;
     const owner = await tx.user.findUnique({ where: { id: bot.userId }, select: { labs: true } });
     if (!hasLab(resolveLabs(owner?.labs, deps.deploymentLabs), "board")) return null;
-    const task = await tx.task.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: bot.thread.id,
-        userId: bot.userId,
-        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
-        status: "queued",
-      },
-    });
-    return tx.run.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: bot.thread.id,
-        userId: bot.userId,
-        taskId: task.id,
+    const clientNonce = `${ASSIGNMENT_PREFIX}${ticketId}:${ticket.updatedAt.toISOString()}:${bot.id}`;
+    const existing = await tx.run.findFirst({
+      where: {
+        spaceId,
+        botId,
         trigger: "tickets",
-        status: "queued",
+        thread: { spaceId, ticketId },
+        OR: [
+          { clientNonce },
+          {
+            clientNonce: { startsWith: ASSIGNMENT_PREFIX },
+            status: { in: [...ACTIVE_RUN_STATUSES] },
+          },
+        ],
       },
+      select: { id: true },
+    });
+    if (existing) return null;
+    return createTicketRun(tx, {
+      spaceId,
+      ticketId,
+      threadUserId: bot.userId,
+      bot,
+      prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
+      clientNonce,
     });
   });
-  if (!run) return;
-  await wakeRun(deps.jobs, run.id);
+  if (run) await wakeRun(deps.jobs, run.runId);
 }

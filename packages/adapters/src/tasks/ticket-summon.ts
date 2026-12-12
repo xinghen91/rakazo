@@ -1,22 +1,18 @@
-import { ClientError } from "@rakazo/core";
+import { createHash, randomUUID } from "node:crypto";
+import type { JobPublisher } from "@rakazo/adapter-kit";
+import { ACTIVE_RUN_STATUSES, ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { recordTicketEvent } from "@rakazo/db";
-import type { JobPublisher } from "@rakazo/adapter-kit";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { ticketWakePrompt } from "../runs/wakeups/wakes.prompt.js";
 
-/** A crew's leader, which is the member its owner first added. */
-async function crewLeaderBotId(
-  prisma: PrismaClient,
-  spaceId: string,
-  groupId: string,
-): Promise<string | null> {
-  const group = await prisma.chatGroup.findFirst({
-    where: { id: groupId, spaceId, archivedAt: null },
-    select: { members: { select: { botId: true } } },
-  });
-  return group?.members[0]?.botId ?? null;
-}
+import {
+  canDispatchTicket,
+  createTicketRun,
+  lockTicket,
+  ticketCrewLeader,
+  ticketStatusInclude,
+} from "./ticket-dispatch.js";
 
 /**
  * Ask an agent or a crew to look at a ticket now. As in HiFox, this opens the ticket's
@@ -34,64 +30,62 @@ export async function summonTicket(
     message?: string;
   },
 ) {
-  const botId =
-    input.botId ??
-    (input.groupId ? await crewLeaderBotId(deps.prisma, input.spaceId, input.groupId) : null);
-  if (!botId) throw new ClientError("BAD_REQUEST", "That crew has no agent to run it.");
-  const run = await deps.prisma.$transaction(async (tx) => {
+  if (Boolean(input.botId) === Boolean(input.groupId)) {
+    throw new ClientError("BAD_REQUEST", "Choose an agent or a crew, not both.");
+  }
+  const { run, created } = await deps.prisma.$transaction(async (tx) => {
+    await lockTicket(tx, input.spaceId, input.ticketId);
     const ticket = await tx.ticket.findFirst({
       where: { id: input.ticketId, spaceId: input.spaceId },
-      select: { id: true, number: true, board: { select: { ticketPrefix: true } } },
+      include: { ...ticketStatusInclude, board: { select: { ticketPrefix: true } } },
     });
     if (!ticket) throw new ClientError("NOT_FOUND", "Ticket not found.");
+    if (!canDispatchTicket(ticket)) {
+      throw new ClientError(
+        "BAD_REQUEST",
+        "Reopen the ticket or finish triage before summoning an agent.",
+      );
+    }
+    const botId = input.groupId
+      ? await ticketCrewLeader(tx, input.spaceId, input.groupId)
+      : input.botId;
+    if (!botId) throw new ClientError("BAD_REQUEST", "That crew has no agent to run it.");
     const bot = await tx.bot.findFirst({
       where: { id: botId, spaceId: input.spaceId, archivedAt: null },
       select: { id: true, userId: true, name: true },
     });
     if (!bot) throw new ClientError("NOT_FOUND", "Agent not found in this space.");
-    if (input.groupId) {
-      const member = await tx.chatGroupMember.findFirst({
-        where: { groupId: input.groupId, botId: bot.id },
-        select: { id: true },
-      });
-      if (!member) throw new ClientError("BAD_REQUEST", "That agent is not in this crew.");
-    }
-    const thread = await tx.thread.create({
-      data: {
+    const message = input.message?.trim() ?? "";
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify([input.groupId, message]))
+      .digest("hex");
+    const prefix = `ticket-summon:${fingerprint}:`;
+    const existing = await tx.run.findFirst({
+      where: {
         spaceId: input.spaceId,
-        botId: bot.id,
-        ticketId: ticket.id,
-        userId: input.userId,
+        botId,
+        thread: { ticketId: ticket.id, spaceId: input.spaceId, userId: input.userId },
+        trigger: "tickets",
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+        clientNonce: { startsWith: prefix },
       },
-      select: { id: true },
+      select: { id: true, threadId: true },
     });
+    if (existing) {
+      return { run: { threadId: existing.threadId, runId: existing.id, botId }, created: false };
+    }
     const ref = `${ticket.board.ticketPrefix}-${ticket.number}`;
     const prompt = [
       ticketWakePrompt(ref),
-      ...(input.message ? [`The requester wrote: ${input.message}`] : []),
+      ...(message ? [`The requester wrote: ${message}`] : []),
     ].join("\n");
-    const task = await tx.task.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: thread.id,
-        userId: bot.userId,
-        prompt,
-        status: "queued",
-      },
-      select: { id: true },
-    });
-    const run = await tx.run.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: thread.id,
-        userId: bot.userId,
-        taskId: task.id,
-        trigger: "tickets",
-        status: "queued",
-      },
-      select: { id: true },
+    const { taskId, ...run } = await createTicketRun(tx, {
+      spaceId: input.spaceId,
+      ticketId: ticket.id,
+      threadUserId: input.userId,
+      bot,
+      prompt,
+      clientNonce: `${prefix}${randomUUID()}`,
     });
     await recordTicketEvent(tx, {
       spaceId: input.spaceId,
@@ -99,15 +93,14 @@ export async function summonTicket(
       kind: "summoned",
       actor: { type: "user", id: input.userId },
       metadata: {
-        botId: bot.id,
+        ...run,
         botName: bot.name,
-        threadId: thread.id,
-        runId: run.id,
+        taskId,
         ...(input.groupId ? { crewId: input.groupId } : {}),
       },
     });
-    return { threadId: thread.id, runId: run.id, botId: bot.id };
+    return { run, created: true };
   });
-  await wakeRun(deps.jobs, run.runId);
+  if (created) await wakeRun(deps.jobs, run.runId);
   return run;
 }
