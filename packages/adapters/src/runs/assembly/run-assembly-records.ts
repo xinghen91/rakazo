@@ -62,7 +62,11 @@ import {
   loadRunCodeRedactions,
   loadRunLoginRedactions,
 } from "../../secrets/bot-secrets.js";
-import { listAgentSkillRecords } from "../../tools/skill-tools.js";
+import {
+  builtinAgentSkillRecords,
+  listAgentSkillRecords,
+  skillReadDisabled,
+} from "../../tools/skill-tools.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { PausedTurnModelUnlistedError } from "../lifecycle/run-lifecycle.js";
 import {
@@ -231,7 +235,6 @@ export async function loadRunRecords(
     settings,
     configuredMemory,
     savedSkills,
-    agentSkills,
     { env: initialBotCommandEnvironment, redactions: commandRedactions },
     savedLoginPasswordRedactions,
     purchaseRedactions,
@@ -310,11 +313,6 @@ export async function loadRunRecords(
     deps.memoryProviders.resolve(run.spaceId),
     deps.prisma.taughtSkill.findMany({
       where: { botId: run.botId, spaceId: run.spaceId, status: "saved" },
-    }),
-    listAgentSkillRecords(deps.prisma, {
-      spaceId: run.spaceId,
-      userId: run.userId,
-      botId: run.botId,
     }),
     loadCommandVariables(deps.prisma, deps.secretStore, run),
     loadLoginPasswordRedactions(deps.prisma, deps.secretStore, run),
@@ -402,7 +400,7 @@ export async function loadRunRecords(
       }
     : ownChoice;
   const hasModelOverride = Boolean(modelChoice.modelProvider && modelChoice.modelId);
-  const [overrideCredential, privateMemberUserId] = await Promise.all([
+  const [overrideCredential, privateMemberUserId, agentSkills] = await Promise.all([
     !pinnedTurnModels && hasModelOverride && modelChoice.modelProvider
       ? findConnectedModelCredential(
           deps.prisma,
@@ -414,6 +412,11 @@ export async function loadRunRecords(
         )
       : Promise.resolve(null),
     privateMemberOfRun(deps.prisma, run, thread),
+    ownerComputerRoutine || skillReadDisabled(bot)
+      ? []
+      : nonOwnerChatRun
+        ? builtinAgentSkillRecords()
+        : listAgentSkillRecords(deps.prisma, run),
   ]);
   const memberComputer = privateMemberUserId
     ? await privateChatComputer(deps.prisma, bot, privateMemberUserId)

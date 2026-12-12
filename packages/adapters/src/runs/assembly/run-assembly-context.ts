@@ -25,7 +25,6 @@ import {
 import { inferScript } from "../../runtime/scripted-runtime.js";
 import { partitionTools } from "../../tools/builtin-tool-bridge.js";
 import type { FleetRun } from "../../tools/fleet-tools.js";
-import { builtinAgentSkillRecords } from "../../tools/skill-tools.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { buildApprovalContinuation } from "../lifecycle/run-effects.js";
 import { createReplyState } from "../lifecycle/run-progress.js";
@@ -340,11 +339,6 @@ export async function buildTurnPrompt(
     ? undefined
     : connectedPluginsInstruction(connectedPlugins);
   const runSavedSkills = nonOwnerChatRun || ownerComputerRoutine ? [] : savedSkills;
-  const runAgentSkills = ownerComputerRoutine
-    ? []
-    : nonOwnerChatRun
-      ? builtinAgentSkillRecords()
-      : agentSkills;
   const taughtSkillIndex = runSavedSkills.slice(0, 20);
   const taughtSkillsLine = taughtSkillsInstruction(
     taughtSkillIndex.map((skill) => ({
@@ -352,11 +346,11 @@ export async function buildTurnPrompt(
       whenToUse: parsePlaybook(skill.playbook).whenToUse || skill.goal,
     })),
   );
-  const agentSkillsLine = formatSkillsCatalogInstruction(runAgentSkills);
+  const agentSkillsLine = formatSkillsCatalogInstruction(agentSkills);
   const missingImagesInstruction = missingTurnImagesInstruction(turnBlocks, currentTurnImages);
   const taskPrompt = expandSkillReferencesInPrompt(
     [task.prompt, attachedFilesPrompt, missingImagesInstruction].filter(Boolean).join("\n\n"),
-    runAgentSkills,
+    agentSkills,
   );
   const invokedSkill = runSavedSkills.find(
     (skill) =>

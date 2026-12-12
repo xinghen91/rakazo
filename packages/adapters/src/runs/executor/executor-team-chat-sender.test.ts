@@ -53,6 +53,8 @@ type Sender = { senderId: string; senderIsBot?: boolean };
 /** One team-chat run through the executor, returning what the model was given. */
 async function teamChatRun(input: {
   senders: Sender[];
+  disabledBuiltinTools?: string[];
+  prompt?: string;
   ownerAddress?: string | null;
   linkedAddresses?: string[];
   sharedChannel?: boolean;
@@ -125,6 +127,7 @@ async function teamChatRun(input: {
         id: run.botId,
         userId: run.userId,
         name: "Assistant",
+        disabledBuiltinTools: input.disabledBuiltinTools,
         computerId: "computer-1",
         computer: { id: "computer-1", scope: "dedicated" },
       })),
@@ -250,7 +253,7 @@ async function teamChatRun(input: {
     task: {
       findUniqueOrThrow: vi.fn(async () => ({
         id: run.taskId,
-        prompt: "Use @Private recipe and @Rakazo and @Grill Me",
+        prompt: input.prompt ?? "Use @Private recipe and @Rakazo and @Grill Me",
       })),
     },
     connection: { findMany: vi.fn(async () => []) },
@@ -512,6 +515,29 @@ describe("what an intact waking message lets its run read", () => {
 });
 
 describe("private skills in shared-channel prompts", () => {
+  it.each(["Use @Private recipe and @Rakazo", "/Private recipe", "Use skill: Private recipe"])(
+    "withholds the ordinary catalog and bodies when skill_read is disabled for %s",
+    async (prompt) => {
+      const owner = { senders: [{ senderId: "T1:U-OWNER" }], ownerAddress: "T1:U-OWNER", prompt };
+      const off = await teamChatRun({ ...owner, disabledBuiltinTools: ["skill_read"] });
+      expect(off.context).not.toMatch(/PRIVATE_SKILL|Use skill: Rakazo|read the Rakazo skill/);
+      expect(off.context).toContain("PRIVATE_TAUGHT_HINT");
+      expect(off.tools).not.toContain("skill_read");
+      const on = await teamChatRun({ ...owner, disabledBuiltinTools: ["skill_update"] });
+      expect(on.context).toContain("PRIVATE_SKILL_BODY");
+      expect(on.context).toContain("PRIVATE_SKILL_DESCRIPTION");
+    },
+  );
+
+  it("does not reintroduce built-ins through the shared channel fallback", async () => {
+    const result = await teamChatRun({
+      senders: [{ senderId: "member" }],
+      sharedChannel: true,
+      disabledBuiltinTools: ["skill_read"],
+    });
+    expect(result.context).not.toMatch(/Use skill:|PRIVATE_SKILL|PRIVATE_TAUGHT|Available skills/);
+  });
+
   it("keeps private catalogs and expanded bodies out while retaining built-in skills", async () => {
     const result = await teamChatRun({ senders: [{ senderId: "member" }], sharedChannel: true });
     expect(result.context).not.toContain("PRIVATE_SKILL");

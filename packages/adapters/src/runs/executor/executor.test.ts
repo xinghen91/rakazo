@@ -2917,6 +2917,7 @@ describe("createRunExecutor", () => {
   });
 
   it("expands @skill mentions in the routine prompt at fire time", async () => {
+    const disabledBuiltinTools: string[] = [];
     const scheduledAt = new Date(Date.now() - 1_000);
     const enqueue = vi.fn(async () => undefined);
     let createdPrompt = "";
@@ -2950,6 +2951,7 @@ description: Prepare standup notes
       bot: {
         findUnique: vi.fn(async () => ({
           id: "bot-1",
+          disabledBuiltinTools,
           thread: { id: "thread-1" },
         })),
       },
@@ -3026,6 +3028,11 @@ description: Prepare standup notes
     expect(claim).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ userId: "user-1" }) }),
     );
+    disabledBuiltinTools.push("skill_read");
+    await executor.wakeRoutine("routine-1", scheduledAt.toISOString());
+    expect(taskCreate).toHaveBeenCalledTimes(2);
+    expect(createdPrompt).toBe("Run @Daily standup, then email me");
+    expect(prisma.agentSkill.findMany).toHaveBeenCalledTimes(1);
   });
 
   it("still continues the run when routine.fired append fails", async () => {

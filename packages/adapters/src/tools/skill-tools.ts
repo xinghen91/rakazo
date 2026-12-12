@@ -1,3 +1,4 @@
+import { disabledBuiltinToolSet } from "@rakazo/contracts";
 import type { SkillRecord, SkillSource } from "@rakazo/core";
 import {
   buildSkillMd,
@@ -240,6 +241,10 @@ async function listVisibleSkillRecords(
     hiddenBuiltinSkillNames(prisma, owner.userId),
   ]);
   return mergeBuiltinSkills(builtinAgentSkillRecords(hidden), rows.map(toRecord));
+}
+
+export function skillReadDisabled(bot: { disabledBuiltinTools: string[] }) {
+  return disabledBuiltinToolSet(bot.disabledBuiltinTools).has("skill_read");
 }
 
 export async function listAgentSkillRecords(prisma: PrismaClient, owner: SkillOwner) {

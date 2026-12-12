@@ -40,7 +40,7 @@ import {
   parseRoutineWatch,
   tickRoutineWatch,
 } from "../../routines/routine-watch.js";
-import { listAgentSkillRecords } from "../../tools/skill-tools.js";
+import { listAgentSkillRecords, skillReadDisabled } from "../../tools/skill-tools.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { wakeRun } from "../wakeups/wake-run.js";
@@ -235,11 +235,9 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   );
   const lastRunBeforeEnd =
     routine.endsAt !== null && nextRunAt === null && !isOneShotRoutineCrons(routine.crons);
-  const skillRecords = await listAgentSkillRecords(deps.prisma, {
-    spaceId: routine.spaceId,
-    userId: routine.userId,
-    botId: routine.botId,
-  });
+  const skillRecords = skillReadDisabled(bot)
+    ? []
+    : await listAgentSkillRecords(deps.prisma, routine);
   const timerTick = routine.watch == null && !isOneShotRoutineCrons(routine.crons);
   const timerNonce = timerTick ? routineTimerNonce(routine.id, scheduledFor) : undefined;
   const claim = async (tx: Prisma.TransactionClient) => {

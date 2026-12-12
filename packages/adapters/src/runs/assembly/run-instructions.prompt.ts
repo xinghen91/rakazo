@@ -420,8 +420,9 @@ function formatPrivateChatNote(quotedRequester: string | undefined, ownComputer:
 }
 
 /** Bots otherwise learn only their own name, and ask the user what Rakazo is. */
-export const RAKAZO_PLATFORM_INSTRUCTION =
-  "You run on Rakazo, the open-source platform where the user creates and chats with bots like you. You know Rakazo, so never ask the user to explain it; read the Rakazo skill when you need details.";
+const PLATFORM_CONTEXT =
+  "You run on Rakazo, the open-source platform where the user creates and chats with bots like you. You know Rakazo, so never ask the user to explain it";
+export const RAKAZO_PLATFORM_INSTRUCTION = `${PLATFORM_CONTEXT}; read the Rakazo skill when you need details.`;
 
 const CURRENT_TURN_DATA_LABEL = "Current turn data from Rakazo";
 
@@ -468,7 +469,9 @@ export function userTurnInstructions(parts: {
   userComputer?: UserComputerState;
 }): (string | undefined)[] {
   return [
-    RAKAZO_PLATFORM_INSTRUCTION,
+    builtinOffered(parts.disabledBuiltinTools, "skill_read")
+      ? RAKAZO_PLATFORM_INSTRUCTION
+      : `${PLATFORM_CONTEXT}.`,
     parts.botInstructions,
     parts.historyRetrievalEnabled &&
     builtinOffered(parts.disabledBuiltinTools, "search_history") &&

@@ -23,7 +23,7 @@ import {
   setSpaceSettingOverride,
   withLease,
 } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { BotIntroHarness } from "../discard-bot-intro.js";
 import { discardBotIntroFromCreate } from "../discard-bot-intro.js";
 import { sessionCookieHeader } from "../index.js";
@@ -1164,18 +1164,19 @@ describeWithDatabase("API authorization and resource isolation", () => {
     }
   });
 
-  it("applies skill assignments to the next run's prompt, document and attachment reads", async () => {
-    const cookie = await signup(app, `skills-${stamp}@rakazo.test`, "Skills Owner");
+  async function skillAssignmentFixture() {
+    const cookie = await signup(app, `skills-${randomUUID()}@rakazo.test`, "Skills Owner");
     const { spaceId } = await rpc<Actor>(app, cookie, "me");
     const call = <T>(path: string, input: object) => rpc<T>(app, cookie, path, input, spaceId);
-    const first = await call<Bot>("bots/create", botInput("Planner"));
+    const first = await call<RpcOutput<"bots/create">>("bots/create", botInput("Planner"));
     const second = await call<Bot>("bots/create", botInput("Reviewer"));
-    const name = "reconcile-parts";
-    const { id: skillId } = await call<{ id: string }>("agentSkills/create", {
-      name,
+    const skill = {
+      name: "reconcile-parts",
       description: "Reconcile stock and reservations",
       body: "Compare units before adding.",
-    });
+    };
+    const { name } = skill;
+    const { id: skillId } = await call<{ id: string }>("agentSkills/create", skill);
     const file = { path: "example.txt", content: "Reserve three units." };
     await call("agentSkills/update", { skillId, file });
     const assign = (botIds: string[], expectedRevision: number) =>
@@ -1185,7 +1186,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
         mode: "selected",
         botIds,
       });
-    const observed = new Map<string, boolean>();
+    const observed = new Map<string, { instructions: string; prompt: string; offered: boolean }>();
     const original = handles.runtime.run.bind(handles.runtime);
     const runtime = vi
       .spyOn(handles.runtime, "run")
@@ -1197,7 +1198,12 @@ describeWithDatabase("API authorization and resource isolation", () => {
           yield* original(request, context);
           return;
         }
-        observed.set(request.runId, request.instructions.includes(name));
+        observed.set(request.runId, {
+          instructions: request.instructions,
+          prompt: request.prompt,
+          offered: request.tools.some((tool) => tool.name === "skill_read"),
+        });
+        // Force both reads even when the model was not offered the tool.
         for (const [index, args] of [{ name }, { skillId, file: file.path }].entries()) {
           yield {
             type: "tool",
@@ -1208,11 +1214,11 @@ describeWithDatabase("API authorization and resource isolation", () => {
         }
         yield { type: "done", text: "Checked." };
       });
-    async function inspect(botId: string) {
-      const { runId } = await call<{ runId: string }>("threads/send", {
-        botId,
-        text: "Check the parts",
-      });
+    onTestFinished(() => {
+      runtime.mockRestore();
+    });
+    async function inspect(botId: string, text = "Check the parts") {
+      const { runId } = await call<{ runId: string }>("threads/send", { botId, text });
       const outcome = await vi.waitFor(
         async () => {
           const row = await db.run.findUniqueOrThrow({
@@ -1230,24 +1236,80 @@ describeWithDatabase("API authorization and resource isolation", () => {
         orderBy: { seq: "asc" },
         select: { payload: true },
       });
-      return { listed: observed.get(runId), effects: events.map((event) => event.payload) };
+      const seen = observed.get(runId);
+      if (!seen) throw new Error(`Missing skill request for run ${runId}`);
+      const effects = events.map((event) => event.payload);
+      expect(effects).toMatchObject([
+        { executionId: `${runId}:read:0` },
+        { executionId: `${runId}:read:1` },
+      ]);
+      return {
+        ...seen,
+        listed: seen.instructions.includes(name),
+        effects,
+      };
     }
-    try {
-      const saved = await assign([first.id], 0);
-      expect(await call("agentSkills/assignment", { skillId })).toEqual(saved);
-      const denied = { name: "skill_read", outcome: "error", error: "Skill not found." };
-      const allowed = { name: "skill_read", outcome: "succeeded" };
-      const unavailable = { listed: false, effects: [denied, denied] };
-      const available = { listed: true, effects: [allowed, allowed] };
-      expect(await inspect(first.id)).toMatchObject(available);
-      expect(await inspect(second.id)).toMatchObject(unavailable);
-      const none = await assign([], saved.revision);
-      expect(await inspect(first.id)).toMatchObject(unavailable);
-      await assign([second.id], none.revision);
-      expect(await inspect(second.id)).toMatchObject(available);
-    } finally {
-      runtime.mockRestore();
+    const saved = await assign([first.id], 0);
+    const assignment = () => call("agentSkills/assignment", { skillId });
+    return { call, first, second, skill, file, assign, saved, assignment, inspect };
+  }
+
+  it("applies skill assignments to the next run's prompt, document and attachment reads", async () => {
+    const { first, second, assign, saved, assignment, inspect } = await skillAssignmentFixture();
+    expect(await assignment()).toEqual(saved);
+    const denied = { name: "skill_read", outcome: "error", error: "Skill not found." };
+    const allowed = { name: "skill_read", outcome: "succeeded" };
+    const unavailable = { listed: false, effects: [denied, denied] };
+    const available = { listed: true, effects: [allowed, allowed] };
+    expect(await inspect(first.id)).toMatchObject(available);
+    expect(await inspect(second.id)).toMatchObject(unavailable);
+    const none = await assign([], saved.revision);
+    expect(await inspect(first.id)).toMatchObject(unavailable);
+    await assign([second.id], none.revision);
+    expect(await inspect(second.id)).toMatchObject(available);
+  }, 60000);
+
+  it("applies skill assignments across disabling and re-enabling skill_read", async () => {
+    const { call, first, skill, file, saved, assignment, inspect } = await skillAssignmentFixture();
+    const { name, description, body } = skill;
+    const originalTools = first.disabledBuiltinTools;
+    const withoutRead = [...originalTools, "skill_read"];
+    async function setSkillRead(allow: boolean) {
+      const disabledBuiltinTools = allow ? originalTools : withoutRead;
+      const updated = await call<RpcOutput<"bots/update">>("bots/update", {
+        botId: first.id,
+        disabledBuiltinTools,
+        expectedDisabledBuiltinTools: allow ? withoutRead : originalTools,
+      });
+      expect(updated.disabledBuiltinTools).toEqual(disabledBuiltinTools);
+      expect(await assignment()).toEqual(saved);
     }
+
+    async function checkAccess(allow: boolean) {
+      const read = allow
+        ? { name: "skill_read", outcome: "succeeded" }
+        : { name: "skill_read", outcome: "error", error: "This tool is disabled for this bot." };
+      const question = "Check the parts";
+      for (const text of [question, `/${name}\n${question}`, `${question} @${name}`]) {
+        const seen = await inspect(first.id, text);
+        expect(seen.offered, text).toBe(allow);
+        expect(seen.effects, text).toMatchObject([read, read]);
+        expect(seen.listed, text).toBe(allow);
+        expect(seen.instructions.includes(description), text).toBe(allow);
+        const expanded = allow && text !== question;
+        expect(seen.prompt.includes(`Use skill: ${name}`), text).toBe(expanded);
+        expect(seen.prompt.includes(body), text).toBe(expanded);
+        expect(seen.instructions.includes(body), text).toBe(false);
+        expect(seen.prompt.includes(file.content), text).toBe(false);
+        expect(seen.instructions.includes(file.content), text).toBe(false);
+      }
+    }
+
+    await checkAccess(true);
+    await setSkillRead(false);
+    await checkAccess(false);
+    await setSkillRead(true);
+    await checkAccess(true);
   }, 60000);
 
   it("binds learning preview and activation to the signed-in space and selected model", async () => {
