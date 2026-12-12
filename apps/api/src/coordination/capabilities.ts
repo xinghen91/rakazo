@@ -38,7 +38,11 @@ type Deps = Parameters<typeof coordinationMcpTools>[0] & {
 };
 type Node = Pick<CoordinationPlan["nodes"][number], "key" | "capabilities">;
 
-async function requireMember(prisma: PrismaClient, scope: Scope, labs: Deps["deploymentLabs"]) {
+export async function requireCoordinationMember(
+  prisma: Pick<PrismaClient, "spaceMember">,
+  scope: Scope,
+  labs: Deps["deploymentLabs"],
+) {
   const context = currentDbContext();
   if (
     context?.kind !== "tenant" ||
@@ -223,7 +227,7 @@ export async function matchCoordinationCapabilities(
 ) {
   const scope = { spaceId, userId };
   const { prisma } = deps;
-  await requireMember(prisma, scope, deps.deploymentLabs);
+  await requireCoordinationMember(prisma, scope, deps.deploymentLabs);
   const [bots, funded] = await Promise.all([
     agents(prisma, scope),
     !deps.billingEnabled || memberHasModelAccess(prisma, scope),

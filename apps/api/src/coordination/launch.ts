@@ -36,7 +36,7 @@ async function cancelQueued(tx: Prisma.TransactionClient, scope: Scope, log: Pro
     });
 }
 
-async function releaseReady(
+export async function releaseReady(
   tx: Prisma.TransactionClient,
   deps: RouterDeps,
   scope: Scope,
@@ -45,6 +45,12 @@ async function releaseReady(
   rootTicketId: string,
   log: Progress,
   hasDeployment: boolean,
+  amendment?: Pick<
+    Awaited<ReturnType<typeof inspectAssignments>>,
+    "nodes" | "facts" | "factVersion"
+  > & {
+    only: readonly string[];
+  },
 ) {
   const wake: { runId: string; due?: string }[] = [];
   const prisma = tx as PrismaClient;
@@ -57,17 +63,13 @@ async function releaseReady(
     hasDeployment && deps.env.deploymentModelConfigured
       ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
       : null;
-  const { nodes } = await inspectAssignments(
-    tx,
-    scope,
-    plan,
-    log,
-    rootTicketId,
-    deps.artifacts,
-    true,
-  );
-  const evaluation = evaluateCoordinationPlan(plan, { nodes });
+  // An amendment already locked and inspected this snapshot in the same transaction.
+  const { nodes, facts, factVersion } =
+    amendment ??
+    (await inspectAssignments(tx, scope, plan, log, rootTicketId, deps.artifacts, true));
+  const evaluation = evaluateCoordinationPlan(plan, { nodes, facts });
   for (const node of plan.nodes) {
+    if (amendment && !amendment.only.includes(node.key)) continue;
     if (log.assignments.some((a) => a.nodeKey === node.key)) continue;
     const decision = evaluation.decisions[node.key]!;
     if (decision.status !== "ready") {
@@ -128,7 +130,7 @@ async function releaseReady(
         planVersion,
         rootTicketId,
         confirmed: true,
-        state: { nodes },
+        state: { nodes, facts },
         predecessorRunIds,
         nodeKey: node.key,
         round,
@@ -136,7 +138,7 @@ async function releaseReady(
         idempotencyKey,
       },
     );
-    log.assignments.push({ nodeKey: node.key, round, inputVersions, ...result });
+    log.assignments.push({ nodeKey: node.key, round, inputVersions, factVersion, ...result });
     if (result.created) wake.push({ runId: result.runId, due: node.due });
   }
   return wake;

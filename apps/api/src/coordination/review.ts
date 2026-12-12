@@ -22,6 +22,7 @@ import { readMessageBlocks } from "@rakazo/db";
 import { inspectArtifactEvidence } from "./artifact-evidence.js";
 import { commentEvidence } from "./comment-evidence.js";
 import type { Progress, Scope } from "./execution.js";
+import { factState } from "./facts.js";
 
 type Assignment = Progress["assignments"][number];
 type Source = { id: string; blocks: unknown };
@@ -280,7 +281,13 @@ export async function inspectAssignments(
       review,
     });
   }
-  return { nodes, assignments, evidenceByNode, sources: [...sources.values()] };
+  return {
+    ...factState(plan, log),
+    nodes,
+    assignments,
+    evidenceByNode,
+    sources: [...sources.values()],
+  };
 }
 
 export async function recordReview(
@@ -293,7 +300,7 @@ export async function recordReview(
   artifacts: ArtifactStore,
 ) {
   const item = log.assignments.findLast((a) => a.nodeKey === input.nodeKey);
-  const { nodes, evidenceByNode } = await inspectAssignments(
+  const { nodes, facts, evidenceByNode } = await inspectAssignments(
     tx,
     scope,
     plan,
@@ -313,7 +320,7 @@ export async function recordReview(
   )
     throw new ClientError("CONFLICT", "Reload the current completed output before reviewing it.");
   if (input.decision === "accepted") {
-    const issues = validateCoordinationEvidence(plan, input.nodeKey, evidence, { nodes });
+    const issues = validateCoordinationEvidence(plan, input.nodeKey, evidence, { nodes, facts });
     if (issues.length)
       throw new ClientError(
         "UNPROCESSABLE_CONTENT",
@@ -326,7 +333,7 @@ export async function recordReview(
       [input.nodeKey]: { ...nodes[input.nodeKey], status: "accepted" as const, evidence },
     };
     if (
-      evaluateCoordinationPlan(plan, { nodes: updated }).decisions[input.nodeKey]?.status !==
+      evaluateCoordinationPlan(plan, { nodes: updated, facts }).decisions[input.nodeKey]?.status !==
       "accepted"
     )
       throw new ClientError("CONFLICT", "Review the current dependencies first.");

@@ -6,6 +6,12 @@ export {
   evaluateCoordinationPlan,
   validateCoordinationEvidence,
 } from "./evaluate.js";
+export type {
+  FactAmendment,
+  FactAmendmentRequest,
+  FactAmendmentSnapshot,
+} from "./fact-amendment.js";
+export { planFactAmendment } from "./fact-amendment.js";
 export { parseCoordinationPlan, validateCoordinationPlan } from "./plan.js";
 export { buildCoordinationPrompt } from "./planning.prompt.js";
 export type {

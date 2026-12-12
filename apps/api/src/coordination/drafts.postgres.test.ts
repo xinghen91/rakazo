@@ -288,6 +288,91 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
     expect(enqueue).toHaveBeenCalledTimes(2);
   });
 
+  it("persists missing business inputs once and leaves paused work undispatched until resume", async () => {
+    const planner: CoordinationPlanner = async () => ({
+      ...plan,
+      facts: [{ key: "available", type: "number", unit: "pcs", value: null, source: "depot" }],
+      nodes: plan.nodes.map((node) => ({
+        ...node,
+        ...(node.key === "stock" ? { inputs: ["available"] } : {}),
+        capabilities: ["skill:Await connection"],
+      })),
+    });
+    const api = client(planner);
+    const { id, revision } = await api.propose({
+      requestId: randomUUID(),
+      business: "Confirm available stock",
+    });
+    const start = await api.start({ id, revision, requestId: randomUUID(), confirmed: true });
+    expect(start.execution).toMatchObject({ revision: 1, factVersion: 0 });
+    await api.control({
+      id,
+      revision: 1,
+      action: "pause",
+      requestId: randomUUID(),
+      reason: "Waiting for depot",
+    });
+    const before = enqueue.mock.calls.length;
+    const request = {
+      id,
+      requestId: randomUUID(),
+      revision: 2,
+      planVersion: revision,
+      factVersion: 0,
+      changes: [{ key: "available", unit: "pcs", value: 450 }],
+      reason: "Signed stock count",
+    };
+    await expect(
+      client(planner, { ...actor, spaceId: otherSpace }).amendFacts(request),
+    ).rejects.toThrow();
+    await expect(
+      client(planner, { ...actor, userId: peer, email: `${peer}@rakazo.test` }).amendFacts(request),
+    ).rejects.toThrow();
+    const [saved, replay] = await Promise.all([api.amendFacts(request), api.amendFacts(request)]);
+    expect(saved.amendment).toEqual(replay.amendment);
+    expect(saved.amendment).toMatchObject({
+      revision: 3,
+      factVersion: 1,
+      changedKeys: ["available"],
+      direct: ["stock"],
+      affected: ["stock", "final"],
+      newlyReady: ["stock"],
+    });
+    expect(saved.execution).toMatchObject({
+      phase: "paused",
+      revision: 3,
+      factVersion: 1,
+      assignments: [],
+    });
+    expect(enqueue.mock.calls).toHaveLength(before);
+    await expect(api.amendFacts({ ...request, requestId: randomUUID() })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    await expect(
+      api.amendFacts({ ...request, changes: [{ key: "available", unit: "pcs", value: 420 }] }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
+    const [raw] = await runAsTenant(
+      actor,
+      () =>
+        db.prisma.$queryRaw<
+          { content: string }[]
+        >`SELECT content FROM coordination_drafts WHERE id=${id}`,
+    );
+    expect(raw?.content).toMatch(/^rkz1:/);
+    expect(raw?.content).not.toContain(request.reason);
+    const restored = await client(planner).get({ id });
+    expect(restored.plan.facts).toMatchObject([{ key: "available", value: 450, unit: "pcs" }]);
+    const resumed = await api.control({
+      id,
+      revision: 3,
+      requestId: randomUUID(),
+      action: "resume",
+      reason: "Stock confirmed",
+    });
+    expect(resumed.execution).toMatchObject({ phase: "active", revision: 4, factVersion: 1 });
+    expect(resumed.execution?.waiting.map((item) => item.nodeKey)).toContain("stock");
+  });
+
   it("preserves a blocked plan and never recreates a removed root on retry", async () => {
     const api = client(async () => ({
       ...plan,

@@ -71,7 +71,11 @@ export async function coordinationDelivery(
         const prior = history.at(-1);
         const replay = command && history.find((item) => item.requestId === command.requestId);
         if (command) {
-          if (log.history.some((entry) => entry.requestId === command.requestId)) conflict();
+          if (
+            log.history.some((entry) => entry.requestId === command.requestId) ||
+            log.factAmendments?.some((entry) => entry.requestId === command.requestId)
+          )
+            conflict();
           if (replay) {
             if (
               replay.revision !== command.revision ||
@@ -108,7 +112,7 @@ export async function coordinationDelivery(
         };
         const root = await rootStatus(tx, scope, rootTicketId);
         if (root.blocked || row.phase !== "active") return unavailable(root.blocked ?? row.phase);
-        const { nodes, assignments, sources } = await inspectAssignments(
+        const { nodes, facts, assignments, sources } = await inspectAssignments(
           tx,
           scope,
           plan,
@@ -121,7 +125,7 @@ export async function coordinationDelivery(
           rootTicketId,
           plan,
           planVersion: row.revision,
-          state: { nodes },
+          state: { nodes, facts },
           sources,
           requireConfirmation: true,
         };

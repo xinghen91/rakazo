@@ -2,6 +2,7 @@ import { validateCoordinationPlan } from "@rakazo/core";
 import type { RouterContext } from "../routes/context.js";
 import { coordinationDelivery } from "./delivery.js";
 import { coordinationDrafts } from "./drafts.js";
+import { applyFactAmendment } from "./fact-amendment.js";
 import { applyCoordinationCommand } from "./launch.js";
 import { applyRework } from "./rework-command.js";
 
@@ -16,6 +17,10 @@ export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
       confirmDelivery: procedures.confirmDelivery.handler(({ context, input }) =>
         coordinationDelivery(deps, context.actor, input),
       ),
+      amendFacts: procedures.amendFacts.handler(async ({ context, input }) => {
+        const amendment = await applyFactAmendment(deps, context.actor, input);
+        return { ...(await drafts.get(context.actor, input.id)), amendment };
+      }),
       rework: procedures.rework.handler(async ({ context, input }) => {
         await applyRework(deps, context.actor, input);
         return drafts.get(context.actor, input.id);

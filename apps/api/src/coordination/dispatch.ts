@@ -304,21 +304,14 @@ export async function dispatchCoordinationNode(
   return result;
 }
 
-export async function dispatchInTransaction(
+/** Read under the root ticket lock. A moved or deleted child must not free its dispatch key. */
+export async function dispatchHistory(
   tx: Prisma.TransactionClient,
-  deps: Deps,
   { spaceId, userId }: Scope,
-  input: CoordinationDispatch,
+  rootTicketId: string,
+  planVersion: number,
+  planHash: string,
 ) {
-  const scope = { spaceId, userId };
-  const { rootTicketId, nodeKey, botId, planVersion, round, idempotencyKey } = input;
-  const { title, due, decision, description, fingerprint, planHash, predecessors } = prepare(input);
-  const sourceKey = `coordination/${digest([spaceId, idempotencyKey])}`;
-  await authorize(tx, scope, botId, deps.deploymentLabs);
-  const root = await rootTicket(tx, scope, rootTicketId);
-  const { boardId } = root;
-  // Only the locked root owns dispatch receipts. A moved or deleted child must not
-  // silently free its old dispatch key, nor can a stale callback start an earlier round.
   const events = await tx.ticketEvent.findMany({
     where: {
       spaceId,
@@ -339,6 +332,29 @@ export async function dispatchInTransaction(
   }));
   const version = history.filter((item) => item.planVersion === planVersion);
   if (version.some((item) => item.planHash !== planHash || item.actorId !== userId)) conflict();
+  return { history, version };
+}
+
+export async function dispatchInTransaction(
+  tx: Prisma.TransactionClient,
+  deps: Deps,
+  { spaceId, userId }: Scope,
+  input: CoordinationDispatch,
+) {
+  const scope = { spaceId, userId };
+  const { rootTicketId, nodeKey, botId, planVersion, round, idempotencyKey } = input;
+  const { title, due, decision, description, fingerprint, planHash, predecessors } = prepare(input);
+  const sourceKey = `coordination/${digest([spaceId, idempotencyKey])}`;
+  await authorize(tx, scope, botId, deps.deploymentLabs);
+  const root = await rootTicket(tx, scope, rootTicketId);
+  const { boardId } = root;
+  const { history, version } = await dispatchHistory(
+    tx,
+    scope,
+    rootTicketId,
+    planVersion,
+    planHash,
+  );
   const rounds = version.filter((item) => item.nodeKey === nodeKey);
   const prior = rounds.find((item) => item.round === round);
   const child = await tx.ticket.findUnique({

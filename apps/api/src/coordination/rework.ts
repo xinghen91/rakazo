@@ -97,7 +97,7 @@ function blocked(reason: string, missing: string[] = []) {
 function prepareRework(
   plan: CoordinationPlan,
   current: Assignment[],
-  inspection: Pick<Inspection, "assignments" | "nodes">,
+  inspection: Pick<Inspection, "assignments" | "nodes" | "facts">,
   request: ReworkRequest,
   policy: ReworkPolicy | null,
 ) {
@@ -146,7 +146,7 @@ function prepareRework(
       inputVersions: previous.inputVersions ?? {},
     },
   };
-  const evaluation = evaluateCoordinationPlan(plan, { nodes });
+  const evaluation = evaluateCoordinationPlan(plan, { nodes, facts: inspection.facts });
   const decision = evaluation.decisions[nodeKey]!;
   if (decision.status !== "ready") return blocked(decision.reason, decision.missing);
   const inputVersions: Record<string, string> = {};
@@ -271,7 +271,11 @@ export async function planReworkInTransaction(
   if (row.phase !== "active" || !rootTicketId || !row.startRequestId)
     return blocked(row.phase ?? "unconfirmed");
   const log = readProgress(row);
-  if (log.history.some((item) => item.requestId === requestId)) return blocked("request_used");
+  if (
+    log.history.some((item) => item.requestId === requestId) ||
+    log.factAmendments?.some((item) => item.requestId === requestId)
+  )
+    return blocked("request_used");
   const current = currentAssignments(log);
   await tx.$queryRaw`SELECT id FROM tickets WHERE id=${rootTicketId} AND "spaceId"=${spaceId} FOR UPDATE`;
   const root = await rootStatus(tx, scope, rootTicketId);
@@ -318,7 +322,7 @@ export async function planReworkInTransaction(
     nodeKey,
     round,
     botId,
-    state: { nodes },
+    state: { nodes, facts: inspection.facts },
     predecessorRunIds,
     idempotencyKey: createHash("sha256").update(JSON.stringify(key)).digest("hex"),
   };
@@ -343,7 +347,10 @@ export async function planReworkInTransaction(
         throw new ClientError("CONFLICT", "Expected a new assignment for this round.");
       return {
         ...log,
-        assignments: [...log.assignments, { nodeKey, round, inputVersions, ...receipt }],
+        assignments: [
+          ...log.assignments,
+          { nodeKey, round, inputVersions, factVersion: inspection.factVersion, ...receipt },
+        ],
         history: [
           ...log.history,
           {

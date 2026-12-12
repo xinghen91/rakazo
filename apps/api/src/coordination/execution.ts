@@ -11,6 +11,7 @@ import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
 import type { Prisma, CoordinationDraft as Row } from "@rakazo/db";
 import { resolveTicketWorkflow } from "@rakazo/db";
 import { z } from "zod";
+import { factReceipt } from "./facts.js";
 import { inspectAssignments } from "./review.js";
 
 export type Command = ControlCoordination | StartCoordination | ReviewCoordination;
@@ -30,6 +31,7 @@ const historyItem = z.object({
   at: z.string(),
 });
 const progress = z.object({
+  factAmendments: z.array(factReceipt).optional(),
   retryPolicy: z
     .object({
       maxRetries: z.number().int().nonnegative(),
@@ -53,6 +55,7 @@ const progress = z.object({
       taskId: z.string(),
       threadId: z.string(),
       inputVersions: z.record(z.string(), z.string()).optional(),
+      factVersion: z.number().int().nonnegative().optional(),
       review: z
         .object({ version: z.string(), decision: z.enum(["accepted", "rejected"]) })
         .optional(),
@@ -63,10 +66,19 @@ export type Progress = z.infer<typeof progress>;
 
 export function readProgress(row: Row): Progress {
   if (!row.phase) return { history: [], waiting: [], assignments: [] };
-  return progress.parse(JSON.parse(row.content).progress);
+  const log = progress.parse(JSON.parse(row.content).progress);
+  if (
+    log.factAmendments?.some(
+      (item) => item.planVersion !== row.revision || item.userId !== row.userId,
+    )
+  )
+    throw new ClientError("CONFLICT", "The recorded answers belong to another plan or owner.");
+  return log;
 }
 
 export function transition(row: Row, log: Progress, input: Command) {
+  if (log.factAmendments?.some((item) => item.requestId === input.requestId))
+    throw new ClientError("CONFLICT", "The request belongs to a fact amendment.");
   const review = "decision" in input ? input : undefined;
   const action = "action" in input ? input.action : review ? "review" : "start";
   const reason = "reason" in input ? input.reason : "";
@@ -174,7 +186,7 @@ export async function executionView(
   const { spaceId, userId, rootTicketId } = row;
   const log = readProgress(row);
   const root = await rootStatus(tx, { spaceId, userId }, rootTicketId);
-  const { nodes, assignments } = await inspectAssignments(
+  const { nodes, assignments, facts, factVersion } = await inspectAssignments(
     tx,
     { spaceId, userId },
     plan,
@@ -183,9 +195,20 @@ export async function executionView(
     artifacts,
   );
   return {
-    decisions: evaluateCoordinationPlan(plan, { nodes }).decisions,
+    ...(factVersion
+      ? {
+          plan: {
+            ...plan,
+            facts: plan.facts.map((fact) =>
+              Object.hasOwn(facts, fact.key) ? { ...fact, value: facts[fact.key]! } : fact,
+            ),
+          },
+        }
+      : {}),
+    decisions: evaluateCoordinationPlan(plan, { nodes, facts }).decisions,
     execution: {
       ...root,
+      factVersion,
       rootTicketId,
       phase: phase.parse(row.phase),
       ...(log.retryPolicy

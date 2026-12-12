@@ -46,6 +46,27 @@ export const ControlCoordination = command.extend({
   reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
 });
 export type ControlCoordination = z.infer<typeof ControlCoordination>;
+const factVersion = z.number().int().nonnegative();
+const factChange = z.strictObject({
+  key: Id,
+  value: z.union([z.number(), z.boolean(), z.string().refine(hasNoNulByte)]),
+  unit: Id.optional(),
+});
+const AmendCoordinationFacts = command.extend({
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+  planVersion: z.number().int().positive(),
+  factVersion,
+  changes: z.array(factChange).min(1).max(256),
+});
+const amendment = z.object({
+  revision: command.shape.revision,
+  planVersion: AmendCoordinationFacts.shape.planVersion,
+  factVersion,
+  changedKeys: z.array(Id),
+  direct: z.array(Id),
+  affected: z.array(Id),
+  newlyReady: z.array(Id),
+});
 export const ReviewCoordination = command.extend({
   nodeKey: Id,
   round: z.number().int().positive(),
@@ -60,6 +81,7 @@ const execution = z.object({
   ref: z.string().nullable(),
   phase: z.enum(["active", "paused", "canceled"]),
   revision: z.number().int().positive(),
+  factVersion: factVersion.optional(),
   blocked: z.enum(["missing", "triage", "closed", "workflow"]).nullable(),
   assignments: z.array(
     z.object({
@@ -129,6 +151,9 @@ const draft = summary.extend({
       z.looseObject({
         key: z.string(),
         source: z.string(),
+        type: z.enum(["number", "string", "boolean"]),
+        unit: z.string().optional(),
+        question: z.string().optional(),
         value: z.union([z.number(), z.string(), z.boolean(), z.null()]),
       }),
     ),
@@ -197,6 +222,7 @@ export const coordinationRpc = {
       .input(z.strictObject({ id: Id, version: z.number().int().positive().optional() }))
       .output(delivery),
     confirmDelivery: oc.input(confirmation).output(delivery),
+    amendFacts: oc.input(AmendCoordinationFacts).output(draft.extend({ amendment })),
     rework: oc.input(ReworkCoordination).output(draft),
     review: oc.input(ReviewCoordination).output(draft),
     start: oc.input(StartCoordination).output(draft),
