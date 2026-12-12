@@ -1196,6 +1196,7 @@ model UserWorkspaceSettings {
 
 /// No learning is permitted until an organization administrator opts this space in.
 model LearningPolicy {
+  cursors        LearningCursor[]
   spaceId        String   @id
   organizationId String
   space          Space    @relation(fields: [spaceId, organizationId], references: [id, organizationId], onDelete: Cascade)
@@ -1214,6 +1215,69 @@ model LearningPolicy {
   @@unique([spaceId, organizationId])
   @@index([connectionId, recipientOrgId])
   @@map("learning_policies")
+}
+
+/// Sequence allocation rolls back with the source write. A new grant starts a new partition.
+model LearningCursor {
+  organizationId String
+  spaceId        String
+  policyRevision Int
+  kind           String
+  issued         BigInt   @default(0)
+  completed      BigInt   @default(0)
+  policy         LearningPolicy @relation(fields: [spaceId, organizationId], references: [spaceId, organizationId], onDelete: Cascade)
+  changes        LearningChange[]
+
+  @@id([spaceId, organizationId, policyRevision, kind])
+  @@map("learning_cursors")
+}
+
+/// An original business transaction records only a reference. Superseded versions stay invalid.
+model LearningChange {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String
+  spaceId        String
+  policyRevision Int
+  kind           String
+  sequence       BigInt
+  objectId       String
+  parentId       String?
+  position       Int?
+  replyToId      String?
+  businessAt     DateTime
+  expiresAt      DateTime
+  recordedAt     DateTime  @default(now())
+  invalidatedAt  DateTime?
+  processedAt    DateTime?
+  cursor         LearningCursor @relation(fields: [spaceId, organizationId, policyRevision, kind], references: [spaceId, organizationId, policyRevision, kind], onDelete: Cascade)
+  sources        LearningSource[]
+
+  @@unique([spaceId, organizationId, policyRevision, kind, sequence], map: "learning_change_sequence")
+  @@unique([spaceId, organizationId, policyRevision, id], map: "learning_change_scope")
+  @@index([spaceId, kind, parentId])
+  @@index([expiresAt])
+  @@map("learning_changes")
+}
+
+/// A review must pin this occurrence as well as the compiler's content-derived fragment id.
+/// The original content stays in the encrypted source, never in the capture ledger.
+model LearningSource {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String
+  spaceId        String
+  policyRevision Int
+  changeId       String  @db.Uuid
+  fragmentId     String
+  caseKey        String
+  lineageKey     String
+  startOffset    Int
+  endOffset      Int
+  change         LearningChange @relation(fields: [spaceId, organizationId, policyRevision, changeId], references: [spaceId, organizationId, policyRevision, id], onDelete: Cascade)
+
+  @@unique([changeId, fragmentId])
+  @@unique([spaceId, organizationId, policyRevision, id], map: "learning_source_scope")
+  @@index([spaceId, fragmentId])
+  @@map("learning_sources")
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.
