@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import type { ListedBot } from "@rakazo/contracts";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import { Button, Spinner } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
@@ -13,19 +14,27 @@ import { errorCode } from "../../../lib/query/user-error";
 
 type Receipt = Awaited<ReturnType<RpcClient["assets"]["references"]>>["items"][number];
 
-export function LearningReferences() {
+type Agent = Pick<ListedBot, "id" | "spaceId" | "ownerId" | "archivedAt">;
+
+export function LearningReferences({ bot }: { bot?: Agent } = {}) {
   const user = useQueryUserId();
   const space = useBoundSpaceId();
-  return space ? <References key={JSON.stringify([user, space])} space={space} /> : null;
+  if (!space) return null;
+  // Shared agents can be editable without being owned by the viewer.
+  if (bot && (!user || !bot.id || bot.ownerId !== user || bot.spaceId !== space || bot.archivedAt))
+    return null;
+  return <References key={JSON.stringify([user, space, bot?.id])} space={space} botId={bot?.id} />;
 }
 
-function References({ space }: { space: string }) {
+function References({ space, botId }: { space: string; botId?: string }) {
   const { t } = useLingui();
   const { references } = useSpaceQueries().assets;
   const [pages, setPages] = useState<string[]>([]);
   const cursor = pages.at(-1);
   const list = useQuery({
-    ...references.queryOptions({ input: { limit: 12, ...(cursor ? { cursor } : {}) } }),
+    ...references.queryOptions({
+      input: { limit: 12, ...(botId ? { botId } : {}), ...(cursor ? { cursor } : {}) },
+    }),
     retry: false,
     gcTime: 0,
     refetchOnMount: "always",
@@ -48,6 +57,7 @@ function References({ space }: { space: string }) {
   });
   const busy = list.isFetching || unbind.pending;
   const next = list.data?.nextCursor;
+  const items = list.data?.items.filter((item) => !botId || item.botId === botId);
   const denied = ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"].includes(String(errorCode(list.error)));
   function navigate(stack: string[]) {
     setRemoved(false);
@@ -56,7 +66,7 @@ function References({ space }: { space: string }) {
   }
   return (
     <SettingsGroup
-      title={t`我的引用与订阅`}
+      title={botId ? t`绑定的知识、经验与记忆` : t`我的引用与订阅`}
       action={
         <Button
           type="button"
@@ -75,7 +85,11 @@ function References({ space }: { space: string }) {
     >
       <SettingsRow
         label={t`引用和订阅均固定在所选版本`}
-        description={t`订阅不会自动升级，目前不发送更新提醒。已失效或无权查看的内容可能不再列出。`}
+        description={
+          botId
+            ? t`仅显示此 Agent 的绑定。订阅不会自动升级，解绑请前往市场。`
+            : t`订阅不会自动升级，目前不发送更新提醒。已失效或无权查看的内容可能不再列出。`
+        }
       />
       {unbind.error ? (
         <Notice tone="error">
@@ -101,17 +115,21 @@ function References({ space }: { space: string }) {
         <SettingsRow label={t`正在读取引用记录…`} control={<Spinner />} />
       ) : (
         <>
-          {list.data.items.length ? (
+          {items?.length ? (
             <ReferenceRows
               key={JSON.stringify([cursor, list.dataUpdatedAt])}
-              items={list.data.items}
+              items={items}
               space={space}
               busy={busy}
-              remove={(bindingId) => {
-                if (busy) return;
-                setRemoved(false);
-                unbind.run(bindingId);
-              }}
+              remove={
+                botId
+                  ? undefined
+                  : (bindingId) => {
+                      if (busy) return;
+                      setRemoved(false);
+                      unbind.run(bindingId);
+                    }
+              }
             />
           ) : (
             <SettingsRow label={cursor || next ? t`本页暂无可见记录` : t`暂无可见的引用或订阅`} />
@@ -153,7 +171,7 @@ function ReferenceRows({
   items: Receipt[];
   space: string;
   busy: boolean;
-  remove: (bindingId: string) => void;
+  remove?: (bindingId: string) => void;
 }) {
   const { t, i18n } = useLingui();
   const [selected, setSelected] = useState<Receipt>();
@@ -161,7 +179,7 @@ function ReferenceRows({
   const queries = useSpaceQueries();
   const bots = useQuery({
     ...queries.bots.list.queryOptions(),
-    enabled: items.some((item) => item.botId !== null),
+    enabled: !!remove && items.some((item) => item.botId !== null),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     retry: false,
@@ -179,7 +197,7 @@ function ReferenceRows({
     const { bindingId, kind, mode, pin, botId } = item;
     const title = scrubMonitoringText(item.title);
     const action = mode === "subscribe" ? t`取消订阅` : t`解除引用`;
-    const recipient = target(botId);
+    const recipient = remove ? target(botId) : null;
     const version = t`第 ${pin.version} 版`;
     const created = i18n.date(new Date(item.createdAt), {
       dateStyle: "medium",
@@ -197,22 +215,24 @@ function ReferenceRows({
               <span>{version}</span>
               <span>{created}</span>
             </div>
-            <p>{recipient}</p>
+            {recipient ? <p>{recipient}</p> : null}
           </div>
         }
         control={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => setSelected(item)}
-          >
-            {action}
-          </Button>
+          remove ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => setSelected(item)}
+            >
+              {action}
+            </Button>
+          ) : null
         }
       >
-        {selected === item ? (
+        {remove && selected === item ? (
           <ConfirmDialog
             title={t`确认${action}？`}
             description={t`「${title}」${version}，${recipient}。只移除此条绑定，不会删除已发布的资产或其他绑定。`}

@@ -41,6 +41,7 @@ import { RoutineRunHistory } from "../../routines/RoutineRunHistory";
 import type { WorkflowDraft } from "../TicketWorkflowFields";
 import { TicketWorkflowFields } from "../TicketWorkflowFields";
 import { useTicketStatusLabels } from "../ticket-status";
+import { LearningReferences } from "./LearningReferences";
 import { marketplaceEntry } from "./MarketplacePageLinks";
 
 type ProfileProps = {
@@ -127,6 +128,7 @@ export function AgentProfile({
               </p>
             </Disclosure>
           ) : null}
+          <LearningReferences bot={bot} />
           {!bot.archivedAt && editable ? (
             <FormActions>
               <Link
