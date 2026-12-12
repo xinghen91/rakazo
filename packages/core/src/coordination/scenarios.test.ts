@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type {
+  CoordinationDeliveryInput,
   CoordinationEvidence,
   CoordinationExpression,
   CoordinationFact,
@@ -11,6 +13,7 @@ import type {
 } from "./index.js";
 import {
   evaluateCoordinationPlan,
+  mergeCoordinationDeliverable,
   parseCoordinationPlan,
   validateCoordinationEvidence,
 } from "./index.js";
@@ -51,31 +54,86 @@ function rule(id: string, test: CoordinationExpression, description: string): Co
 function replay(draft: CoordinationPlan) {
   const plan = parseCoordinationPlan(JSON.stringify(draft));
   const nodes: Record<string, CoordinationNodeState> = {};
-  const evaluate = () => evaluateCoordinationPlan(plan, { nodes });
+  const facts: Record<string, boolean | number> = {};
+  const sources = new Map<string, CoordinationDeliveryInput["sources"][number]>();
+  const evaluate = () => evaluateCoordinationPlan(plan, { nodes, facts });
+  const nextRound = (key: string) => (sources.get(key)?.round ?? 0) + 1;
   function evidence(key: string, fields?: CoordinationEvidence["fields"]): CoordinationEvidence {
     const node = plan.nodes.find((entry) => entry.key === key)!;
+    const round = nextRound(key);
+    const version = createHash("sha256")
+      .update(JSON.stringify([key, round, fields]))
+      .digest("hex");
     return {
       output: node.output,
-      ref: `artifact-${key}`,
-      version: "v1",
+      ref: `message:${key}-${round}`,
+      version,
       fields,
-      authorId: "author",
-      review: node.independentReview
-        ? { reviewerId: "reviewer", version: "v1", decision: "accepted" }
-        : undefined,
+      authorId: `author-${key}`,
+      review: { reviewerId: "reviewer", version, decision: "accepted" },
     };
   }
   function accept(key: string, fields?: CoordinationEvidence["fields"]) {
-    expect(evaluate().ready).toContain(key);
+    const { ready, accepted } = evaluate();
+    expect(ready).toContain(key);
     const result = evidence(key, fields);
-    expect(validateCoordinationEvidence(plan, key, result, { nodes })).toEqual([]);
-    nodes[key] = { ...nodes[key], status: "accepted", evidence: result };
+    expect(validateCoordinationEvidence(plan, key, result, { nodes, facts })).toEqual([]);
+    const { needs } = plan.nodes.find((entry) => entry.key === key)!;
+    const inputVersions = Object.fromEntries(
+      needs.filter((id) => accepted.includes(id)).map((id) => [id, nodes[id]!.evidence!.version]),
+    );
+    const round = nextRound(key);
+    sources.set(key, {
+      nodeKey: key,
+      round,
+      runId: `run-${key}-${round}`,
+      message: { ref: result.ref, version: result.version },
+      files: [],
+    });
+    nodes[key] = {
+      ...nodes[key],
+      status: "accepted",
+      inputVersions,
+      expectedVersion: result.version,
+      evidence: result,
+    };
+    return result;
   }
-  return { plan, nodes, evaluate, evidence, accept };
+  function merge(
+    previous?: CoordinationDeliveryInput["previous"],
+    confirmation?: CoordinationDeliveryInput["confirmation"],
+  ) {
+    return mergeCoordinationDeliverable({
+      plan,
+      state: { nodes, facts },
+      rootTicketId: "root",
+      planVersion: 1,
+      previous,
+      deliveryVersion: (previous?.deliveryVersion ?? 0) + 1,
+      sources: [...sources.values()],
+      requireConfirmation: true,
+      confirmation,
+    });
+  }
+  async function deliver(previous?: CoordinationDeliveryInput["previous"]) {
+    const preview = await merge(previous);
+    if (preview.status !== "needs_confirmation") throw new Error("Expected a delivery preview");
+    expect(preview.conflicts).toEqual([]);
+    const result = await merge(previous, {
+      digest: preview.digest,
+      reviewerId: "manager",
+      decision: "confirmed",
+      reason: "Verified internal deliverables",
+      choices: [],
+    });
+    if (result.status !== "ready") throw new Error("Expected an internal delivery");
+    return result;
+  }
+  return { plan, nodes, facts, evaluate, evidence, accept, merge, deliver };
 }
 
 describe("coordination across domains", () => {
-  it("keeps a verified client while the producer corrects its contract, then requires an independent test", () => {
+  it("keeps a verified client while the producer corrects its contract, then requires an independent test", async () => {
     const run = replay({
       title: "Read-only order export",
       summary: "Verify the interface and deny unauthorized export",
@@ -92,13 +150,20 @@ describe("coordination across domains", () => {
           "Match the interface",
         ),
       ],
-      deliverables: ["release recommendation"],
+      deliverables: [
+        "requirements trace",
+        "contract",
+        "changes",
+        "test run",
+        "release recommendation",
+      ],
       nodes: [
-        step("A", [], "scope"),
+        step("A", [], "requirements trace"),
         step("B", ["A"], "contract", { fields: [field("schema", "string")] }),
         step("C", ["B"], "client"),
         step("D", ["B"], "server", { checks: ["SW2"], fields: [field("schema", "string")] }),
-        step("E", ["C", "D"], "test run", {
+        step("changes", ["C", "D"], "changes"),
+        step("E", ["changes"], "test run", {
           independentReview: true,
           checks: ["SW1"],
           fields: [field("denied", "boolean")],
@@ -114,13 +179,15 @@ describe("coordination across domains", () => {
     expect(run.evaluate()).toMatchObject({
       accepted: ["A", "B", "C"],
       rejected: ["D"],
-      waiting: ["E", "F"],
+      waiting: ["changes", "E", "F"],
       complete: false,
     });
     run.nodes.D = { status: "pending" };
     run.accept("D", { schema: "orderId" });
+    run.accept("changes");
     run.nodes.E = { status: "completed" };
     expect(run.evaluate().ready).toEqual([]);
+    expect(await run.merge()).toMatchObject({ status: "blocked", reason: "incomplete" });
     const testResult = run.evidence("E", { denied: true });
     expect(
       validateCoordinationEvidence(run.plan, "E", { ...testResult, ref: "" }, run),
@@ -131,22 +198,52 @@ describe("coordination across domains", () => {
     expect(
       validateCoordinationEvidence(run.plan, "E", run.evidence("E", { denied: false }), run),
     ).toMatchObject([{ ruleId: "SW1" }]);
-    run.nodes.E = { status: "accepted", evidence: testResult, inputVersions: { C: "v1", D: "v1" } };
+    run.nodes.E = { status: "pending" };
+    const firstTest = run.accept("E", { denied: true });
     run.accept("F");
     expect(run.evaluate().complete).toBe(true);
-    run.nodes.D.evidence = { ...run.evidence("D", { schema: "orderId" }), version: "v2" };
+    run.nodes.D = { status: "pending" };
+    run.accept("D", { schema: "orderId" });
     expect(run.evaluate()).toMatchObject({
       complete: false,
-      decisions: { E: { reason: "stale_inputs" }, F: { status: "waiting" } },
+      decisions: { changes: { reason: "stale_inputs" }, E: { status: "waiting" } },
     });
+    run.nodes.changes = { status: "pending" };
+    run.accept("changes");
+    expect(run.evaluate().decisions.E).toMatchObject({ reason: "stale_inputs" });
+    run.nodes.E = { status: "pending" };
+    const rerun = run.accept("E", { denied: true });
+    rerun.review!.version = firstTest.version;
+    expect(run.evaluate().decisions.E).toMatchObject({
+      status: "rejected",
+      issues: [{ code: "stale_review", path: "nodes.E.evidence.review.version" }],
+    });
+    expect(await run.merge()).toMatchObject({ status: "blocked", reason: "incomplete" });
+    rerun.review!.version = rerun.version;
+    expect(run.evaluate().decisions.F).toMatchObject({ reason: "stale_inputs" });
+    run.nodes.F = { status: "pending" };
+    run.accept("F");
+    const result = await run.deliver();
+    expect(result.sources.map(({ runId }) => runId)).toEqual([
+      "run-A-1",
+      "run-B-1",
+      "run-C-1",
+      "run-D-2",
+      "run-E-2",
+      "run-F-2",
+      "run-changes-2",
+    ]);
+    expect(result.merged).toMatchObject([
+      { key: "field:denied", value: true, ref: rerun.ref },
+      { key: "field:schema", value: "orderId" },
+    ]);
   });
 
-  it("rejects a capacity-only promise, reuses the capacity check and accepts a split proposal", () => {
+  it("rejects a capacity-only promise, reuses the capacity check and accepts a split proposal", async () => {
     const demand = op("mul", { fact: "chairs" }, { fact: "perChair" });
     const stock = { fact: "stock" };
-    const batch = op("min", op("floor", op("div", stock, { fact: "perChair" })), {
-      fact: "capacity",
-    });
+    const capacityField = { node: "C", field: "capacity" };
+    const batch = op("min", op("floor", op("div", stock, { fact: "perChair" })), capacityField);
     const run = replay({
       title: "Chair delivery",
       summary: "Assess materials and capacity independently",
@@ -162,18 +259,20 @@ describe("coordination across domains", () => {
           ),
           "Reconcile requirements with stock",
         ),
+        rule("capacityCheck", op("eq", capacityField, { fact: "capacity" }), "Verify capacity"),
         rule(
-          "M01",
+          "split",
           op(
             "and",
             op("eq", { node: "D", field: "fullKits" }, batch),
             op("eq", { node: "D", field: "remainder" }, op("mod", stock, { fact: "perChair" })),
+            op("eq", { node: "D", field: "deferred" }, op("sub", { fact: "chairs" }, batch)),
           ),
           "Only complete kits can ship",
         ),
-        rule("sufficient", op("gte", stock, demand), "Do not promise incomplete kits"),
+        rule("M01", op("gte", stock, demand), "Do not promise incomplete kits"),
       ],
-      deliverables: ["shortage report", "draft"],
+      deliverables: ["shortage report", "assumptions", "draft"],
       nodes: [
         step("A", [], "order"),
         step("B", ["A"], "shortage report", {
@@ -181,17 +280,21 @@ describe("coordination across domains", () => {
           fields: [field("requiredQty"), field("shortage")],
           checks: ["materials"],
         }),
-        step("C", ["A"], "capacity", { inputs: ["capacity"] }),
+        step("C", ["A"], "capacity", {
+          inputs: ["capacity"],
+          fields: [field("capacity")],
+          checks: ["capacityCheck"],
+        }),
         step("D", ["B", "C"], "split options", {
           condition: "needsSupply",
-          fields: [field("fullKits"), field("remainder")],
-          checks: ["M01"],
+          fields: [field("fullKits"), field("remainder"), field("deferred")],
+          checks: ["split"],
         }),
         step("E", ["B", "C", "D"], "assumptions", { independentReview: true }),
         step("F", ["E"], "draft"),
         step("G", ["F"], "commitment", {
           required: false,
-          guards: ["sufficient"],
+          guards: ["M01"],
           approval: "M02",
         }),
       ],
@@ -201,32 +304,71 @@ describe("coordination across domains", () => {
       evaluateCoordinationPlan(run.plan, { nodes: run.nodes, facts: { stock: null } }).ready,
     ).toEqual(["C"]);
     run.accept("B", { requiredQty: 480, shortage: 30 });
-    run.accept("C");
-    const wrong = run.evidence("D", { fullKits: 120, remainder: 2 });
-    expect(validateCoordinationEvidence(run.plan, "D", wrong, run)).toMatchObject([
-      { code: "rule_failed", ruleId: "M01" },
-    ]);
-    run.accept("D", { fullKits: 112, remainder: 2 });
+    const capacity = run.accept("C", { capacity: 130 });
+    const corrected = { fullKits: 112, remainder: 2, deferred: 8 };
+    for (const error of [{ fullKits: 120 }, { fullKits: 130 }, { remainder: 0 }, { deferred: 0 }]) {
+      const wrong = run.evidence("D", { ...corrected, ...error });
+      expect(validateCoordinationEvidence(run.plan, "D", wrong, run)).toMatchObject([
+        { code: "rule_failed", ruleId: "split" },
+      ]);
+    }
+    expect(await run.merge()).toMatchObject({ status: "blocked", reason: "incomplete" });
+    run.accept("D", corrected);
     run.accept("E");
     run.accept("F");
     expect(run.evaluate()).toMatchObject({
       ready: [],
       complete: true,
       rejected: ["G"],
+      decisions: { G: { reason: "guard_failed", ruleId: "M01" } },
       progress: { required: 6, accepted: 6 },
     });
-    run.nodes.B = {
-      status: "accepted",
-      evidence: run.evidence("B", { requiredQty: 480, shortage: 0 }),
-    };
-    const sufficient = evaluateCoordinationPlan(run.plan, {
-      nodes: run.nodes,
-      facts: { stock: 480 },
+    const split = await run.deliver();
+    expect(split.merged).toMatchObject([
+      { key: "field:capacity", value: 130 },
+      { key: "field:deferred", value: 8 },
+      { key: "field:fullKits", value: 112 },
+      { key: "field:remainder", value: 2 },
+      { key: "field:requiredQty", value: 480 },
+      { key: "field:shortage", value: 30 },
+    ]);
+
+    run.facts.stock = 480;
+    run.nodes.B = { status: "pending" };
+    const restocked = run.accept("B", { requiredQty: 480, shortage: 0 });
+    expect(run.evaluate()).toMatchObject({
+      skipped: ["D"],
+      decisions: { E: { reason: "stale_inputs", dependencies: ["B", "C"] } },
     });
-    expect(sufficient).toMatchObject({ skipped: ["D"], decisions: { G: { reason: "approval" } } });
+    expect((await run.merge(split.receipt)).status).toBe("blocked");
+    run.nodes.E = { status: "pending" };
+    run.accept("E");
+    run.nodes.F = { status: "pending" };
+    run.accept("F");
+    const sufficient = await run.deliver(split.receipt);
+    expect(sufficient.receipt.deliveryVersion).toBe(2);
+    expect(sufficient.sources).toMatchObject([
+      { nodeKey: "A", round: 1 },
+      { nodeKey: "B", round: 2 },
+      { nodeKey: "C", round: 1, version: capacity.version },
+      {
+        nodeKey: "E",
+        inputVersions: [
+          ["B", restocked.version],
+          ["C", capacity.version],
+        ],
+      },
+      { nodeKey: "F", round: 2 },
+    ]);
+    expect(sufficient.merged).toMatchObject([
+      { key: "field:capacity", value: 130 },
+      { key: "field:requiredQty", value: 480 },
+      { key: "field:shortage", value: 0 },
+    ]);
+    expect(run.evaluate().decisions.G).toMatchObject({ status: "waiting", reason: "approval" });
   });
 
-  it("escalates once at the threshold and checks first response independently of arrival", () => {
+  it("escalates once at the threshold and checks first response independently of arrival", async () => {
     const run = replay({
       title: "Repair request",
       summary: "Working day, 09:00–18:00, minutes since midnight",
@@ -257,14 +399,15 @@ describe("coordination across domains", () => {
           "Escalate unanswered requests",
         ),
       ],
-      deliverables: ["reply draft"],
+      deliverables: ["coverage", "roster", "reply draft", "follow-up checklist"],
       nodes: [
         step("A", [], "service window"),
         step("B", ["A"], "coverage", { fields: [field("due")], checks: ["S01"] }),
         step("C", ["A"], "roster"),
-        step("D", ["C"], "escalation", { condition: "S02" }),
+        step("D", ["C"], "escalation", { condition: "S02", fields: [field("escalatedAt")] }),
         step("E", ["B", "C", "D"], "review", { independentReview: true }),
-        step("F", ["E"], "reply draft"),
+        step("F", ["E"], "reply draft", { criteria: ["Remove customer identifiers"] }),
+        step("followup", ["E"], "follow-up checklist"),
         step("G", ["F"], "send", { approval: "dispatch", required: false }),
       ],
     });
@@ -274,20 +417,43 @@ describe("coordination across domains", () => {
       evaluateCoordinationPlan(run.plan, { nodes: run.nodes, facts: { now } });
     expect(at(559).skipped).toEqual(["D"]);
     expect(at(560).ready).toEqual(["B", "D"]);
-    run.accept("D");
-    expect(run.evaluate().ready).toEqual(["B"]);
+    expect(
+      evaluateCoordinationPlan(run.plan, { nodes: run.nodes, facts: { accepted: true } }).skipped,
+    ).toEqual(["D"]);
+    run.accept("D", { escalatedAt: 561 });
+    expect(at(562).ready).toEqual(["B"]);
     expect(
       validateCoordinationEvidence(run.plan, "B", run.evidence("B", { due: 630 }), run),
     ).toMatchObject([{ ruleId: "S01" }]);
     run.accept("B", { due: 570 });
     run.accept("E");
-    run.accept("F");
+    const reply = run.accept("F");
+    run.accept("followup");
+    delete reply.review;
+    expect(run.evaluate().decisions.F).toMatchObject({
+      status: "rejected",
+      issues: [{ code: "review_required" }],
+    });
+    expect((await run.merge()).status).toBe("blocked");
+    reply.review = { reviewerId: "reviewer", version: reply.version, decision: "accepted" };
     expect(run.evaluate()).toMatchObject({ complete: true, waiting: ["G"], ready: [] });
+    const result = await run.deliver();
+    expect(result.merged).toMatchObject([
+      { key: "field:due", value: 570 },
+      { key: "field:escalatedAt", value: 561 },
+    ]);
+    expect(result.sources.filter((item) => item.nodeKey === "D")).toMatchObject([{ round: 1 }]);
+    expect(result.checklist).toContainEqual({
+      nodeKey: "G",
+      status: "waiting",
+      reason: "approval",
+    });
+    expect(result.sources.some((item) => item.nodeKey === "G")).toBe(false);
     run.nodes.G = { status: "pending", approval: "approved" };
     expect(run.evaluate().ready).toEqual(["G"]);
   });
 
-  it("adds a library digitization workflow with missing rights and conflicting source counts", () => {
+  it("adds a library digitization workflow with missing rights and conflicting source counts", async () => {
     const run = replay({
       title: "馆藏数字化",
       summary: "核对馆藏目录与扫描件，授权后开放",
@@ -309,23 +475,53 @@ describe("coordination across domains", () => {
         step("merge", ["catalog", "scan"], "index", { guards: ["counts", "rights"] }),
       ],
     });
-    run.accept("catalog", { pages: 41 });
-    run.accept("scan", { pages: 40 });
+    const catalog = run.accept("catalog", { pages: 41 });
+    const incomplete = run.accept("scan", { pages: 40 });
     expect(run.evaluate().decisions.merge).toMatchObject({
       status: "rejected",
       inputs: { "catalog.pages": 41, "scan.pages": 40 },
     });
+    const rejected = await run.merge();
+    expect(rejected).toMatchObject({
+      status: "blocked",
+      reason: "incomplete",
+      conflicts: [
+        {
+          key: "field:pages",
+          alternatives: [
+            { ref: catalog.ref, value: 41, authorId: "author-catalog" },
+            { ref: incomplete.ref, value: 40, authorId: "author-scan" },
+          ],
+        },
+      ],
+    });
+    expect(rejected).not.toHaveProperty("receipt");
     run.nodes.scan = { status: "pending" };
-    run.accept("scan", { pages: 41 });
+    const corrected = run.accept("scan", { pages: 41 });
     expect(run.evaluate().decisions.merge).toMatchObject({
       status: "waiting",
       missing: ["licensed"],
     });
-    const facts = { licensed: true };
-    expect(evaluateCoordinationPlan(run.plan, { nodes: run.nodes, facts }).ready).toEqual([
-      "merge",
+    expect(await run.merge()).toMatchObject({ status: "blocked", conflicts: [] });
+    run.facts.licensed = true;
+    run.accept("merge");
+    const result = await run.deliver();
+    expect(result.merged).toMatchObject([{ key: "field:pages", value: 41 }]);
+    expect(result.sources).toMatchObject([
+      { nodeKey: "catalog", round: 1, ref: catalog.ref },
+      {
+        nodeKey: "merge",
+        inputVersions: [
+          ["catalog", catalog.version],
+          ["scan", corrected.version],
+        ],
+      },
+      { nodeKey: "scan", round: 2, ref: corrected.ref },
     ]);
-    run.nodes.merge = { status: "accepted", evidence: run.evidence("merge") };
-    expect(evaluateCoordinationPlan(run.plan, { nodes: run.nodes, facts }).complete).toBe(true);
+    run.facts.licensed = false;
+    expect(await run.merge(result.receipt)).toMatchObject({
+      status: "blocked",
+      reason: "incomplete",
+    });
   });
 });

@@ -189,6 +189,98 @@ describe("versioned internal coordination deliveries", () => {
     expect((await merge(input)).status).toBe("needs_confirmation");
   });
 
+  it("requires a fresh decision when a dissenting report is reviewed again", async () => {
+    const { input, nodes } = await fixture();
+    const dissent = nodes.a!.evidence!;
+    dissent.fields = { stock: 8 };
+    const original = await decide(input);
+    expect(original.choices).toEqual([{ key: "field:stock", nodeKey: "b", ref: "message:b" }]);
+
+    dissent.review!.decision = "rejected";
+    const blocked = await merge({ ...input, confirmation: original });
+    expect(blocked).toMatchObject({
+      status: "blocked",
+      reason: "incomplete",
+      checklist: [
+        { nodeKey: "a", status: "rejected", reason: "evidence" },
+        { nodeKey: "b", status: "accepted" },
+      ],
+    });
+    expect(blocked).not.toHaveProperty("receipt");
+
+    dissent.review = {
+      reviewerId: "second-reviewer",
+      decision: "accepted",
+      version: dissent.version,
+    };
+    expect(await merge({ ...input, confirmation: original })).toMatchObject({
+      status: "blocked",
+      reason: "stale_confirmation",
+    });
+    const fresh = await decide(input);
+    expect(fresh.choices).toEqual(original.choices);
+    expect(fresh.digest).not.toBe(original.digest);
+    expect(await merge({ ...input, confirmation: fresh })).toMatchObject({
+      status: "ready",
+      sources: [{ nodeKey: "a", reviewerId: "second-reviewer" }, { nodeKey: "b" }],
+      conflicts: [
+        {
+          alternatives: [
+            { value: 8, authorId: "bot-a" },
+            { value: 10, authorId: "bot-b" },
+          ],
+        },
+      ],
+      merged: [{ key: "field:stock", nodeKey: "b", value: 10 }],
+    });
+  });
+
+  it("resolves fields and files separately and never overwrites a confirmed choice on replay", async () => {
+    const { input, nodes, acceptFiles } = await fixture();
+    nodes.b!.evidence!.fields = { stock: 12 };
+    await acceptFiles(0, [file("a")]);
+    await acceptFiles(1, [file("b", hash("e"))]);
+    const bothFromB = await decide(input);
+    const confirmation = {
+      ...bothFromB,
+      reason: "Use the physical count with the signed inventory sheet",
+      choices: [
+        { key: "file:inventory.csv", nodeKey: "a", ref: "artifact:a" },
+        { key: "field:stock", nodeKey: "b", ref: "message:b" },
+      ],
+    };
+    const first = await merge({ ...input, confirmation });
+    if (first.status !== "ready") throw new Error("Expected a confirmed delivery");
+    expect(first.merged).toMatchObject([
+      { key: "field:stock", nodeKey: "b", value: 12, authorId: "bot-b" },
+      { key: "file:inventory.csv", nodeKey: "a", value: hash("f"), authorId: "bot-a" },
+    ]);
+    const replay = { ...input, previous: first.receipt };
+    expect(
+      await merge({
+        ...replay,
+        confirmation: { ...confirmation, choices: [...confirmation.choices].reverse() },
+      }),
+    ).toMatchObject({ status: "unchanged", receipt: first.receipt, merged: first.merged });
+    const revised = { ...confirmation, choices: bothFromB.choices };
+    expect(await merge({ ...replay, confirmation: revised })).toMatchObject({
+      status: "blocked",
+      reason: "reopen_required",
+    });
+    const reopened = { ...replay, deliveryVersion: 2 };
+    expect(await merge({ ...reopened, confirmation: revised })).toMatchObject({
+      status: "blocked",
+      reason: "stale_confirmation",
+    });
+    const second = await merge({ ...reopened, confirmation: await decide(reopened) });
+    expect(second).toMatchObject({
+      status: "ready",
+      receipt: { deliveryVersion: 2 },
+      conflicts: first.conflicts,
+      merged: [first.merged[0], { key: "file:inventory.csv", nodeKey: "b", value: hash("e") }],
+    });
+  });
+
   it("binds a human decision to this ticket, plan, run, author and exact source set", async () => {
     const { input, nodes, sources, acceptFiles } = await fixture();
     input.requireConfirmation = true;
