@@ -9,6 +9,7 @@ import type {
   UpdateTicketInput,
 } from "@rakazo/contracts";
 import {
+  isTicketCompletedStatus,
   TICKET_COMMENT_MAX_LENGTH,
   TICKET_DESCRIPTION_MAX_LENGTH,
   TICKET_PRIORITIES,
@@ -36,12 +37,13 @@ import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, MessageCircle } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
-import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId } from "../../lib/query/rpc";
-import { useBoundSpaceId } from "../../lib/query/space-rpc";
+import { SpaceRpcProvider, useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { TicketAttachments } from "./TicketAttachments";
 import { TicketConversations } from "./TicketConversations";
@@ -49,6 +51,7 @@ import { TicketCrewEvaluation } from "./TicketCrewEvaluation";
 import { TicketLinks } from "./TicketLinks";
 import { TicketMoveSpace } from "./TicketMoveSpace";
 import { TicketPlanFields } from "./TicketPlans";
+import { TicketSubtasks } from "./TicketSubtasks";
 import { TicketSummon } from "./TicketSummon";
 import { TicketTimeline } from "./TicketTimeline";
 import type { WorkflowDraft } from "./TicketWorkflowFields";
@@ -66,15 +69,7 @@ function editText(draft: TextDraft | null, saved: string, value: string): TextDr
   return value === base || value === saved ? null : { base, value };
 }
 
-export function TicketDialog({
-  ticket,
-  changing,
-  onChange,
-  bots,
-  groups,
-  onClose,
-  onOpen,
-}: {
+type TicketDialogProps = {
   ticket: Ticket | null;
   changing: boolean;
   onChange: (input: TicketChange) => void;
@@ -82,7 +77,44 @@ export function TicketDialog({
   groups: Group[];
   onClose: () => void;
   onOpen: (id: string) => void;
-}) {
+};
+
+export function TicketDialog(props: TicketDialogProps) {
+  const user = useQueryUserId();
+  const bound = useBoundSpaceId();
+  const space = bound === undefined ? selectedSpaceId() : bound;
+  const { ticket } = props;
+  if (ticket && space && ticket.spaceId !== space)
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) props.onClose();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>当前空间无法查看此任务。</Trans>
+            </DialogTitle>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+    );
+  return (
+    <TicketEditor key={JSON.stringify([user, space, ticket?.spaceId, ticket?.id])} {...props} />
+  );
+}
+
+function TicketEditor({
+  ticket,
+  changing,
+  onChange,
+  bots,
+  groups,
+  onClose,
+  onOpen,
+}: TicketDialogProps) {
   const { t } = useLingui();
   const formId = useId();
   const statuses = useTicketStatusLabels();
@@ -154,7 +186,26 @@ export function TicketDialog({
   const commentsQuery = useQuery({ ...commentsOptions, refetchOnWindowFocus: "always" });
   const comments = commentsQuery.data ?? [];
   const [body, setBody] = useState("");
-  const unsavedInput = textChanged || body.trim() !== "" || Object.keys(workflowDraft).length > 0;
+  const [subtaskDraft, setSubtaskDraft] = useState(false);
+  const [chatDraft, setChatDraft] = useState(false);
+  const [summonDraft, setSummonDraft] = useState(false);
+  const canSummon =
+    ticket &&
+    !ticket.archivedAt &&
+    !ticket.triagePending &&
+    !isTicketCompletedStatus(ticket.status);
+  const [destination, setDestination] = useState<string | null>(null);
+  function openRelated(id: string) {
+    if (unsavedInput) setDestination(id);
+    else onOpen(id);
+  }
+  const unsavedInput =
+    (Boolean(canSummon) && summonDraft) ||
+    textChanged ||
+    subtaskDraft ||
+    chatDraft ||
+    body.trim() !== "" ||
+    Object.keys(workflowDraft).length > 0;
   const saving = useSave({
     save: async (_input, rpc) => {
       if (ticket)
@@ -595,15 +646,38 @@ export function TicketDialog({
                   ) : null}
                 </FieldGroup>
               </form>
+              <SpaceRpcProvider spaceId={ticket.spaceId}>
+                <TicketSubtasks
+                  ticketId={ticket.id}
+                  archived={Boolean(ticket.archivedAt)}
+                  onOpen={openRelated}
+                  onDirty={setSubtaskDraft}
+                />
+              </SpaceRpcProvider>
               <TicketAttachments ticketId={ticket.id} />
-              <TicketLinks ticketId={ticket.id} onOpen={onOpen} />
+              <TicketLinks ticketId={ticket.id} onOpen={openRelated} />
               <TicketCrewEvaluation
                 ticketId={ticket.id}
                 crewId={ticket.assigneeGroupId}
                 groups={groups}
               />
-              <TicketSummon ticketId={ticket.id} bots={bots} groups={groups} />
-              <TicketConversations ticketId={ticket.id} bots={bots} />
+              <SpaceRpcProvider spaceId={ticket.spaceId}>
+                {canSummon ? (
+                  <TicketSummon
+                    ticketId={ticket.id}
+                    spaceId={ticket.spaceId}
+                    bots={bots}
+                    groups={groups}
+                    onDirty={setSummonDraft}
+                  />
+                ) : null}
+                <TicketConversations
+                  ticketId={ticket.id}
+                  spaceId={ticket.spaceId}
+                  bots={bots}
+                  onDirty={setChatDraft}
+                />
+              </SpaceRpcProvider>
               <TicketTimeline ticketId={ticket.id} />
               <div data-testid="ticket-comments" className="space-y-3 border-t pt-4">
                 {comments.map((row) => (
@@ -737,6 +811,17 @@ export function TicketDialog({
             </FieldGroup>
           </form>
         )}
+        {destination ? (
+          <ConfirmDialog
+            title={t`放弃未保存的内容并打开其他任务？`}
+            confirmLabel={t`放弃并打开`}
+            onCancel={() => setDestination(null)}
+            onConfirm={() => {
+              setDestination(null);
+              onOpen(destination);
+            }}
+          />
+        ) : null}
         {shownError ? <Notice tone="error">{shownError}</Notice> : null}
       </DialogContent>
     </Dialog>

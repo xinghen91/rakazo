@@ -1,13 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Group } from "@rakazo/contracts";
-import { Button, OptionSelect, SectionHeading, Spinner, Textarea } from "@rakazo/ui-web";
+import { Button, OptionSelect, SectionHeading, Spinner, Textarea, toast } from "@rakazo/ui-web";
 import { useId, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
-
-const SUMMON_NONE = "";
 
 /**
  * Ask an agent or a crew to look at this ticket now. As in HiFox, the run starts in the
@@ -17,43 +14,48 @@ export function TicketSummon({
   ticketId,
   bots,
   groups,
+  spaceId,
+  onDirty,
 }: {
   ticketId: string;
-  bots: Bot[];
-  groups: Group[];
+  bots: Pick<Bot, "id" | "spaceId" | "name" | "archivedAt">[];
+  groups: Pick<Group, "id" | "spaceId" | "name" | "archivedAt">[];
+  spaceId: string;
+  onDirty: (dirty: boolean) => void;
 }) {
   const { t } = useLingui();
-  const navigate = useNavigate();
   const queries = useSpaceQueries();
   const pickerId = useId();
   const [target, setTarget] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState(false);
   const choices = [
-    ...bots.map(({ id, name }) => ({ value: `bot:${id}`, label: name })),
-    ...groups.map(({ id, name }) => ({ value: `group:${id}`, label: t`${name} (crew)` })),
+    ...bots
+      .filter((bot) => bot.spaceId === spaceId && !bot.archivedAt)
+      .map(({ id, name }) => ({ value: `bot:${id}`, label: name, executor: { botId: id } })),
+    ...groups
+      .filter((group) => group.spaceId === spaceId && !group.archivedAt)
+      .map(({ id, name }) => ({
+        value: `group:${id}`,
+        label: t`${name} (crew)`,
+        executor: { groupId: id },
+      })),
   ];
   const summon = useSave({
     save: (input: { botId: string } | { groupId: string }, rpc) =>
       rpc.tickets.summon({ ticketId, ...input, message: message.trim() || undefined }),
-    stale: [queries.tickets.timeline.key()],
-    failed: t`Could not summon an agent`,
-    onSaved: (result) => {
+    stale: [queries.tickets.timeline.key(), queries.tickets.conversations.key()],
+    onSaved: () => {
       setMessage("");
+      setTarget(null);
+      onDirty(false);
       setExpanded(false);
-      navigate(`/app/${encodeURIComponent(result.botId)}`);
+      toast.success(t`已召唤，可在任务动态中查看记录。`);
     },
   });
 
-  const selected = choices.some((choice) => choice.value === target) ? target : SUMMON_NONE;
-  const parsed = target ? target.split(":") : null;
-  const executor =
-    parsed?.[0] === "bot" && parsed[1]
-      ? { botId: parsed[1] }
-      : parsed?.[0] === "group" && parsed[1]
-        ? { groupId: parsed[1] }
-        : null;
-
+  const selected = choices.find((choice) => choice.value === target);
+  if (target && !selected) setTarget(null);
   return (
     <section className="space-y-3 border-t pt-3" data-testid="ticket-summon">
       <div className="flex items-center justify-between gap-2">
@@ -69,8 +71,11 @@ export function TicketSummon({
           <OptionSelect
             aria-label={t`Who to ask`}
             placeholder={t`Choose an agent or crew`}
-            value={selected}
-            onValueChange={setTarget}
+            value={selected?.value ?? null}
+            onValueChange={(value) => {
+              summon.reset();
+              setTarget(value);
+            }}
             disabled={summon.pending}
             options={choices}
           />
@@ -78,19 +83,25 @@ export function TicketSummon({
             id={`${pickerId}-message`}
             aria-label={t`What to ask`}
             value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            onChange={(event) => {
+              summon.reset();
+              setMessage(event.target.value);
+              onDirty(Boolean(event.target.value.trim()));
+            }}
             placeholder={t`What should it look at on this ticket?`}
             maxLength={4_000}
             rows={2}
             disabled={summon.pending}
           />
-          {summon.error ? <Notice tone="error">{errorText(summon.error)}</Notice> : null}
+          {summon.error ? (
+            <Notice tone="error">{errorText(summon.error, t`Could not summon an agent`)}</Notice>
+          ) : null}
           <div className="flex justify-end gap-2">
             {summon.pending ? <Spinner /> : null}
             <Button
               size="sm"
-              disabled={summon.pending || !executor}
-              onClick={() => executor && summon.run(executor)}
+              disabled={summon.pending || !selected}
+              onClick={() => selected && summon.run(selected.executor)}
             >
               <Trans>Start</Trans>
             </Button>
