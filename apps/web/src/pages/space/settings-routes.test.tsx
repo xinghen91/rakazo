@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { spaceChanged } from "../../lib/query/space-changes";
 import { OrgTaskSettingsPage } from "./OrgTaskSettings";
 
 const rootPath = "/app/board/settings";
@@ -21,6 +22,7 @@ let coordination: (
   input: unknown,
 ) => Response | Promise<Response>;
 let cleanup: () => void;
+let client: QueryClient;
 
 beforeEach(() => {
   i18n.load("en", {});
@@ -98,7 +100,7 @@ async function mount(path: string, boardEnabled = true) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   cleanup = () => {
     act(() => root.unmount());
     client.clear();
@@ -518,6 +520,131 @@ it.each([
     expect(host.textContent).toContain("验收 拟定清单");
   },
 );
+
+const evidenceFile = {
+  artifactId: "hidden-file",
+  botId: "hidden-agent",
+  name: "采购清单.csv",
+  fileVersion: 3,
+  size: 3,
+  // SHA-256 of the three bytes "abc".
+  sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+};
+const withFile = {
+  ...assignment,
+  evidence: { ...assignment.evidence, files: [evidenceFile] },
+};
+
+function captureDownloads() {
+  const rpc = globalThis.fetch;
+  const request = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    typeof input === "string" && input.startsWith("/api/artifacts/")
+      ? request(input, init)
+      : rpc(input, init),
+  );
+  const create = vi.fn(() => "blob:reviewed");
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = create;
+      static override revokeObjectURL = vi.fn();
+    },
+  );
+  const downloads: string[] = [];
+  const anchor = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push(this.download);
+  });
+  onTestFinished(() => {
+    anchor.mockRestore();
+  });
+  return { request, create, downloads };
+}
+
+it("downloads only the reviewed bytes in the inspected space and preserves the review version", async () => {
+  const { request, create, downloads } = captureDownloads();
+  const writes: unknown[] = [];
+  await savedPlan(
+    () => ({ ...draft, execution: { ...execution, assignments: [withFile] } }),
+    (_path, input) => {
+      writes.push(input);
+      return Response.json({ json: { ...draft, execution: { ...execution, revision: 8 } } });
+    },
+  );
+  await click(action("验收"));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("采购明细原文");
+  expect(dialog.textContent).toContain(evidenceFile.name);
+  expect(dialog.textContent).toMatch(/版本\s*3/);
+  expect(dialog.textContent).toContain("3 B");
+  expect(dialog.textContent).not.toContain(evidenceFile.sha256);
+  expect(dialog.textContent).not.toContain("hidden-");
+  expect(request).not.toHaveBeenCalled();
+  await fill(document.body, "reason", "核对清单");
+  request.mockResolvedValueOnce(new Response("abd"));
+  await click(action("下载"));
+  await vi.waitFor(() => expect(action("重新下载")).toBeTruthy());
+  expect(request.mock.calls[0]?.[0]).toBe("/api/artifacts/hidden-file?botId=hidden-agent");
+  expect(new Headers(request.mock.calls[0]?.[1]?.headers).get("x-rakazo-space-id")).toBe("b");
+  expect(create).not.toHaveBeenCalled();
+  expect(action("通过验收")?.disabled).toBe(true);
+  expect(action("退回")?.disabled).toBe(true);
+  request.mockResolvedValueOnce(Response.json({ error: "hidden-storage-path" }, { status: 403 }));
+  await click(action("重新下载"));
+  expect(dialog.textContent).not.toContain("hidden-");
+  expect(dialog.textContent).toContain("未能核验文件");
+  expect(downloads).toEqual([]);
+  request.mockResolvedValueOnce(new Response("abc"));
+  await click(action("重新下载"));
+  await vi.waitFor(() => expect(downloads).toEqual([evidenceFile.name]));
+  expect(create).toHaveBeenCalledOnce();
+  expect(action("通过验收")?.disabled).toBe(false);
+  await click(action("通过验收"));
+  expect(writes).toEqual([
+    {
+      id: draft.id,
+      revision: 7,
+      requestId: expect.any(String),
+      nodeKey: "buy",
+      round: 2,
+      version: assignment.evidence.version,
+      decision: "accepted",
+      reason: "核对清单",
+    },
+  ]);
+});
+
+it("closes an obsolete review and cancels the pending download on an artifact signal", async () => {
+  const { request, create } = captureDownloads();
+  const pending = deferred<Response>();
+  request.mockReturnValueOnce(pending.promise);
+  let current: unknown = withFile;
+  const write = vi.fn();
+  const host = await savedPlan(
+    () => ({ ...draft, execution: { ...execution, assignments: [current] } }),
+    write,
+  );
+  await click(action("验收"));
+  await fill(document.body, "reason", "核对清单");
+  await click(action("下载"));
+  expect(action("通过验收")?.disabled).toBe(true);
+  current = { ...withFile, filesInvalid: true };
+  await act(async () => spaceChanged("artifacts", client));
+  await settle();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  pending.resolve(new Response("abc"));
+  await settle();
+  expect(create).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("附件无法核验");
+  expect(host.textContent).not.toContain(evidenceFile.name);
+  expect(action("验收")?.disabled).toBe(true);
+  await click(action("验收"));
+  expect(action("通过验收")).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+});
 
 it("refreshes blocked and non-reviewable runs without exposing evidence or offering approval", async () => {
   let state: unknown = { ...execution, blocked: "triage" };

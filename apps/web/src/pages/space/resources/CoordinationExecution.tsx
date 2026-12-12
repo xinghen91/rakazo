@@ -87,6 +87,8 @@ export function CoordinationExecution(props: ExecutionProps & { invalid: boolean
       a.review,
       a.status,
       a.evidence?.version,
+      a.filesInvalid,
+      a.evidence?.files,
     ]),
   ]);
   return <ExecutionControls key={snapshot} {...props} />;
@@ -155,7 +157,7 @@ function ExecutionControls({
     if (intent.action === "start") input = { ...base, confirmed: true };
     else if (intent.action === "review") {
       const { nodeKey, round, evidence } = intent.assignment;
-      if (!decision || !evidence || !dispatchable) return;
+      if (!decision || !evidence || intent.assignment.filesInvalid || !dispatchable) return;
       input = { ...base, nodeKey, round, version: evidence.version, decision, reason };
     } else input = { ...base, action: intent.action, reason };
     const prior = command.input;
@@ -230,16 +232,17 @@ function ExecutionControls({
               : item.status
                 ? labels.run[item.status]
                 : t`运行状态不可用`;
-            const canReview =
+            const reviewableRound =
               dispatchable &&
               !item.review &&
               item.status === "completed" &&
-              item.evidence?.text.trim() &&
-              /^[a-f0-9]{64}$/.test(item.evidence.version) &&
               names.has(item.nodeKey) &&
               !execution.assignments.some(
                 (other) => other.nodeKey === item.nodeKey && other.round > item.round,
               );
+            const hasResult = item.evidence?.text.trim() || item.evidence?.files?.length;
+            const canReview =
+              reviewableRound && hasResult && /^[a-f0-9]{64}$/.test(item.evidence!.version);
             return (
               <SettingsRow
                 key={item.ticketId}
@@ -248,10 +251,10 @@ function ExecutionControls({
                 control={
                   <>
                     <span className="text-body-sm">{status}</span>
-                    {canReview ? (
+                    {canReview || (reviewableRound && item.filesInvalid) ? (
                       <Button
                         variant="secondary"
-                        disabled={busy}
+                        disabled={busy || item.filesInvalid}
                         onClick={() => open({ action: "review", assignment: item })}
                       >
                         {labels.action.review}
@@ -260,7 +263,13 @@ function ExecutionControls({
                   </>
                 }
               >
-                {!item.review && item.status === "completed" && !item.evidence?.text.trim() ? (
+                {item.filesInvalid ? (
+                  <Notice tone="warning">
+                    <Trans>
+                      附件无法核验，暂不能验收。请刷新调度详情，或请提交人重新提供附件。
+                    </Trans>
+                  </Notice>
+                ) : !item.review && item.status === "completed" && !hasResult ? (
                   <p className="text-body-sm text-muted-foreground">
                     <Trans>尚无可核验的结果，请刷新。</Trans>
                   </p>

@@ -44,12 +44,44 @@ export async function uploadArtifactFile(
   ).then((response) => response.json());
 }
 
-export async function fetchArtifactBlob(target: ArtifactTarget, artifactId: string): Promise<Blob> {
+function artifactPath(target: ArtifactTarget, artifactId: string) {
   const params = new URLSearchParams(target);
-  const response = await fetch(`/api/artifacts/${encodeURIComponent(artifactId)}?${params}`, {
+  return `/api/artifacts/${encodeURIComponent(artifactId)}?${params}`;
+}
+
+export async function fetchArtifactBlob(target: ArtifactTarget, artifactId: string): Promise<Blob> {
+  const response = await fetch(artifactPath(target, artifactId), {
     headers: withSpaceHeaders(),
   });
   return (await readArtifactResponse(response)).blob();
+}
+
+/** A review pins the bytes to the inspected space, even when chat has another space selected. */
+export async function downloadVerifiedArtifact(
+  spaceId: string,
+  file: { artifactId: string; botId: string; name: string; size: number; sha256: string },
+  signal: AbortSignal,
+) {
+  if (!spaceId || !crypto.subtle) return false;
+  const response = await fetch(artifactPath({ botId: file.botId }, file.artifactId), {
+    headers: withSpaceHeaders(undefined, spaceId),
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) {
+    recheckSessionOnUnauthorized(response.status);
+    return false;
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength !== file.size || signal.aborted) return false;
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  const actual = Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  if (actual !== file.sha256 || signal.aborted) return false;
+  downloadBlob(file.name, new Blob([bytes], { type: "application/octet-stream" }));
+  return true;
 }
 
 async function readArtifactResponse(response: Response): Promise<Response> {

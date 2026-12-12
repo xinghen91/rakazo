@@ -175,15 +175,20 @@ it("does not cancel an unobserved routine read owned by chat synchronization", a
   client.clear();
 });
 
-it("refreshes the open coordination plan on run changes and its history on board changes", async () => {
+it("refreshes the open coordination plan for attachments and runs, and its history for board changes", async () => {
   const client = new QueryClient();
   const detail = key("coordination", "get"),
     history = key("coordination", "list");
-  client.setQueryData(detail, {});
   client.setQueryData(history, []);
-  await spaceChanged("runs", client);
-  expect(client.getQueryState(detail)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(history)?.isInvalidated).toBe(false);
+  const artifacts = key("artifacts", "listSpace");
+  for (const event of ["runs", "artifacts"] as const) {
+    client.setQueryData(detail, {});
+    client.setQueryData(artifacts, []);
+    await spaceChanged(event, client);
+    expect(client.getQueryState(detail)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(history)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(artifacts)?.isInvalidated).toBe(event === "artifacts");
+  }
   client.setQueryData(detail, {});
   await spaceChanged("board", client);
   expect(client.getQueryState(detail)?.isInvalidated).toBe(true);

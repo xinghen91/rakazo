@@ -1,11 +1,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ReviewCoordination } from "@rakazo/contracts";
+import { formatFileSize } from "@rakazo/core";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import { Button, Field, FieldLabel, FormActions, Textarea } from "@rakazo/ui-web";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
 import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
+import { downloadVerifiedArtifact } from "../../../lib/pages/artifact-open";
+import { useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { errorCode } from "../../../lib/query/user-error";
 import type { Intent } from "./CoordinationExecution";
 import type { PlanDraft } from "./CoordinationReview";
@@ -31,11 +34,47 @@ export function CoordinationExecutionDialog({
   close: () => void;
   submit: (reason: string, decision?: ReviewCoordination["decision"]) => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const id = useId();
   const [reason, setReason] = useState("");
   const { action } = intent;
   const assignment = intent.action === "review" ? intent.assignment : undefined;
+  const spaceId = useBoundSpaceId();
+  const files = assignment?.evidence?.files ?? [];
+  const [downloading, setDownloading] = useState<string>();
+  const [failed, setFailed] = useState(new Set<string>());
+  const transfer = useRef<AbortController | null>(null);
+  useEffect(() => () => transfer.current?.abort(), []);
+  async function download(file: (typeof files)[number]) {
+    if (transfer.current || disabled || !spaceId || assignment?.filesInvalid) return;
+    const controller = new AbortController();
+    transfer.current = controller;
+    setDownloading(file.artifactId);
+    let verified = false;
+    try {
+      verified = await downloadVerifiedArtifact(spaceId, file, controller.signal);
+    } catch {
+      // Network and storage errors may include internal paths. Only show a local retry prompt.
+      verified = false;
+    } finally {
+      transfer.current = null;
+      if (!controller.signal.aborted) {
+        setDownloading(undefined);
+        setFailed((prior) => {
+          const next = new Set(prior);
+          if (verified) next.delete(file.artifactId);
+          else next.add(file.artifactId);
+          return next;
+        });
+      }
+    }
+  }
+  const unavailable = assignment?.filesInvalid || (files.length > 0 && !spaceId);
+  // A file-only report can include the full checksums in its fallback text.
+  const report = files.reduce(
+    (text, file) => text.replaceAll(file.sha256, "…"),
+    assignment?.evidence?.text ?? "",
+  );
   const node = plan.nodes.find((n) => n.key === assignment?.nodeKey);
   const checks = plan.rules.filter(
     (rule) => Array.isArray(node?.checks) && node.checks.includes(rule.id),
@@ -60,7 +99,12 @@ export function CoordinationExecutionDialog({
   };
   const note = reason.trim();
   const sensitive = scrubMonitoringText(note) !== note;
-  const locked = disabled || (action !== "start" && (!note || sensitive));
+  const locked =
+    disabled ||
+    unavailable ||
+    !!downloading ||
+    failed.size > 0 ||
+    (action !== "start" && (!note || sensitive));
   return (
     <OverlayDialog size="lg" onClose={close} closeDisabled={pending} title={title}>
       <div className="space-y-4 break-words">
@@ -86,11 +130,53 @@ export function CoordinationExecutionDialog({
                 />
               ))}
             </SettingsGroup>
-            <SettingsGroup title={t`结果原文`}>
-              <p className="max-h-64 overflow-auto whitespace-pre-wrap px-4 py-3 text-body-sm">
-                {scrubMonitoringText(assignment.evidence?.text ?? "")}
-              </p>
-            </SettingsGroup>
+            {report.trim() ? (
+              <SettingsGroup title={t`结果原文`}>
+                <p className="max-h-64 overflow-auto whitespace-pre-wrap px-4 py-3 text-body-sm">
+                  {scrubMonitoringText(report)}
+                </p>
+              </SettingsGroup>
+            ) : null}
+            {unavailable ? (
+              <Notice tone="warning">
+                <Trans>附件无法核验，请返回并刷新调度详情。</Trans>
+              </Notice>
+            ) : files.length ? (
+              <SettingsGroup title={t`已核验附件`}>
+                {files.map((file) => (
+                  <SettingsRow
+                    key={file.artifactId}
+                    label={<span className="wrap-anywhere">{scrubMonitoringText(file.name)}</span>}
+                    description={
+                      <>
+                        <Trans>版本</Trans> {file.fileVersion}
+                        <span className="ms-3">{formatFileSize(file.size, i18n.locale)}</span>
+                      </>
+                    }
+                    control={
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={disabled || !!downloading}
+                        onClick={() => void download(file)}
+                      >
+                        {downloading === file.artifactId
+                          ? t`正在核验`
+                          : failed.has(file.artifactId)
+                            ? t`重新下载`
+                            : t`下载`}
+                      </Button>
+                    }
+                  >
+                    {failed.has(file.artifactId) ? (
+                      <Notice tone="error">
+                        <Trans>未能核验文件，已停止下载和验收。请重试或返回刷新调度详情。</Trans>
+                      </Notice>
+                    ) : null}
+                  </SettingsRow>
+                ))}
+              </SettingsGroup>
+            ) : null}
           </>
         ) : (
           <p className="font-medium">{scrubMonitoringText(plan.title)}</p>
