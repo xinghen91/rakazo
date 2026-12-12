@@ -4,7 +4,12 @@ import { createTicket, createTicketChangeNotifier, wakeRun } from "@rakazo/adapt
 import type { Actor, LabFeature } from "@rakazo/contracts";
 import { disabledBuiltinToolSet, hasLab, resolveLabs, ticketRef } from "@rakazo/contracts";
 import type { CoordinationPlan, CoordinationState } from "@rakazo/core";
-import { ACTIVE_RUN_STATUSES, ClientError, evaluateCoordinationPlan } from "@rakazo/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  ClientError,
+  coordinationDueBlock,
+  evaluateCoordinationPlan,
+} from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { BoardEvents, Prisma, PrismaClient } from "@rakazo/db";
 import {
@@ -14,6 +19,7 @@ import {
   readJsonColumn,
   recordTicketEvent,
   resolveTicketWorkflow,
+  TransactionConflictError,
   withTransactionRetry,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -63,6 +69,14 @@ function digest(value: unknown) {
 
 function conflict(): never {
   throw new ClientError("CONFLICT", "This dispatch no longer matches its original ticket or run.");
+}
+
+// A lock or a later sibling may have taken the transaction past an earlier
+// decision's cutoff. Roll back before any wake. The transaction retry will
+// evaluate the expired branch as waiting and keep independent branches ready.
+export function assertDispatchStillTimely(due: string | undefined) {
+  if (coordinationDueBlock(due))
+    throw new TransactionConflictError("The node's delivery deadline changed its eligibility.");
 }
 
 function prepare(input: CoordinationDispatch) {
@@ -140,6 +154,7 @@ function prepare(input: CoordinationDispatch) {
   ]);
   return {
     title: node.title,
+    due: node.due,
     decision: evaluation.decisions[nodeKey]!,
     description,
     fingerprint,
@@ -297,7 +312,7 @@ export async function dispatchInTransaction(
 ) {
   const scope = { spaceId, userId };
   const { rootTicketId, nodeKey, botId, planVersion, round, idempotencyKey } = input;
-  const { title, decision, description, fingerprint, planHash, predecessors } = prepare(input);
+  const { title, due, decision, description, fingerprint, planHash, predecessors } = prepare(input);
   const sourceKey = `coordination/${digest([spaceId, idempotencyKey])}`;
   await authorize(tx, scope, botId, deps.deploymentLabs);
   const root = await rootTicket(tx, scope, rootTicketId);
@@ -395,6 +410,7 @@ export async function dispatchInTransaction(
     await tx.$queryRaw`SELECT id FROM tickets WHERE "spaceId" = ${spaceId}
           AND "boardId" = ${boardId} AND id = ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
   }
+  assertDispatchStillTimely(due);
   const assignment = await assign(tx, deps, scope, {
     boardId,
     sourceKey,
@@ -493,5 +509,6 @@ export async function dispatchInTransaction(
     kind: "linked",
     metadata: { ...metadata, direction: "child", targetId: ticketId },
   });
+  assertDispatchStillTimely(due);
   return { created: true, ...assignment };
 }

@@ -1,3 +1,4 @@
+import { IsoDate } from "@rakazo/contracts";
 import { isValue } from "./contract.js";
 import { checkEvidence } from "./evidence.js";
 import { preparePlan } from "./plan.js";
@@ -15,8 +16,19 @@ import type {
 
 type Proposal = { key: string; evidence: CoordinationEvidence };
 
+/** Only an absolute delivery deadline can gate dispatch. Never interpret a relative
+ * instruction against the time a paused plan is opened or resumed. */
+export function coordinationDueBlock(due: string | undefined, now = Date.now()) {
+  if (due === undefined) return null;
+  const parsed = IsoDate.safeParse(due.trim());
+  const deadline = parsed.success ? Date.parse(parsed.data) : NaN;
+  if (!Number.isFinite(deadline)) return "due_unresolved";
+  return now >= deadline ? "due_elapsed" : null;
+}
+
 function evaluate(plan: CoordinationPlan, state: CoordinationState, proposal?: Proposal) {
   const { order, rules, needs } = preparePlan(plan);
+  const now = Date.now();
   const values = new Map<string, CoordinationValue>();
   for (const fact of plan.facts) {
     const value =
@@ -71,8 +83,11 @@ function evaluate(plan: CoordinationPlan, state: CoordinationState, proposal?: P
 
     if (status === "blocked") return { status: "waiting", reason: status };
     if (!candidate && status !== "accepted") {
-      if (status === "pending" || status === "ready")
+      if (status === "pending" || status === "ready") {
+        const reason = coordinationDueBlock(node.due, now);
+        if (reason) return { status: "waiting", reason };
         return { status: "ready", reason: "eligible" };
+      }
       return { status: "waiting", reason: status };
     }
     const evidence = candidate ? candidate.evidence : current?.evidence;

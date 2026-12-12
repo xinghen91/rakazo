@@ -43,6 +43,8 @@ function useExecutionLabels() {
       workflow: t`主工单的工作流不允许派工，请检查任务类型与状态。`,
     },
     waiting: new Map([
+      ["due_elapsed", t`已超过交付期限，请确认新的时间后重新规划。`],
+      ["due_unresolved", t`交付时间不明确，请补充日期、时间和时区后重新规划。`],
       ["ticket_get", t`Agent 无法读取工单`],
       ["ticket_comment", t`Agent 无法回报工单结果`],
       ["quota", t`可用额度不足`],

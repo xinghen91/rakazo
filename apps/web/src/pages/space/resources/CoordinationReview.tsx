@@ -37,6 +37,8 @@ function PlanNodes({ plan, decisions, execution }: PlanDraft) {
     ["failed", t`运行失败`],
     ["canceled", t`运行已取消`],
     ["dependencies", t`等待前置节点的结果`],
+    ["due_elapsed", t`已超过交付期限，暂停派发此节点。`],
+    ["due_unresolved", t`交付时间不明确，请补充日期、时间和时区。`],
     ["unknown_condition", t`缺少判断适用条件所需的信息`],
     ["condition_false", t`不符合适用条件`],
     ["guard_failed", t`未满足限制条件`],
@@ -89,6 +91,14 @@ function PlanNodes({ plan, decisions, execution }: PlanDraft) {
                 </span>{" "}
                 {scrubMonitoringText(node.output)}
               </p>
+              {typeof node.due === "string" ? (
+                <p>
+                  <span className="mr-2 text-muted-foreground">
+                    <Trans>交付期限</Trans>
+                  </span>{" "}
+                  {scrubMonitoringText(node.due)}
+                </p>
+              ) : null}
               {dependencies.size > 0 ? (
                 <p>
                   <span className="mr-2 text-muted-foreground">

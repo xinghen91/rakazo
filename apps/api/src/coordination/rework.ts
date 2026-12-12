@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ReworkCoordination as ReworkRequest } from "@rakazo/contracts";
 import type { CoordinationPlan, CoordinationState } from "@rakazo/core";
-import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
+import { ClientError, coordinationDueBlock, evaluateCoordinationPlan } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   currentDbContext,
@@ -305,6 +305,8 @@ export async function planReworkInTransaction(
     const excluded = match?.excluded.find((candidate) => candidate.botId === botId);
     return blocked(excluded?.reason ?? "agent", excluded?.missingCapabilities);
   }
+  const dueBlock = coordinationDueBlock(node.due);
+  if (dueBlock) return blocked(dueBlock);
   if (Date.now() >= deadline.getTime()) return { status: "manual", reason: "time_budget" } as const;
   const round = previous.round + 1;
   const key = [spaceId, rootTicketId, planVersion, nodeKey, round];

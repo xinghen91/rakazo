@@ -9,7 +9,7 @@ import { bestEffort } from "@rakazo/logging";
 import { mcpStdioPolicy } from "../integrations/mcp-servers.js";
 import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
-import { dispatchInTransaction } from "./dispatch.js";
+import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { readProgress } from "./execution.js";
 import { planReworkInTransaction } from "./rework.js";
 
@@ -106,6 +106,15 @@ export async function applyRework(deps: RouterDeps, actor: Actor, request: Rewor
           },
           select: { id: true },
         });
+        const { plan, nodeKey } = planned.dispatch;
+        assertDispatchStillTimely(plan.nodes.find((node) => node.key === nodeKey)!.due);
+        if (policy && Date.now() >= Date.parse(policy.deadline))
+          throw new ClientError(
+            "CONFLICT",
+            "The time allowed for another round has elapsed.",
+            "COORDINATION_REWORK_BLOCKED",
+            { details: { reason: "time_budget" } },
+          );
         return receipt.runId;
       },
       { timeout: 20000 },

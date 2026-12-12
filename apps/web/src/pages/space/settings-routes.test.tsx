@@ -770,6 +770,8 @@ it("ignores a late start after leaving the plan and switching spaces", async () 
 it.each([
   ["ticket_get", "无法读取工单"],
   ["ticket_comment", "无法回报工单结果"],
+  ["due_elapsed", "已超过交付期限"],
+  ["due_unresolved", "交付时间不明确"],
 ])(
   "explains a disabled %s on the affected node without displaying the tool key",
   async (reason, message) => {

@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type { ReworkCoordination } from "@rakazo/contracts";
+import { coordinationDueBlock } from "@rakazo/core";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import {
   Button,
@@ -30,6 +31,7 @@ type Candidate = {
   cause: ReworkCoordination["cause"];
   title: string;
   ambiguous: boolean;
+  due?: string;
 };
 
 function currentFailures(draft: Props["draft"]) {
@@ -57,6 +59,7 @@ function currentFailures(draft: Props["draft"]) {
       item,
       cause,
       title: scrubMonitoringText(node?.title ?? ""),
+      due: typeof node?.due === "string" ? node.due : undefined,
       ambiguous: !node || ambiguous.has(item.nodeKey),
     });
   }
@@ -79,7 +82,7 @@ export function CoordinationRework({ draft, spaceName, refresh }: Props) {
     execution.blocked,
     execution.rootTicketId,
     execution.retryPolicy,
-    candidates.map(({ item, title, ambiguous }) => [
+    candidates.map(({ item, title, ambiguous, due }) => [
       item.nodeKey,
       item.ticketId,
       item.runId,
@@ -91,6 +94,7 @@ export function CoordinationRework({ draft, spaceName, refresh }: Props) {
       item.filesInvalid,
       item.evidence?.version,
       title,
+      due,
       ambiguous,
     ]),
   ]);
@@ -127,11 +131,16 @@ function ReworkPanel({
   const deadline = Date.parse(policy?.deadline ?? "");
   const [checkedAt, setCheckedAt] = useState(Date.now);
   const expired = checkedAt >= deadline;
+  const nextCheck = Math.min(
+    ...[deadline, ...candidates.map(({ due }) => Date.parse(due ?? ""))].filter(
+      (at) => Number.isFinite(at) && at > checkedAt,
+    ),
+  );
   useTimeout(
     () => setCheckedAt(Date.now()),
-    !Number.isFinite(deadline) || expired
+    !Number.isFinite(nextCheck) || expired
       ? null
-      : Math.min(Math.max(0, deadline - Date.now()), 2_147_483_647),
+      : Math.min(Math.max(0, nextCheck - Date.now()), 2_147_483_647),
     checkedAt,
   );
 
@@ -139,7 +148,7 @@ function ReworkPanel({
   const [done, setDone] = useState(false);
   const [conflict, setConflict] = useState(false);
   const labels = { failed: t`运行失败`, rejected: t`已退回`, stale: t`验收依据已变更` };
-  function refusal({ item, cause, ambiguous }: Candidate) {
+  function refusal({ item, cause, ambiguous, due }: Candidate) {
     if (!spaceId) return t`无法确认当前空间，请重新打开计划。`;
     if (item.filesInvalid) return t`附件无法核验，请刷新调度详情。`;
     if (execution.phase !== "active") return t`调度未运行，不能发起新一轮。`;
@@ -153,6 +162,9 @@ function ReworkPanel({
     )
       return t`缺少有效的重试策略，请人工处理。`;
     if (expired || Date.now() >= deadline) return t`已超过重试截止时间，请人工处理。`;
+    const blockedByDate = coordinationDueBlock(due);
+    if (blockedByDate === "due_elapsed") return t`已超过交付期限，请重新规划。`;
+    if (blockedByDate === "due_unresolved") return t`交付时间不明确，请补充日期、时间和时区。`;
     // The first attempt is round one, before any retries have been used.
     if (item.round > policy.maxRetries) return t`已达到重试上限，请人工处理。`;
     if (

@@ -104,7 +104,7 @@ export function transition(row: Row, log: Progress, input: Command) {
       "COORDINATION_CHANGED",
       { details: { revision: row.controlRevision || row.revision } },
     );
-  if ("confirmed" in input && input.retryPolicy) {
+  if (action === "start" && "confirmed" in input && input.retryPolicy) {
     log.retryPolicy = {
       ...input.retryPolicy,
       deadline: new Date(Date.now() + input.retryPolicy.minutes * 60000).toISOString(),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CoordinationNode, CoordinationPlan, CoordinationRule } from "./index.js";
 import {
   buildCoordinationPrompt,
@@ -43,6 +43,54 @@ const branch: CoordinationPlan = {
   rules: [rule],
   nodes: [{ ...first, condition: "R" }, last],
 };
+
+describe("business delivery deadlines", () => {
+  const due = "2026-12-13T09:30:00+08:00";
+  const cutoff = Date.parse("2026-12-13T01:30:00Z");
+  const timed = {
+    ...plan,
+    nodes: [
+      { ...first, due },
+      last,
+      { ...first, key: "C", output: "Independent", due: "2026-12-13T01:31:00Z" },
+      { ...first, key: "D", output: "Unscheduled" },
+    ],
+  };
+
+  it("closes only the due branch at the exact instant and holds its successor", () => {
+    vi.useFakeTimers({ now: cutoff - 1 });
+    expect(evaluateCoordinationPlan(timed).ready).toEqual(["A", "C", "D"]);
+    vi.setSystemTime(cutoff);
+    const result = evaluateCoordinationPlan(timed);
+    expect(result.ready).toEqual(["C", "D"]);
+    expect(result.decisions.A).toEqual({ status: "waiting", reason: "due_elapsed" });
+    expect(result.decisions.B).toMatchObject({ reason: "dependencies", dependencies: ["A"] });
+    expect(result.complete).toBe(false);
+  });
+
+  it.each(["in 15 minutes", "2026-12-13", "2026-12-13T09:30:00", "2026-02-30T09:30:00Z"])(
+    "holds ambiguous or invalid due %s without inferring a timezone or relative start",
+    (value) => {
+      const result = evaluateCoordinationPlan({ ...plan, nodes: [{ ...first, due: value }, last] });
+      expect(result.decisions.A).toEqual({ status: "waiting", reason: "due_unresolved" });
+    },
+  );
+
+  it("keeps work in progress, reviews, and accepted outputs intact after the cutoff", () => {
+    vi.useFakeTimers({ now: cutoff + 1 });
+    for (const status of ["running", "review", "failed", "canceled"] as const) {
+      const result = evaluateCoordinationPlan(timed, { nodes: { A: { status } } });
+      expect(result.decisions.A?.reason).toBe(status);
+      expect(result.ready).not.toContain("A");
+    }
+    const accepted = evaluateCoordinationPlan(timed, { nodes: { A: { status: "accepted" } } });
+    expect(accepted.accepted).toEqual(["A"]);
+    expect(accepted.ready).toContain("B");
+    expect(
+      evaluateCoordinationPlan(timed, { nodes: { A: { status: "ready" } } }).decisions.A,
+    ).toMatchObject({ reason: "due_elapsed" });
+  });
+});
 
 describe("plan contract", () => {
   it("isolates untrusted business text and parses a single JSON reply", () => {

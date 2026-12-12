@@ -121,13 +121,17 @@ async function settle() {
   await act(flush);
   await act(flush);
 }
-async function show(patch: Partial<Execution> = {}, space: string | null = spaceId) {
+async function show(
+  patch: Partial<Execution> = {},
+  space: string | null = spaceId,
+  plan = draft.plan,
+) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
         <SpaceRpcProvider spaceId={space}>
           <CoordinationRework
-            draft={{ ...draft, execution: { ...state, ...patch } }}
+            draft={{ ...draft, plan, execution: { ...state, ...patch } }}
             spaceName="采购空间"
             refresh={refresh}
           />
@@ -286,6 +290,18 @@ it("closes the decision on a new run or changed evidence without writing", async
   await show({ assignments: [{ ...rejected, runId: "different" }] });
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(writes).toEqual([]);
+});
+
+it.each([
+  ["2000-01-01T00:00:00Z", "已超过交付期限"],
+  ["明天下午", "交付时间不明确"],
+])("blocks rework for the node deadline %s even if retry time remains", async (due, message) => {
+  await show({}, spaceId, {
+    ...draft.plan,
+    nodes: draft.plan.nodes.map((node) => ({ ...node, due })),
+  });
+  expect(document.body.textContent).toContain(message);
+  expect(calls).toEqual([]);
 });
 
 it("blocks an expired decision even if the timer has not fired", async () => {

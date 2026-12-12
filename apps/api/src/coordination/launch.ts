@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createTicket, wakeRun } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type { CoordinationPlan } from "@rakazo/core";
-import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
+import { ClientError, coordinationDueBlock, evaluateCoordinationPlan } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { IsolationError, lockSpaceForContentCreation, withTransactionRetry } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -11,7 +11,7 @@ import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
 import { matchCoordinationCapabilities } from "./capabilities.js";
 import { coordinationDiscovery } from "./discovery.js";
-import { dispatchInTransaction } from "./dispatch.js";
+import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { Command, Progress, Scope } from "./execution.js";
 import { readProgress, rootStatus, transition } from "./execution.js";
@@ -46,7 +46,7 @@ async function releaseReady(
   log: Progress,
   hasDeployment: boolean,
 ) {
-  const wake: string[] = [];
+  const wake: { runId: string; due?: string }[] = [];
   const prisma = tx as PrismaClient;
   const deploymentLabs = deps.env.deploymentLabs;
   const billingEnabled = deps.billing?.modelCreditsEnabled === true;
@@ -67,10 +67,14 @@ async function releaseReady(
     true,
   );
   const evaluation = evaluateCoordinationPlan(plan, { nodes });
-  const ready = plan.nodes.filter(
-    (n) => evaluation.ready.includes(n.key) && !log.assignments.some((a) => a.nodeKey === n.key),
-  );
-  for (const node of ready) {
+  for (const node of plan.nodes) {
+    if (log.assignments.some((a) => a.nodeKey === node.key)) continue;
+    const decision = evaluation.decisions[node.key]!;
+    if (decision.status !== "ready") {
+      if (decision.reason === "due_elapsed" || decision.reason === "due_unresolved")
+        log.waiting.push({ nodeKey: node.key, reason: decision.reason, missing: [] });
+      continue;
+    }
     // A previous branch may have occupied the last slot on an agent in this transaction.
     const [match] = await matchCoordinationCapabilities(
       {
@@ -86,6 +90,11 @@ async function releaseReady(
       scope,
       { nodes: [node] },
     );
+    const reason = coordinationDueBlock(node.due);
+    if (reason) {
+      log.waiting.push({ nodeKey: node.key, reason, missing: [] });
+      continue;
+    }
     const candidate = match?.candidates[0];
     if (!candidate) {
       log.waiting.push({
@@ -128,7 +137,7 @@ async function releaseReady(
       },
     );
     log.assignments.push({ nodeKey: node.key, round, inputVersions, ...result });
-    if (result.created) wake.push(result.runId);
+    if (result.created) wake.push({ runId: result.runId, due: node.due });
   }
   return wake;
 }
@@ -176,7 +185,7 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
           rootTicketId = created.ticket.id;
         }
         if (phase === "canceled") await cancelQueued(tx, scope, log);
-        const wake: string[] = [];
+        let wake: Awaited<ReturnType<typeof releaseReady>> = [];
         if (phase === "active") {
           if (!rootTicketId) throw new ClientError("CONFLICT", "The root ticket is unavailable.");
           await tx.$queryRaw`SELECT id FROM tickets WHERE id=${rootTicketId} AND "spaceId"=${spaceId} FOR UPDATE`;
@@ -189,17 +198,15 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
           }
           log.waiting = [];
           if (!blocked)
-            wake.push(
-              ...(await releaseReady(
-                tx,
-                deps,
-                scope,
-                draft.plan,
-                draft.revision,
-                rootTicketId,
-                log,
-                access?.hasDeployment === true,
-              )),
+            wake = await releaseReady(
+              tx,
+              deps,
+              scope,
+              draft.plan,
+              draft.revision,
+              rootTicketId,
+              log,
+              access?.hasDeployment === true,
             );
         }
         await tx.coordinationDraft.update({
@@ -218,7 +225,8 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
           },
           select: { id: true },
         });
-        return wake;
+        for (const item of wake) assertDispatchStillTimely(item.due);
+        return wake.map((item) => item.runId);
       },
       { timeout: 20000 },
     ),
