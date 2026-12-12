@@ -1,12 +1,14 @@
-import type { Partition } from "@rakazo/adapters/learning";
-import { authorizeLearningEvents, captureLearningChanges } from "@rakazo/adapters/learning";
+import type { CompilationDependencies, Partition } from "@rakazo/adapters/learning";
+import {
+  authorizeLearningEvents,
+  captureLearningChanges,
+  compileAuthorizedLearning,
+  compileLearningAssets,
+  previewLearningCompilation,
+} from "@rakazo/adapters/learning";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
-import { compileLearningAssets } from "./asset-store.js";
-import { compileAuthorizedLearning } from "./compile.js";
 import { learningFixture } from "./learning-fixture.test-support.js";
-import type { CompilationDependencies } from "./preview-compilation.js";
-import { previewLearningCompilation } from "./preview-compilation.js";
 
 const url = process.env.DATABASE_URL;
 describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(

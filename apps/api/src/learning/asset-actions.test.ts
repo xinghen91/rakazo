@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { sourceFragments } from "@rakazo/adapters/learning";
+import { buildLearningEdition, sourceFragments } from "@rakazo/adapters/learning";
 import type { LearningCandidate } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { asSystem, IsolationError, runAsSystem, runAsTenant } from "@rakazo/db";
 import { expect, it, vi } from "vitest";
 import { learningAssetActions } from "./asset-actions.js";
-import { buildLearningEdition } from "./asset-edition.js";
 
 const scope = { organizationId: "fixture-org", spaceId: "fixture-space" };
 const author = { spaceId: scope.spaceId, userId: "fixture-author" };

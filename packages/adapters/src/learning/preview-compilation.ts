@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Partition } from "@rakazo/adapters/learning";
-import { checkLearningLinks } from "@rakazo/adapters/learning";
 import { LearningCompilationPreview } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { IsolationError, withTransactionRetry } from "@rakazo/db";
+import { checkLearningLinks } from "./capture.js";
+import type { Partition } from "./capture-fragments.js";
 import type { createLearningModelExecution } from "./model-execution.js";
 
 type Execute = ReturnType<typeof createLearningModelExecution>;

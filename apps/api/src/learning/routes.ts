@@ -1,12 +1,14 @@
-import { learningPolicies } from "@rakazo/adapters/learning";
+import {
+  compileLearningAssets,
+  learningPolicies,
+  loadCompilationBatch,
+  previewLearningCompilation,
+} from "@rakazo/adapters/learning";
 import { ClientError } from "@rakazo/core";
 import type { RouterContext } from "../routes/context.js";
 import { learningAssetActions } from "./asset-actions.js";
 import { learningAssetCatalog } from "./asset-catalog.js";
 import { createAssetQueries } from "./asset-queries.js";
-import { compileLearningAssets } from "./asset-store.js";
-import { loadCompilationBatch } from "./compilation-batch.js";
-import { previewLearningCompilation } from "./preview-compilation.js";
 
 export function learningRoutes({ deps, authed }: RouterContext) {
   const service = learningPolicies(deps.prisma, deps.env.learningPreviewKey);

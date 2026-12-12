@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { authorizeLearningEvents, captureLearningChanges } from "@rakazo/adapters/learning";
+import type { CompilationDependencies } from "@rakazo/adapters/learning";
+import {
+  authorizeLearningEvents,
+  captureLearningChanges,
+  compileAuthorizedLearning,
+  compileLearningAssets,
+} from "@rakazo/adapters/learning";
 import { createThreadMessage, IsolationError, runAsTenant } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
 import { learningAssetActions } from "./asset-actions.js";
 import { learningAssetCatalog } from "./asset-catalog.js";
 import { createAssetQueries } from "./asset-queries.js";
-import { compileLearningAssets } from "./asset-store.js";
-import { compileAuthorizedLearning } from "./compile.js";
 import { learningFixture } from "./learning-fixture.test-support.js";
-import type { CompilationDependencies } from "./preview-compilation.js";
 
 type User = { spaceId: string; userId: string };
 type Audience = "space" | "organization";

@@ -1,12 +1,13 @@
-import type { Partition } from "@rakazo/adapters/learning";
-import { authorizeLearningEvents, sourceFragments } from "@rakazo/adapters/learning";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { expect, it, vi } from "vitest";
+import type { Partition } from "./capture-fragments.js";
 import { compileAuthorizedLearning } from "./compile.js";
 import type { createLearningModelExecution } from "./model-execution.js";
+import { authorizeLearningEvents } from "./policy.js";
 import { previewLearningCompilation } from "./preview-compilation.js";
+import { sourceFragments } from "./source-fragments.js";
 
 const actor = { organizationId: "fixture-org", spaceId: "fixture-space", userId: "fixture-user" };
 const original = "样本原句只应出现在获准的提取过程中";

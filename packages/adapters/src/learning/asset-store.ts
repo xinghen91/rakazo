@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import type { Partition } from "@rakazo/adapters/learning";
-import { digest } from "@rakazo/adapters/learning";
 import type { LearningCandidate } from "@rakazo/core";
 import { ClientError, decideRevision } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import { IsolationError } from "@rakazo/db";
 import { buildLearningEdition } from "./asset-edition.js";
+import type { Partition } from "./capture-fragments.js";
 import type { Checked, CompilationDependencies } from "./preview-compilation.js";
 import { checkedCompilation } from "./preview-compilation.js";
+import { digest } from "./source-fragments.js";
 
 type Tx = Prisma.TransactionClient;
 type Audience = "space" | "organization";

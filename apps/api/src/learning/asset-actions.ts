@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Partition } from "@rakazo/adapters/learning";
-import { checkLearningLinks } from "@rakazo/adapters/learning";
+import { buildLearningEdition, checkLearningLinks } from "@rakazo/adapters/learning";
 import type { Actor } from "@rakazo/contracts";
 import { Id } from "@rakazo/contracts";
 import type { LearningCandidate } from "@rakazo/core";
@@ -14,7 +14,6 @@ import {
   withTransactionRetry,
 } from "@rakazo/db";
 import * as z from "zod";
-import { buildLearningEdition } from "./asset-edition.js";
 
 const id = Id.max(256).refine((value) => value.trim() === value);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);

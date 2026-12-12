@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
-import type { AuthorizeLearning } from "@rakazo/adapters/learning";
-import { captureLearningSources, digest } from "@rakazo/adapters/learning";
 import type { LearningInput, LearningResult, LearningSource } from "@rakazo/core";
 import { buildLearningPrompt, ClientError, compileLearning } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError } from "@rakazo/db";
+import { digest } from "./source-fragments.js";
+import type { AuthorizeLearning } from "./sources.js";
+import { captureLearningSources } from "./sources.js";
 
 type Outcome = {
   sourceId: string;

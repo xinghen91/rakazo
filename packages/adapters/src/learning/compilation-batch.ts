@@ -1,5 +1,3 @@
-import type { Partition } from "@rakazo/adapters/learning";
-import { authorizeLearningEvents, checkLearningLinks, digest } from "@rakazo/adapters/learning";
 import { Id } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
@@ -10,6 +8,10 @@ import {
   withTransactionRetry,
 } from "@rakazo/db";
 import * as z from "zod";
+import { checkLearningLinks } from "./capture.js";
+import type { Partition } from "./capture-fragments.js";
+import { authorizeLearningEvents } from "./policy.js";
+import { digest } from "./source-fragments.js";
 
 const maxChanges = 100;
 const partitionSchema = z.strictObject({

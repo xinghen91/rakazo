@@ -5,15 +5,15 @@ import {
   backfillLearning,
   captureLearningChanges,
   checkLearningLinks,
+  createLearningModelExecution,
   learningCaptureSweep,
+  loadCompilationBatch,
+  previewLearningCompilation,
 } from "@rakazo/adapters/learning";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, runAsSystem, runAsTenant } from "@rakazo/db";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadCompilationBatch } from "./compilation-batch.js";
 import { learningFixture } from "./learning-fixture.test-support.js";
-import { createLearningModelExecution } from "./model-execution.js";
-import { previewLearningCompilation } from "./preview-compilation.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(

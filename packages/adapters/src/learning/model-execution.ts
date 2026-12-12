@@ -1,15 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentRunRequest, AgentRuntime } from "@rakazo/adapter-kit";
-import {
-  modelProviderAllowed,
-  modelProviderAllowlist,
-  ORGANIZATION_MODEL_CONNECTION_PREFIX,
-  PiAgentRuntime,
-  ScriptedAgentRuntime,
-} from "@rakazo/adapters";
-import type { AuthorizeLearning } from "@rakazo/adapters/learning";
-import { authorizeLearningEvents, captureLearningSources } from "@rakazo/adapters/learning";
 import { usableModelId } from "@rakazo/contracts";
 import { containsSecret, deadlineSignal, withAbort } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
@@ -21,8 +12,18 @@ import {
   recordUsage,
   runAsSystemInTransaction,
 } from "@rakazo/db";
+import {
+  modelProviderAllowed,
+  modelProviderAllowlist,
+} from "../models/model-provider-allowlist.js";
+import { ORGANIZATION_MODEL_CONNECTION_PREFIX } from "../models/model-roles.js";
+import { PiAgentRuntime } from "../runtime/pi/pi-runtime.js";
+import { ScriptedAgentRuntime } from "../runtime/scripted-runtime.js";
 import type { CompilationContext, LearningCompilation } from "./compile.js";
 import { compileAuthorizedLearning } from "./compile.js";
+import { authorizeLearningEvents } from "./policy.js";
+import type { AuthorizeLearning } from "./sources.js";
+import { captureLearningSources } from "./sources.js";
 
 type Principal = Parameters<AuthorizeLearning>[0];
 type Scope = Pick<Principal, "userId" | "spaceId">;

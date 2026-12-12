@@ -50,6 +50,7 @@ import type {
   WorkActivities,
 } from "@rakazo/adapters";
 import { computerProviderRegistry, computerSignInClient } from "@rakazo/adapters";
+import type { createLearningModelExecution } from "@rakazo/adapters/learning";
 import type { Auth } from "@rakazo/auth";
 import type { LabFeature, ModelCredential, NavLink } from "@rakazo/contracts";
 import type { BoardEvents, PrismaClient, ThreadEvents } from "@rakazo/db";
@@ -60,7 +61,6 @@ import type { VoiceDeps } from "./calls/voice.js";
 import type { CoordinationPlanner } from "./coordination/planner.js";
 import { coordinationRoutes } from "./coordination/routes.js";
 import type { AppEnv } from "./env.js";
-import type { createLearningModelExecution } from "./learning/model-execution.js";
 import { learningRoutes } from "./learning/routes.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
 import type { createMeetingAnswers } from "./meetings/meeting-answers.js";

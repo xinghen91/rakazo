@@ -1,9 +1,9 @@
-import type { Partition } from "@rakazo/adapters/learning";
-import { sourceFragments } from "@rakazo/adapters/learning";
 import type { PrismaClient } from "@rakazo/db";
 import { asSystem, IsolationError, runAsSystem, runAsTenant } from "@rakazo/db";
 import { expect, it, vi } from "vitest";
+import type { Partition } from "./capture-fragments.js";
 import { loadCompilationBatch } from "./compilation-batch.js";
+import { sourceFragments } from "./source-fragments.js";
 
 const scope = { spaceId: "workshop", organizationId: "fixture-org" };
 const actor = { spaceId: scope.spaceId, userId: "manager" };
