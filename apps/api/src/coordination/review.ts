@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ArtifactStore } from "@rakazo/adapter-kit";
 import type { ReviewCoordination } from "@rakazo/contracts";
 import { MessageBlock, RunStatus } from "@rakazo/contracts";
 import type {
@@ -12,6 +13,7 @@ import { ClientError, evaluateCoordinationPlan, validateCoordinationEvidence } f
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma } from "@rakazo/db";
 import { readMessageBlocks } from "@rakazo/db";
+import { inspectArtifactEvidence } from "./artifact-evidence.js";
 import { commentEvidence } from "./comment-evidence.js";
 import type { Progress, Scope } from "./execution.js";
 
@@ -78,6 +80,7 @@ export async function inspectAssignments(
   plan: CoordinationPlan,
   log: Progress,
   rootTicketId: string | null,
+  artifacts: ArtifactStore,
   lock = false,
 ) {
   const runIds = log.assignments.map((a) => a.runId);
@@ -140,7 +143,9 @@ export async function inspectAssignments(
   });
   const nodes: NonNullable<CoordinationState["nodes"]> = {};
   const evidenceByNode = new Map<string, CoordinationEvidence>();
-  const assignments = log.assignments.map((item) => {
+  // Hash one assignment at a time to bound peak memory for large files.
+  const assignments = [];
+  for (const item of log.assignments) {
     const { nodeKey, round, ticketId, ref } = item;
     const run = runs.find(
       (r) =>
@@ -174,16 +179,47 @@ export async function inspectAssignments(
             (m) => m.runId === item.runId && m.threadId === item.threadId && m.botId === item.botId,
           )
         : undefined;
-    const evidence = comment
+    const report = comment
       ? { text: comment.text, version: comment.version }
       : message
         ? messageEvidence(message, item.runId)
         : undefined;
+    const files =
+      eligible && comment !== null
+        ? await inspectArtifactEvidence(tx, artifacts, scope, item, lock)
+        : [];
+    // Preserve existing review versions for text-only work. Never silently drop an
+    // invalid attachment or substitute file summaries for missing quantitative fields.
+    const evidence =
+      files === null
+        ? undefined
+        : files.length
+          ? {
+              text: report?.text ?? files.map((file) => file.summary).join("\n"),
+              version: createHash("sha256")
+                .update(
+                  stableJsonValue([
+                    item.runId,
+                    report?.version ?? null,
+                    files.map((file) => file.version),
+                  ]),
+                )
+                .digest("hex"),
+              files: files.map(({ ref, name, fileVersion, size, sha256 }) => ({
+                artifactId: ref.slice("artifact:".length),
+                botId: item.botId,
+                name,
+                fileVersion,
+                size,
+                sha256,
+              })),
+            }
+          : report;
     const sourceRef = comment
       ? `comment:${comment.id}`
-      : message
+      : message && report
         ? `message:${message.id}`
-        : undefined;
+        : files?.[0]?.ref;
     const verified =
       sourceRef && node && evidence
         ? verifiedEvidence(node, item, scope.userId, sourceRef, evidence)
@@ -214,7 +250,7 @@ export async function inspectAssignments(
           }
         : {}),
     };
-    return {
+    assignments.push({
       nodeKey,
       round,
       ticketId,
@@ -222,9 +258,10 @@ export async function inspectAssignments(
       botName: run?.bot.name ?? null,
       status,
       evidence,
+      ...(files === null ? { filesInvalid: true } : {}),
       review,
-    };
-  });
+    });
+  }
   return { nodes, assignments, evidenceByNode };
 }
 
@@ -235,6 +272,7 @@ export async function recordReview(
   log: Progress,
   rootTicketId: string,
   input: ReviewCoordination,
+  artifacts: ArtifactStore,
 ) {
   const item = log.assignments.findLast((a) => a.nodeKey === input.nodeKey);
   const { nodes, evidenceByNode } = await inspectAssignments(
@@ -243,6 +281,7 @@ export async function recordReview(
     plan,
     log,
     rootTicketId,
+    artifacts,
     true,
   );
   const evidence = evidenceByNode.get(input.nodeKey);

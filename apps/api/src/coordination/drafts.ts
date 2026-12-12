@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ArtifactStore } from "@rakazo/adapter-kit";
 import type { Actor, ProposeCoordination } from "@rakazo/contracts";
 import { ClientError, evaluateCoordinationPlan, parseCoordinationPlan } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -33,7 +34,11 @@ export function unpack(row: DraftRow) {
   };
 }
 
-export function coordinationDrafts(prisma: PrismaClient, planner?: CoordinationPlanner) {
+export function coordinationDrafts(
+  prisma: PrismaClient,
+  artifacts: ArtifactStore,
+  planner?: CoordinationPlanner,
+) {
   return {
     async list(actor: Actor) {
       const rows = await prisma.coordinationDraft.findMany({
@@ -55,7 +60,10 @@ export function coordinationDrafts(prisma: PrismaClient, planner?: CoordinationP
       });
       if (!row) throw new IsolationError();
       const draft = unpack(row);
-      return { ...draft, ...(row.phase ? await executionView(prisma, row, draft.plan) : {}) };
+      return {
+        ...draft,
+        ...(row.phase ? await executionView(prisma, row, draft.plan, artifacts) : {}),
+      };
     },
     async propose(actor: Actor, input: ProposeCoordination, signal?: AbortSignal) {
       const scope = owner(actor);
@@ -94,7 +102,7 @@ export function coordinationDrafts(prisma: PrismaClient, planner?: CoordinationP
               const draft = unpack(claim);
               return {
                 ...draft,
-                ...(claim.phase ? await executionView(prisma, claim, draft.plan) : {}),
+                ...(claim.phase ? await executionView(prisma, claim, draft.plan, artifacts) : {}),
               };
             }
             const where = { id: claim.id, ...scope, revision: claim.revision, state: "planning" };

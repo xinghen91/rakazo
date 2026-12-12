@@ -1,3 +1,4 @@
+import type { ArtifactStore } from "@rakazo/adapter-kit";
 import type {
   Actor,
   ControlCoordination,
@@ -147,6 +148,7 @@ export async function executionView(
   tx: Prisma.TransactionClient,
   row: Row,
   plan: CoordinationPlan,
+  artifacts: ArtifactStore,
 ) {
   const { spaceId, userId, rootTicketId } = row;
   const log = readProgress(row);
@@ -157,6 +159,7 @@ export async function executionView(
     plan,
     log,
     rootTicketId,
+    artifacts,
   );
   return {
     decisions: evaluateCoordinationPlan(plan, { nodes }).decisions,

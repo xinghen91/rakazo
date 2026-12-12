@@ -57,7 +57,15 @@ async function releaseReady(
     hasDeployment && deps.env.deploymentModelConfigured
       ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
       : null;
-  const { nodes } = await inspectAssignments(tx, scope, plan, log, rootTicketId, true);
+  const { nodes } = await inspectAssignments(
+    tx,
+    scope,
+    plan,
+    log,
+    rootTicketId,
+    deps.artifacts,
+    true,
+  );
   const evaluation = evaluateCoordinationPlan(plan, { nodes });
   const ready = plan.nodes.filter(
     (n) => evaluation.ready.includes(n.key) && !log.assignments.some((a) => a.nodeKey === n.key),
@@ -177,7 +185,7 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
             throw new ClientError("CONFLICT", "Check the status and workflow of the root ticket.");
           if ("decision" in input) {
             if (blocked) throw new ClientError("CONFLICT", "The root ticket is awaiting triage.");
-            await recordReview(tx, scope, draft.plan, log, rootTicketId, input);
+            await recordReview(tx, scope, draft.plan, log, rootTicketId, input, deps.artifacts);
           }
           log.waiting = [];
           if (!blocked)

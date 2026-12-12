@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRouterClient } from "@orpc/server";
+import { createAdapterContext } from "@rakazo/adapter-kit";
 import {
   createArtifactStore,
   createBackgroundJobHandlers,
@@ -324,6 +325,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
           prisma,
           jobs,
           boardEvents: createBoardEvents(realtime),
+          artifacts: deps.artifacts,
           coordinationPlanner: async () => plan,
           env: {
             deploymentLabs: ["board"],
@@ -376,6 +378,48 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
         await Promise.all([client().review(request), client().review(request)]);
         await jobs.awaitIdle();
       };
+      const stock = pending.execution!.assignments.find((a) => a.nodeKey === "stock")!;
+      const source = await system.run.findFirstOrThrow({
+        where: { ...actor, thread: { ticketId: stock.ticketId }, status: "completed" },
+      });
+      const context = createAdapterContext(actor, source.botId, randomUUID());
+      const name = "inventory.csv";
+      const bytes = Buffer.from("item,count\nA,10");
+      const mimeType = "text/csv";
+      const stored = await deps.artifacts.put({ name, mimeType, bytes }, context);
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      const file = await system.artifact.create({
+        data: {
+          ...actor,
+          botId: source.botId,
+          runId: source.id,
+          name,
+          mimeType,
+          size: bytes.length,
+          storageKey: stored.id,
+          hash,
+        },
+      });
+      const currentStock = async () =>
+        (await read()).execution!.assignments.find((a) => a.nodeKey === "stock")!;
+      const result = await currentStock();
+      expect(result.evidence?.files).toMatchObject([
+        { artifactId: file.id, fileVersion: 1, name, sha256: hash },
+      ]);
+      expect(result.evidence?.version).not.toBe(stock.evidence!.version);
+      expect(JSON.stringify(result)).not.toContain(stored.id);
+      await expect(
+        client().review({
+          id,
+          nodeKey: "stock",
+          revision: pending.execution!.revision,
+          requestId: randomUUID(),
+          round: stock.round,
+          decision: "accepted",
+          version: stock.evidence!.version,
+          reason: "Old text-only result",
+        }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
       await review("stock");
       expect(turns).toHaveBeenCalledTimes(2);
       await review("load");
@@ -402,6 +446,10 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       await system.ticketComment.delete({ where: { id: proof.id } });
       expect((await latestJoin()).review).toBe("stale");
       expect((await latestJoin()).evidence).toBeUndefined();
+      await deps.artifacts.remove(stored.id, context);
+      const broken = await currentStock();
+      expect(broken).toMatchObject({ review: "stale", filesInvalid: true });
+      expect(broken.evidence).toBeUndefined();
     } finally {
       await jobs.close();
       await realtime.close();

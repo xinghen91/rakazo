@@ -45,7 +45,25 @@ const execution = z.object({
       ref: z.string(),
       botName: z.string().nullable(),
       status: RunStatus.nullable(),
-      evidence: z.object({ version: z.string(), text: z.string() }).optional(),
+      filesInvalid: z.boolean().optional(),
+      evidence: z
+        .object({
+          version: z.string(),
+          text: z.string(),
+          files: z
+            .array(
+              z.object({
+                artifactId: Id,
+                botId: Id,
+                name: z.string(),
+                fileVersion: z.number().int().positive(),
+                size: z.number().int().positive(),
+                sha256: z.string().regex(/^[a-f0-9]{64}$/),
+              }),
+            )
+            .optional(),
+        })
+        .optional(),
       review: z.enum(["accepted", "rejected", "stale"]).optional(),
     }),
   ),

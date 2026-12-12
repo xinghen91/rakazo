@@ -4,7 +4,7 @@ import { coordinationDrafts } from "./drafts.js";
 import { applyCoordinationCommand } from "./launch.js";
 
 export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
-  const drafts = coordinationDrafts(deps.prisma, deps.coordinationPlanner);
+  const drafts = coordinationDrafts(deps.prisma, deps.artifacts, deps.coordinationPlanner);
   const procedures = boardEnabled.coordination;
   return {
     coordination: {
