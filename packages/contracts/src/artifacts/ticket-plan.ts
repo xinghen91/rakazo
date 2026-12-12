@@ -12,6 +12,8 @@ const planFields = {
   state: TicketPlanState,
   startsOn: z.iso.date().nullable(),
   endsOn: z.iso.date().nullable(),
+  autoRolloverIncomplete: z.boolean().optional(),
+  cadenceDays: z.number().int().min(1).max(90).nullable().optional(),
 };
 
 function validDates(plan: { startsOn?: string | null; endsOn?: string | null }) {

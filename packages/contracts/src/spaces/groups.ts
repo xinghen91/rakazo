@@ -30,6 +30,7 @@ export const GroupSchema = z.object({
   description: z.string().default(""),
   instructions: z.string().default(""),
   sharedTaskDirectory: z.boolean().default(true),
+  orchestrationMode: z.enum(["parallel", "sequential", "router"]).default("parallel"),
   pinned: z.boolean(),
   sectionId: Id.nullable(),
   archivedAt: z.string().nullable(),
@@ -62,6 +63,7 @@ export const UpdateGroupInput = z.object({
   description: z.string().trim().max(400).optional(),
   instructions: z.string().trim().max(4000).optional(),
   sharedTaskDirectory: z.boolean().optional(),
+  orchestrationMode: z.enum(["parallel", "sequential", "router"]).optional(),
   botIds: GroupBotIds.optional(),
   /** Reject a membership replacement when another client changed the active roster. */
   expectedBotIds: z.array(Id).max(GROUP_MEMBER_MAX).optional(),

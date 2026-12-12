@@ -1,4 +1,4 @@
-/* Unified HiFox-style workspace shell: floating rounded sidebar + main content panel + shared page styles. */
+/* Unified Rakazo workspace workspace shell: floating rounded sidebar + main content panel + shared page styles. */
 
 .rk-workspace-shell {
   display: flex;
@@ -145,7 +145,7 @@
   overflow: hidden;
 }
 
-/* Shared HiFox-style page header, pill tabs, cards, and progress bars. */
+/* Shared Rakazo workspace page header, pill tabs, cards, and progress bars. */
 
 .rk-page-header {
   display: flex;
@@ -287,7 +287,7 @@
   border-color: var(--border);
 }
 
-/* HiFox-style Kanban columns & task cards. */
+/* Rakazo workspace Kanban columns & task cards. */
 
 .rk-kanban-column {
   display: flex;

@@ -14,6 +14,8 @@ import {
   Link2,
   Monitor,
   Palette,
+  Plug,
+  Store,
   Settings2,
   SlidersHorizontal,
   Tag,
@@ -43,6 +45,8 @@ import { OrgTaskFieldTab } from "./OrgTaskFieldTab";
 import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
 import { OrgTaskStatusTab } from "./OrgTaskStatusTab";
 import { PeopleDirectory } from "./PeopleDirectory";
+import { ExternalIntegrationsPage } from "./ExternalIntegrationsPage";
+import { MarketplacePage } from "./MarketplacePage";
 import { SkillsAndConnectorsDirectory } from "./SkillsAndConnectorsPage";
 import { SpaceAgentsDirectory } from "./SpaceAgentsPage";
 import { SpaceSettingsPage } from "./SpaceSettingsPage";
@@ -51,7 +55,7 @@ import { TaskTypesSettingsPage } from "./TaskTypesSettingsPage";
 import "./org-task-settings.css";
 
 /**
- * The settings center mirrors HiFox's six groups. Each group owns a route segment, so a
+ * The settings center organizes workspace configuration into grouped sections. Each group owns a route segment, so a
  * section opens directly from a link and the browser keeps the selection.
  */
 const GROUPS = [
@@ -73,6 +77,8 @@ const GROUPS = [
       { id: "crews", label: "小队", icon: Users },
       { id: "computers", label: "机器", icon: Monitor },
       { id: "skills", label: "技能与连接器", icon: Wrench },
+      { id: "marketplace", label: "市场（Agent & Skill）", icon: Store },
+      { id: "integrations", label: "外部同步（GitLab & IM）", icon: Plug },
     ],
   },
   {
@@ -194,6 +200,8 @@ export function OrgTaskSettingsPage() {
             <Route path="computers" element={<ComputersSettings />} />
             <Route path="labels" element={<TaskLabelsSettings />} />
             <Route path="git" element={<GitSettingsPage />} />
+            <Route path="marketplace" element={<MarketplacePage embedded />} />
+            <Route path="integrations" element={<ExternalIntegrationsPage embedded />} />
             <Route path="profile" element={<ProfileSettings />} />
             <Route path="preferences" element={<PreferencesSettings />} />
             <Route path="notifications" element={<NotificationsSettings />} />

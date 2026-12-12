@@ -127,6 +127,9 @@ model User {
   botSections                 BotSection[]
   actionApprovalRules         ActionApprovalRule[]
   actionAutoReviewPreferences ActionAutoReviewPreference[]
+  gitlabSyncConnections       GitLabSyncConnection[]
+  externalImChannels          ExternalImChannel[]
+  marketplaceInstalls         MarketplaceInstall[]
   modelRoleChoices            UserModelRoleChoice[]
   modelPreferences            UserModelPreference[]
   voicePreferences            UserVoicePreference[]
@@ -1623,6 +1626,7 @@ model ChatGroup {
   instructions String          @default("")
   /// Members on one machine share the task's directory and its local changes.
   sharedTaskDirectory Boolean  @default(true)
+  orchestrationMode   String   @default("parallel")
   pinned     Boolean           @default(false)
   sectionId  String?
   section    BotSection?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)
@@ -3747,7 +3751,9 @@ model TicketPlan {
   description String?
   state       String    @default("planned")
   startsOn    DateTime? @db.Date
-  endsOn      DateTime? @db.Date
+  endsOn                 DateTime? @db.Date
+  autoRolloverIncomplete Boolean   @default(false)
+  cadenceDays            Int?
   sourceKey   String?
   archivedAt  DateTime?
   createdAt   DateTime  @default(now())
@@ -3763,7 +3769,7 @@ model TicketPlan {
 }
 
 /**
- * A cross-space project's membership. HiFox keeps one project and files tickets into it from
+ * A cross-space project's membership. The workspace keeps one project and files tickets into it from
  * every space, so the project belongs to the organization and names the spaces it spans.
  */
 model ProjectSpace {
@@ -3914,7 +3920,12 @@ model Ticket {
   statusRow       TaskStatus? @relation(fields: [statusId], references: [id], onDelete: SetNull)
   fieldValues     Json @default("{}")
   sourceKey       String?
-  sourceRef       String?
+  sourceRef        String?
+  externalIssueUrl String?
+  parentTicketId   String?
+  parentTicket     Ticket?           @relation("TicketSubtasks", fields: [parentTicketId], references: [id], onDelete: SetNull)
+  subtasks         Ticket[]          @relation("TicketSubtasks")
+  gitlabIssueLinks GitLabIssueLink[]
   projectId       String?
   project         TicketPlan? @relation("TicketProject", fields: [projectId], references: [id], onDelete: SetNull)
   sprintId        String?
@@ -4021,6 +4032,7 @@ model TicketComment {
   authorUserId String?
   authorUser   User?    @relation("TicketCommentAuthorUser", fields: [authorUserId], references: [id], onDelete: SetNull)
   body         String
+  reactions    Json     @default("{}")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -4583,4 +4595,89 @@ model MeetingCalendarBooking {
   @@id([connectionId, eventId])
   @@index([sessionId])
   @@map("meeting_calendar_bookings")
+}
+
+
+/// Two-way GitLab Issues <-> Space Tickets sync configuration.
+model GitLabSyncConnection {
+  id              String            @id @default(cuid())
+  spaceId         String
+  space           Space             @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  name            String
+  baseUrl         String            @default("https://gitlab.com")
+  projectPath     String
+  accessTokenEnc  String?           @db.Text
+  webhookSecret   String?
+  direction       String            @default("bidirectional")
+  enabled         Boolean           @default(true)
+  syncComments    Boolean           @default(true)
+  syncLabels      Boolean           @default(true)
+  lastSyncedAt    DateTime?
+  lastSyncSummary String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  issueLinks      GitLabIssueLink[]
+
+  @@unique([spaceId, projectPath])
+  @@index([spaceId, enabled])
+  @@map("gitlab_sync_connections")
+}
+
+/// Maps a Space Ticket to its corresponding GitLab Issue IID for two-way sync.
+model GitLabIssueLink {
+  id             String               @id @default(cuid())
+  connectionId   String
+  connection     GitLabSyncConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  ticketId       String
+  ticket         Ticket               @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  gitlabIssueIid Int
+  gitlabIssueUrl String
+  gitlabState    String               @default("opened")
+  lastSyncedAt   DateTime             @default(now())
+
+  @@unique([connectionId, gitlabIssueIid])
+  @@unique([connectionId, ticketId])
+  @@index([ticketId])
+  @@map("gitlab_issue_links")
+}
+
+/// External Chinese IM messaging channels (WeCom, DingTalk, WeChat, QQ).
+model ExternalImChannel {
+  id             String    @id @default(cuid())
+  spaceId        String
+  space          Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  provider       String
+  name           String
+  enabled        Boolean   @default(true)
+  webhookUrl     String?
+  appId          String?
+  corpId         String?
+  agentId        String?
+  secretEnc      String?   @db.Text
+  receiveInbound Boolean   @default(true)
+  notifyEvents   String[]  @default([])
+  lastTestedAt   DateTime?
+  lastStatus     String    @default("untested")
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([spaceId, provider])
+  @@map("external_im_channels")
+}
+
+/// Tracks curated Agent and Skill packs installed into a Space from the Marketplace.
+model MarketplaceInstall {
+  id                String   @id @default(cuid())
+  spaceId           String
+  space             Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  kind              String
+  catalogItemId     String
+  installedEntityId String
+  installedByUserId String?
+  createdAt         DateTime @default(now())
+
+  @@unique([spaceId, kind, catalogItemId])
+  @@index([spaceId, kind])
+  @@map("marketplace_installs")
 }

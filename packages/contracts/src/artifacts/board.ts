@@ -215,6 +215,10 @@ export const TicketSchema = z.object({
   archivedAt: z.string().nullable().optional(),
   triagePending: z.boolean().optional(),
   triageSnoozedUntil: IsoDate.nullish(),
+  parentTicketId: Id.nullish(),
+  subtaskCount: z.number().int().nonnegative().optional(),
+  completedSubtaskCount: z.number().int().nonnegative().optional(),
+  externalIssueUrl: z.string().url().nullish(),
 });
 export type Ticket = z.infer<typeof TicketSchema>;
 

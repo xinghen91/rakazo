@@ -14,6 +14,10 @@ import {
   Plus,
   Settings2,
   Sliders,
+  MessageSquare,
+  Plug,
+  Sparkles,
+  Store,
   Users,
   Wrench,
   Zap,
@@ -49,7 +53,9 @@ export function WorkspaceShellLayout() {
   }
 
   const homeItems = [
+    { to: "/app/board/assistant", label: t`助手`, icon: Sparkles },
     { to: "/app/inbox", label: t`收件箱`, icon: Inbox, badge: unreadCount },
+    { to: "/app/board/chat", label: t`对话`, icon: MessageSquare },
     { to: "/app/board/mine", label: t`我的任务`, icon: CheckSquare },
     { to: "/app/board/agents", label: t`全部 Agent`, icon: Bot },
     { to: "/app/board/people", label: t`成员与资源`, icon: Users },
@@ -64,6 +70,8 @@ export function WorkspaceShellLayout() {
     { to: "/app/board/automations", label: t`Agent 自动化`, icon: Zap },
     { to: "/app/documents", label: t`文档库`, icon: FileText },
     { to: "/app/board/skills", label: t`技能与连接器`, icon: Wrench },
+    { to: "/app/board/marketplace", label: t`市场`, icon: Store },
+    { to: "/app/board/integrations", label: t`外部同步`, icon: Plug },
   ];
 
   return (

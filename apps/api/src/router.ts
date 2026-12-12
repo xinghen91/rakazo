@@ -73,6 +73,7 @@ import { collectionsRoutes } from "./routes/collections.js";
 import { computerRoutes } from "./routes/computer.js";
 import { computerProviderRoutes } from "./routes/computer-provider.js";
 import { connectionsRoutes } from "./routes/connections.js";
+import { integrationsSyncRoutes } from "./routes/integrations-sync.js";
 import { contentRoutes } from "./routes/content.js";
 import { createRouterContext } from "./routes/context.js";
 import { credentialProviderRoutes } from "./routes/credential-providers.js";
@@ -266,6 +267,7 @@ export function createRouter(deps: RouterDeps) {
     ...availabilityRoutes(ctx),
     ...devicesRoutes(ctx),
     ...connectionsRoutes(ctx),
+    ...integrationsSyncRoutes(ctx),
     ...messagingRoutes(ctx),
     ...contentRoutes(ctx),
     ...pagesRoutes(ctx),

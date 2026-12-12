@@ -48,7 +48,9 @@ import { TicketConversations } from "./TicketConversations";
 import { TicketCrewEvaluation } from "./TicketCrewEvaluation";
 import { TicketLinks } from "./TicketLinks";
 import { TicketMoveSpace } from "./TicketMoveSpace";
+import { TicketInlineChatPane } from "./TicketInlineChatPane";
 import { TicketPlanFields } from "./TicketPlans";
+import { TicketSubtasks } from "./TicketSubtasks";
 import { TicketSummon } from "./TicketSummon";
 import { TicketTimeline } from "./TicketTimeline";
 import type { WorkflowDraft } from "./TicketWorkflowFields";
@@ -595,6 +597,7 @@ export function TicketDialog({
                   ) : null}
                 </FieldGroup>
               </form>
+              <TicketSubtasks ticketId={ticket.id} />
               <TicketAttachments ticketId={ticket.id} />
               <TicketLinks ticketId={ticket.id} onOpen={onOpen} />
               <TicketCrewEvaluation
@@ -655,6 +658,14 @@ export function TicketDialog({
               <div className="border-t pt-3">{workflowPanel}</div>
               <div className="border-t pt-3">
                 <TicketPlanFields ticket={ticket} />
+              </div>
+              <div className="border-t pt-3">
+                <TicketInlineChatPane
+                  ticketRef={ticket.ref}
+                  ticketTitle={ticket.title}
+                  assigneeBotId={ticket.assigneeBotId}
+                  assigneeBotName={bots.find((b) => b.id === ticket.assigneeBotId)?.name ?? null}
+                />
               </div>
               {!ticket.archivedAt ? (
                 <div className="border-t pt-3">

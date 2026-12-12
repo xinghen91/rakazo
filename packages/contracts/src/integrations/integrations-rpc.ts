@@ -1,5 +1,22 @@
 import { oc } from "@orpc/contract";
 import * as z from "zod";
+import {
+  CnImChannelSchema,
+  SaveCnImChannelInputSchema,
+  TestCnImChannelResultSchema,
+} from "./cn-im-channels.js";
+import {
+  GitLabIssueLinkSchema,
+  GitLabSyncConnectionSchema,
+  GitLabSyncRunResultSchema,
+  SaveGitLabSyncConnectionInputSchema,
+} from "./gitlab-sync.js";
+import {
+  InstallMarketplaceAgentInputSchema,
+  InstallMarketplaceSkillInputSchema,
+  MarketplaceCatalogResponseSchema,
+  MarketplaceInstallResultSchema,
+} from "./marketplace.js";
 import { hasNoNulByte, Id, NO_NUL_MESSAGE } from "../ids.js";
 import { botId } from "../rpc/inputs.js";
 import { settingsScopeInput } from "../settings-scope.js";
@@ -392,5 +409,40 @@ export const integrationsRpc = {
         }),
       )
       .output(ActionAutoReviewSettingsSchema),
+  },
+  marketplace: {
+    catalog: oc.output(MarketplaceCatalogResponseSchema),
+    installAgent: oc
+      .input(InstallMarketplaceAgentInputSchema)
+      .output(MarketplaceInstallResultSchema),
+    installSkill: oc
+      .input(InstallMarketplaceSkillInputSchema)
+      .output(MarketplaceInstallResultSchema),
+  },
+  gitlabSync: {
+    list: oc.output(
+      z.object({
+        connections: z.array(GitLabSyncConnectionSchema),
+        links: z.array(GitLabIssueLinkSchema),
+      }),
+    ),
+    save: oc
+      .input(SaveGitLabSyncConnectionInputSchema)
+      .output(GitLabSyncConnectionSchema),
+    remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    test: oc
+      .input(z.object({ id: Id }))
+      .output(z.object({ ok: z.boolean(), message: z.string(), projectName: z.string().nullable() })),
+    syncNow: oc
+      .input(z.object({ id: Id, limit: z.number().int().min(1).max(100).default(30) }))
+      .output(GitLabSyncRunResultSchema),
+  },
+  cnImChannels: {
+    list: oc.output(z.array(CnImChannelSchema)),
+    save: oc.input(SaveCnImChannelInputSchema).output(CnImChannelSchema),
+    remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    test: oc
+      .input(z.object({ id: Id, sampleText: z.string().trim().max(240).optional() }))
+      .output(TestCnImChannelResultSchema),
   },
 };

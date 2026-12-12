@@ -144,6 +144,18 @@ const ViewsPage = lazyComponent(() =>
 const ProjectsPage = lazyComponent(() =>
   import("./pages/space/ProjectsPage").then((module) => module.ProjectsPage),
 );
+const MarketplacePage = lazyComponent(() =>
+  import("./pages/space/MarketplacePage").then((module) => module.MarketplacePage),
+);
+const ExternalIntegrationsPage = lazyComponent(() =>
+  import("./pages/space/ExternalIntegrationsPage").then((module) => module.ExternalIntegrationsPage),
+);
+const WorkspaceAssistantPage = lazyComponent(() =>
+  import("./pages/space/WorkspaceAssistantPage").then((module) => module.WorkspaceAssistantPage),
+);
+const WorkspaceChatPage = lazyComponent(() =>
+  import("./pages/space/WorkspaceChatPage").then((module) => module.WorkspaceChatPage),
+);
 const WorkspaceShellLayout = lazyComponent(() =>
   import("./pages/space/WorkspaceShellLayout").then((module) => module.WorkspaceShellLayout),
 );
@@ -619,6 +631,10 @@ function SessionApp() {
                         <Route path="/app/board/people" element={<PeopleDirectoryPage />} />
                         <Route path="/app/board/agents" element={<SpaceAgentsPage />} />
                         <Route path="/app/board/skills" element={<SkillsAndConnectorsPage />} />
+                        <Route path="/app/board/marketplace" element={<MarketplacePage />} />
+                        <Route path="/app/board/integrations" element={<ExternalIntegrationsPage />} />
+                        <Route path="/app/board/assistant" element={<WorkspaceAssistantPage />} />
+                        <Route path="/app/board/chat" element={<WorkspaceChatPage />} />
                         <Route path="/app/documents" element={<DocumentLibraryPage />} />
                       </Route>
                     </Route>

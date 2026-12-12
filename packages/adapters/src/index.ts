@@ -411,3 +411,11 @@ export * from "./webhooks/audit-forwarding.js";
 export * from "./webhooks/destination-emulator.js";
 export * from "./webhooks/github-webhook-emulator.js";
 export * from "./webhooks/inbound-delivery.js";
+
+export * from "./integrations/cn-im-channels.js";
+export * from "./integrations/gitlab-sync.js";
+export * from "./tasks/crew-orchestrator.js";
+export * from "./tasks/git-worktree.js";
+export * from "./tasks/run-limits.js";
+export * from "./tasks/sprint-scheduler.js";
+export * from "./tasks/triage-policy.js";
