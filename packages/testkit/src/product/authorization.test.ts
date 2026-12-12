@@ -1061,6 +1061,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["spacePolicy/get"],
       ["spacePolicy/save"],
       ["learning/get"],
+      ["learning/compile", { expectedRevision: 1, kind: "conversation", confirmed: true }],
       ["learning/progress"],
       ["learning/preview"],
       ["learning/enable"],
@@ -1238,6 +1239,39 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(invalid.status).toBe(400);
     expect(await call("learning/enable", request)).toMatchObject({ revision: 1, enabled: true });
     expect(await call("learning/get")).toMatchObject({ revision: 1, enabled: true });
+    const compile = { expectedRevision: 1, kind: "conversation", confirmed: true };
+    expect(await call("learning/compile", compile)).toEqual({
+      kind: "conversation",
+      revision: 1,
+      nextCursor: null,
+      status: "empty",
+      candidates: [],
+      decisions: [],
+      issues: [],
+    });
+    for (const override of [
+      { userId: actor.userId },
+      { confirmed: false },
+      { linkIds: ["invalid"] },
+      { connectionId: connection.id },
+      { cursor: "malformed" },
+    ]) {
+      expect(
+        (await raw(app, cookie, "learning/compile", { ...compile, ...override }, actor.spaceId))
+          .status,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await raw(
+          app,
+          cookie,
+          "learning/compile",
+          { ...compile, expectedRevision: 2 },
+          actor.spaceId,
+        )
+      ).status,
+    ).toBe(409);
     expect(await call("learning/progress")).toEqual({
       revision: 1,
       sources: [
@@ -1250,6 +1284,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       enabled: false,
     });
     expect(await call("learning/progress")).toBeNull();
+    expect((await raw(app, cookie, "learning/compile", compile, actor.spaceId)).status).toBe(409);
     const stale = await raw(app, cookie, "learning/enable", request, actor.spaceId);
     expect(stale.status).toBe(409);
   });

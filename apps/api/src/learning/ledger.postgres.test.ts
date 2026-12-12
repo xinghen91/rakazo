@@ -20,6 +20,9 @@ import {
   runAsTenant,
 } from "@rakazo/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { loadCompilationBatch } from "./compilation-batch.js";
+import { createLearningModelExecution } from "./model-execution.js";
+import { previewLearningCompilation } from "./preview-compilation.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
@@ -142,6 +145,30 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
       });
       await pass();
       expect(await count()).toBe(2);
+      await runAsTenant(actor, async () => {
+        const first = await loadCompilationBatch(prisma, scope, { limit: 1 });
+        expect(first.linkIds).toHaveLength(1);
+        expect(first.nextCursor).toBeTruthy();
+        const last = await loadCompilationBatch(prisma, scope, {
+          limit: 1,
+          cursor: first.nextCursor,
+        });
+        expect(last.linkIds).toHaveLength(1);
+        expect(last.nextCursor).toBeNull();
+        expect(last.fingerprint).not.toEqual(first.fingerprint);
+        const execute = createLearningModelExecution({
+          prisma,
+          billingEnabled: false,
+          resolveModel: async () => {
+            throw new Error("The fixture has no selected recipient");
+          },
+        });
+        const preview = await previewLearningCompilation({ prisma, execute }, scope, [
+          ...first.linkIds,
+          ...last.linkIds,
+        ]);
+        expect(preview).toMatchObject({ status: "pending_extraction", candidates: [] });
+      });
       expect(await progress()).toEqual({
         revision: scope.revision,
         sources: [{ kind: "conversation", pending: 0, processed: 2, fragments: 2 }],

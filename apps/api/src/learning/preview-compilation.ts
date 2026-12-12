@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Partition } from "@rakazo/adapters/learning";
 import { checkLearningLinks } from "@rakazo/adapters/learning";
+import { LearningCompilationPreview } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError } from "@rakazo/db";
-import * as z from "zod";
 import type { createLearningModelExecution } from "./model-execution.js";
 
 type Execute = ReturnType<typeof createLearningModelExecution>;
@@ -14,43 +14,6 @@ type Dependencies = {
   /** Server-bound execution only. Preview has no default runtime, persistence or fallback. */
   execute: Execute;
 };
-
-// Even a valid title, topic key or revision diff can quote the source verbatim.
-const kind = z.enum(["skill", "agent", "mcp", "knowledge", "experience", "memory"]);
-const preview = z.object({
-  status: z.enum(["compiled", "evidence", "unchanged", "empty", "pending_extraction", "invalid"]),
-  candidates: z.array(
-    z.object({
-      kind,
-      status: z.enum(["draft", "needs_evidence", "conflict", "requirement"]),
-      independentCases: z.int().positive(),
-      requiresReview: z.literal(true),
-    }),
-  ),
-  decisions: z.array(
-    z.object({
-      kind,
-      action: z.enum(["create", "revise", "evidence", "skip"]),
-      requiresReauthorization: z.boolean(),
-    }),
-  ),
-  issues: z.array(
-    z.object({
-      code: z.enum([
-        "pending_extraction",
-        "invalid_response",
-        "invalid_candidate",
-        "duplicate_candidate",
-        "unknown_source",
-        "invalid_support",
-        "unavailable_dependency",
-        "unapproved_contract",
-        "insufficient_evidence",
-        "stale_revision",
-      ]),
-    }),
-  ),
-});
 
 function summarize(batch: Checked, result: Awaited<ReturnType<Execute>>) {
   const fragments = new Set(batch.links.map((link) => link.fragmentId));
@@ -66,7 +29,7 @@ function summarize(batch: Checked, result: Awaited<ReturnType<Execute>>) {
   }
   if (result.decisions.some((decision) => decision.addedSourceIds.some(outside)))
     throw new IsolationError();
-  return preview.parse(result);
+  return LearningCompilationPreview.parse(result);
 }
 
 /** Preview one captured partition as the current tenant. Never hold a transaction over execution. */

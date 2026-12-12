@@ -2,6 +2,45 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { Id, IsoDate } from "../ids.js";
 
+// Even a valid title, topic key or revision diff can quote the source verbatim.
+const kind = z.enum(["skill", "agent", "mcp", "knowledge", "experience", "memory"]);
+export const LearningCompilationPreview = z.object({
+  status: z.enum(["compiled", "evidence", "unchanged", "empty", "pending_extraction", "invalid"]),
+  candidates: z.array(
+    z.object({
+      kind,
+      status: z.enum(["draft", "needs_evidence", "conflict", "requirement"]),
+      independentCases: z.int().positive(),
+      requiresReview: z.literal(true),
+    }),
+  ),
+  decisions: z.array(
+    z.object({
+      kind,
+      action: z.enum(["create", "revise", "evidence", "skip"]),
+      requiresReauthorization: z.boolean(),
+    }),
+  ),
+  issues: z.array(
+    z.object({
+      code: z.enum([
+        "pending_extraction",
+        "invalid_response",
+        "invalid_candidate",
+        "duplicate_candidate",
+        "unknown_source",
+        "invalid_support",
+        "unavailable_dependency",
+        "unapproved_contract",
+        "insufficient_evidence",
+        "stale_revision",
+      ]),
+    }),
+  ),
+});
+
+const sourceKind = z.enum(["conversation", "document", "memory"]);
+const cursor = z.string().regex(/^[1-9]\d{0,18}\.[0-9a-f]{64}$/);
 const selection = z.strictObject({
   purpose: z.literal("learning"),
   conversations: z.boolean(),
@@ -32,13 +71,29 @@ export type EnableLearning = z.infer<typeof enable>;
 export const learningRpc = {
   learning: {
     get: oc.output(policy.nullable()),
+    compile: oc
+      .input(
+        z.strictObject({
+          expectedRevision: z.int32().positive(),
+          kind: sourceKind,
+          confirmed: z.literal(true),
+          cursor: cursor.optional(),
+        }),
+      )
+      .output(
+        LearningCompilationPreview.extend({
+          revision: z.int32().positive(),
+          kind: sourceKind,
+          nextCursor: cursor.nullable(),
+        }),
+      ),
     progress: oc.output(
       z
         .object({
           revision: z.int32().positive(),
           sources: z.array(
             z.object({
-              kind: z.enum(["conversation", "document", "memory"]),
+              kind: sourceKind,
               pending: z.int().nonnegative(),
               processed: z.int().nonnegative(),
               fragments: z.int().nonnegative(),

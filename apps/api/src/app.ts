@@ -156,6 +156,7 @@ import {
   pluginSubmissionRoutes,
   withListedServers,
 } from "./integrations/plugin-submissions.js";
+import { learningPreviewModel } from "./learning/model-execution.js";
 import { mountMeetingCalendarHttp } from "./meetings/calendar/calendar-routes.js";
 import { createMeetingAnswers } from "./meetings/meeting-answers.js";
 import { mountMeetingWebhook } from "./meetings/meeting-routes.js";
@@ -698,6 +699,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     meetings,
     meetingCalendar,
     coordinationPlanner: createCoordinationPlanner({ ...modelAccess, runtime }),
+    learningModel: learningPreviewModel(modelAccess, env.agentRuntime, baseRuntime),
     meetingAnswers: createMeetingAnswers({
       ...modelAccess,
       runtime: meetingRuntime,

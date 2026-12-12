@@ -6,6 +6,7 @@ import {
   modelProviderAllowlist,
   ORGANIZATION_MODEL_CONNECTION_PREFIX,
   PiAgentRuntime,
+  ScriptedAgentRuntime,
 } from "@rakazo/adapters";
 import type { AuthorizeLearning } from "@rakazo/adapters/learning";
 import { authorizeLearningEvents, captureLearningSources } from "@rakazo/adapters/learning";
@@ -150,6 +151,19 @@ async function generate(
     return {};
   }
   return containsSecret(reply, secrets) ? null : (reply ?? {});
+}
+
+/** Never inherit session recording from the interactive runtime or go online for a scripted app. */
+export function learningPreviewModel(
+  deps: Omit<LearningModelDeps, "runtime">,
+  mode: string,
+  runtime: AgentRuntime,
+) {
+  const offline = mode !== "pi" || runtime.describe().capabilities.scripted;
+  return createLearningModelExecution({
+    ...deps,
+    runtime: offline ? new ScriptedAgentRuntime() : new PiAgentRuntime(),
+  });
 }
 
 /** Tenant-only entry point. Keep execute private so no caller can substitute arbitrary text. */

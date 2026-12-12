@@ -60,6 +60,7 @@ import type { VoiceDeps } from "./calls/voice.js";
 import type { CoordinationPlanner } from "./coordination/planner.js";
 import { coordinationRoutes } from "./coordination/routes.js";
 import type { AppEnv } from "./env.js";
+import type { createLearningModelExecution } from "./learning/model-execution.js";
 import { learningRoutes } from "./learning/routes.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
 import type { createMeetingAnswers } from "./meetings/meeting-answers.js";
@@ -108,6 +109,7 @@ export interface RouterDeps {
   phoneCalls?: PhoneCallService;
   meetingCalendar?: MeetingCalendarService;
   coordinationPlanner?: CoordinationPlanner;
+  learningModel?: ReturnType<typeof createLearningModelExecution>;
   meetingAnswers?: ReturnType<typeof createMeetingAnswers>;
   pushTokens: PushTokenStore;
   /** Absent when the deployment cannot update a phone's live status card. */
