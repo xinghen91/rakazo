@@ -1,4 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { createJobReconciler, InMemoryJobQueue } from "@rakazo/adapters";
+import type { Partition } from "@rakazo/adapters/learning";
+import {
+  backfillLearning,
+  captureLearningChanges,
+  checkLearningLinks,
+  learningCaptureSweep,
+  learningPolicies,
+} from "@rakazo/adapters/learning";
 import type { LearningSelection } from "@rakazo/contracts";
 import type { PrismaClient, ProvisionedMessagingIdentity } from "@rakazo/db";
 import {
@@ -11,9 +20,6 @@ import {
   runAsTenant,
 } from "@rakazo/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { backfillLearning, captureLearningChanges, checkLearningLinks } from "./capture.js";
-import type { Partition } from "./capture-fragments.js";
-import { learningPolicies } from "./policy.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
@@ -99,6 +105,51 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
         SELECT issued, completed FROM learning_cursors
         WHERE "spaceId"=${spaceId} AND "policyRevision"=${scope.revision} AND kind=${scope.kind}`;
     }
+
+    it("captures authorized history and live messages on background passes and stops at pause", async () => {
+      const { actor, enable, send } = await provision();
+      const scope = await runAsTenant(actor, async () => {
+        await send("Record the scheduled delivery date.");
+        const active = await enable();
+        await send("Confirm the receiving team.");
+        return active;
+      });
+      const pass = () =>
+        runAsSystem("learning background test", async () => {
+          // A fresh instance simulates a restart. Wait for the auxiliary pass before stopping.
+          const sweep = learningCaptureSweep(prisma);
+          const jobs = new InMemoryJobQueue();
+          let finished: Promise<void> | undefined;
+          const reconciler = createJobReconciler({
+            prisma,
+            jobs,
+            reconcileLearning: (signal) => (finished = sweep(signal)),
+          });
+          try {
+            await reconciler.reconcileOnce();
+            expect(finished).toBeDefined();
+            await finished;
+          } finally {
+            await reconciler.stop();
+            await jobs.close();
+          }
+        });
+      const count = () => system.learningSource.count({ where: { spaceId: actor.spaceId } });
+      await pass();
+      expect(await count()).toBe(2);
+      await pass();
+      expect(await count()).toBe(2);
+      await runAsTenant(actor, async () => {
+        await send("Review a pending delivery.");
+        await policies.pause(actor, scope.revision);
+        await send("This one is outside the authorized interval.");
+      });
+      await pass();
+      expect(await count()).toBe(2);
+      await runAsTenant(actor, async () => {
+        expect(await prisma.learningSource.count({ where: { spaceId: actor.spaceId } })).toBe(0);
+      });
+    });
 
     it("resumes history once and advances past tombstones without losing concurrent sends", async () => {
       const { actor, enable, send } = await provision();

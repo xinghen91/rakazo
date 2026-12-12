@@ -7,6 +7,8 @@ import {
   ORGANIZATION_MODEL_CONNECTION_PREFIX,
   PiAgentRuntime,
 } from "@rakazo/adapters";
+import type { AuthorizeLearning } from "@rakazo/adapters/learning";
+import { authorizeLearningEvents, captureLearningSources } from "@rakazo/adapters/learning";
 import { usableModelId } from "@rakazo/contracts";
 import { containsSecret, deadlineSignal, withAbort } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
@@ -20,9 +22,6 @@ import {
 } from "@rakazo/db";
 import type { CompilationContext, LearningCompilation } from "./compile.js";
 import { compileAuthorizedLearning } from "./compile.js";
-import { authorizeLearningEvents } from "./policy.js";
-import type { AuthorizeLearning } from "./sources.js";
-import { captureLearningSources } from "./sources.js";
 
 type Principal = Parameters<AuthorizeLearning>[0];
 type Scope = Pick<Principal, "userId" | "spaceId">;

@@ -1,5 +1,5 @@
+import { learningPolicies } from "@rakazo/adapters/learning";
 import type { RouterContext } from "../routes/context.js";
-import { learningPolicies } from "./policy.js";
 
 export function learningRoutes({ deps, authed }: RouterContext) {
   const service = learningPolicies(deps.prisma, deps.env.learningPreviewKey);

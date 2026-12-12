@@ -53,6 +53,36 @@ function fakePrisma(
 }
 
 describe("createJobReconciler", () => {
+  it("runs one learning sweep on the leader and drains it before releasing leadership", async () => {
+    const { jobs } = publisher();
+    const page = deferred();
+    const leadership = {
+      tryAcquire: vi.fn(async () => true).mockResolvedValueOnce(false),
+      release: vi.fn(async () => undefined),
+    };
+    const reconcileLearning = vi.fn((_signal: AbortSignal) => page.promise);
+    const worker = createJobReconciler({
+      prisma: fakePrisma(),
+      jobs,
+      leadership,
+      reconcileLearning,
+    });
+    await worker.reconcileOnce();
+    expect(reconcileLearning).not.toHaveBeenCalled();
+    await worker.reconcileOnce();
+    await worker.reconcileOnce();
+    expect(reconcileLearning).toHaveBeenCalledOnce();
+    const [signal] = reconcileLearning.mock.calls[0]!;
+    expect(signal.aborted).toBe(false);
+    const draining = worker.stop();
+    await flush();
+    expect(signal.aborted).toBe(true);
+    expect(leadership.release).not.toHaveBeenCalled();
+    page.resolve();
+    await draining;
+    expect(leadership.release).toHaveBeenCalledOnce();
+  });
+
   it("continues the main scans when an auxiliary reconciler fails", async () => {
     const prisma = fakePrisma();
     const { jobs } = publisher();

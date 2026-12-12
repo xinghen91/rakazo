@@ -134,6 +134,7 @@ export function createJobReconciler(
     reconcileDeadJobs?: () => Promise<void>;
     /** Gives chat messages whose backup job was lost a new one. */
     reconcileChatDelivery?: () => Promise<void>;
+    reconcileLearning?: (signal: AbortSignal) => Promise<void>;
     /** The process's database outage streak; defaults to the shared one. */
     outage?: DatabaseOutage;
   },
@@ -154,6 +155,7 @@ export function createJobReconciler(
     else getLogger().error(message, error);
   };
   let stopping = false;
+  let shutdown = new AbortController();
   let timer: ReturnType<typeof setInterval> | undefined;
   let reconciling: Promise<void> | undefined;
   let lastCompletedAt = Date.now();
@@ -164,7 +166,9 @@ export function createJobReconciler(
   let controlScanDeadline: Date | undefined;
   // Housekeeping that waits on storage or another service runs beside the scans, never before
   // them, so a hung call cannot hold back recovery. Each skips a tick while its last pass runs.
+  const { reconcileLearning } = deps;
   const housekeeping = [
+    reconcileLearning ? () => reconcileLearning(shutdown.signal) : undefined,
     deps.reconcileCloudAgents,
     deps.reconcilePurchases,
     deps.reconcileMediaVideos,
@@ -547,6 +551,7 @@ export function createJobReconciler(
     lastCompletedAt: () => lastCompletedAt,
     start() {
       if (timer) return;
+      if (shutdown.signal.aborted) shutdown = new AbortController();
       stopping = false;
       reconcileSafely();
       timer = setInterval(reconcileSafely, intervalMs);
@@ -554,6 +559,7 @@ export function createJobReconciler(
     },
     async stop() {
       stopping = true;
+      shutdown.abort();
       if (timer) clearInterval(timer);
       timer = undefined;
       await reconciling?.catch(() => undefined);

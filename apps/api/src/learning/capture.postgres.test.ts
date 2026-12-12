@@ -1,4 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import type { Partition } from "@rakazo/adapters/learning";
+import {
+  authorizeLearningEvents,
+  backfillLearning,
+  captureLearningChanges,
+  captureLearningSources,
+  checkLearningLinks,
+  learningPolicies,
+} from "@rakazo/adapters/learning";
 import type { PrismaClient, ProvisionedMessagingIdentity } from "@rakazo/db";
 import {
   asSystem,
@@ -19,10 +28,6 @@ import {
   createDocumentLibrary,
   updateDocumentItem,
 } from "../content/document-library.js";
-import { backfillLearning, captureLearningChanges, checkLearningLinks } from "./capture.js";
-import type { Partition } from "./capture-fragments.js";
-import { authorizeLearningEvents, learningPolicies } from "./policy.js";
-import { captureLearningSources } from "./sources.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(

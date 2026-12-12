@@ -1,12 +1,11 @@
+import type { AuthorizeLearning } from "@rakazo/adapters/learning";
+import { authorizeLearningEvents, captureLearningSources } from "@rakazo/adapters/learning";
 import type { ApprovedMcpContract } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
 import type { LearningCompilation } from "./compile.js";
 import { compileAuthorizedLearning } from "./compile.js";
-import { authorizeLearningEvents } from "./policy.js";
-import type { AuthorizeLearning } from "./sources.js";
-import { captureLearningSources } from "./sources.js";
 
 const actor = { spaceId: "fixture-space", userId: "fixture-reader" };
 const contract = {
