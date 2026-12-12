@@ -39,6 +39,24 @@ type RpcPath<T, Prefix extends string = ""> = T extends { "~orpc": unknown }
       }[keyof T & string]
     : never;
 type ProtectedRpcPath = Exclude<RpcPath<typeof appContract>, "health">;
+const referenceTarget = {
+  pin: {
+    publicationId: "missing-publication",
+    revisionId: "missing-revision",
+    editionId: "missing-edition",
+    version: 1,
+    contentDigest: "a".repeat(64),
+  },
+  mode: "reference",
+  botId: null,
+};
+const referenceRequest = {
+  ...referenceTarget,
+  previewKey: "b".repeat(64),
+  confirmed: true,
+  requestId: "reference-1",
+};
+const unbindRequest = { bindingId: "missing-binding", confirmed: true };
 
 process.env.WAKEUP_DRIVER = "memory";
 process.env.SANDBOX_PROVIDER = "fake";
@@ -1069,6 +1087,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["assets/publish"],
       ["assets/withdraw"],
       ["assets/catalog", {}],
+      ["assets/previewReference", referenceTarget],
+      ["assets/reference", referenceRequest],
+      ["assets/references", {}],
+      ["assets/unbind", unbindRequest],
       ["learning/get"],
       ["learning/automation", { expectedRevision: 1 }],
       [
@@ -1259,6 +1281,21 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(await call("learning/get")).toMatchObject({ revision: 1, enabled: true });
     const empty = { items: [], nextCursor: null };
     expect(await call("assets/catalog")).toEqual(empty);
+    expect(await call("assets/references")).toEqual(empty);
+    for (const [path, input] of [
+      ["assets/previewReference", { ...referenceTarget, spaceId: actor.spaceId }],
+      [
+        "assets/reference",
+        { ...referenceRequest, pin: { ...referenceTarget.pin, content: "injected" } },
+      ],
+      ["assets/reference", { ...referenceRequest, apiKey: "injected" }],
+      ["assets/references", { userId: actor.userId }],
+      ["assets/unbind", { ...unbindRequest, confirmed: false }],
+    ] as const) {
+      expect((await raw(app, cookie, path, input, actor.spaceId)).status, path).toBe(400);
+    }
+    expect(await call("assets/unbind", unbindRequest)).toEqual({ removed: true });
+    expect(await call("assets/unbind", unbindRequest)).toEqual({ removed: true });
     expect(await call("assets/candidates")).toEqual(empty);
     for (const path of ["assets/compare", "assets/evidence"]) {
       expect((await raw(app, cookie, path, { revisionId: "missing" }, actor.spaceId)).status).toBe(

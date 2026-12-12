@@ -126,6 +126,27 @@ const published = z
   })
   .refine(validWindow);
 
+// Both modes pin the reviewed edition. A null botId is a personal bookmark,
+// never a grant to all agents. Subscribing does not change the pinned version.
+const pin = z.strictObject({
+  publicationId: id,
+  revisionId: id,
+  editionId: id,
+  version,
+  contentDigest: digest,
+});
+const referenceTarget = z.strictObject({
+  pin,
+  mode: z.enum(["reference", "subscribe"]),
+  botId: id.nullable(),
+});
+const previewKey = Id.refine((value) => value.trim() === value);
+const referenceDetails = referenceTarget.extend({
+  kind: kind.extract(["knowledge", "experience", "memory"]),
+  title: Id,
+});
+const referenceReceipt = referenceDetails.extend({ bindingId: id, createdAt: IsoDate });
+
 export const learningAssetsRpc = {
   assets: {
     candidates: oc
@@ -171,5 +192,25 @@ export const learningAssetsRpc = {
     catalog: oc
       .input(z.strictObject({ ...pagination, kind: kind.optional() }))
       .output(page(published)),
+    previewReference: oc.input(referenceTarget).output(
+      referenceDetails.extend({
+        previewKey,
+        expiresAt: IsoDate,
+        dependencyCount: z.int().nonnegative(),
+      }),
+    ),
+    reference: oc
+      .input(
+        referenceTarget.extend({
+          previewKey,
+          confirmed: z.literal(true),
+          requestId: write.requestId,
+        }),
+      )
+      .output(referenceReceipt),
+    references: oc.input(z.strictObject(pagination)).output(page(referenceReceipt)),
+    unbind: oc
+      .input(z.strictObject({ bindingId: id, confirmed: z.literal(true) }))
+      .output(z.strictObject({ removed: z.literal(true) })),
   },
 };

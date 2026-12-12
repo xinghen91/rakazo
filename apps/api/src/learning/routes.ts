@@ -10,6 +10,7 @@ import { learningAssetActions } from "./asset-actions.js";
 import { learningAssetCatalog } from "./asset-catalog.js";
 import { createAssetQueries } from "./asset-queries.js";
 import { learningAutomation } from "./automation.js";
+import { learningReferences } from "./references.js";
 
 export function learningRoutes({ deps, authed }: RouterContext) {
   const service = learningPolicies(deps.prisma, deps.env.learningPreviewKey);
@@ -18,6 +19,7 @@ export function learningRoutes({ deps, authed }: RouterContext) {
   const queries = createAssetQueries(deps.prisma);
   const catalog = learningAssetCatalog(deps.prisma);
   const automation = learningAutomation(deps);
+  const refs = learningReferences(deps.prisma, deps.env.learningPreviewKey);
   async function selection(
     actor: Parameters<typeof service.get>[0],
     input: {
@@ -61,6 +63,18 @@ export function learningRoutes({ deps, authed }: RouterContext) {
         actions.withdraw(context.actor, input),
       ),
       catalog: authed.assets.catalog.handler(({ context, input }) => catalog(context.actor, input)),
+      previewReference: authed.assets.previewReference.handler(({ context, input }) =>
+        refs.previewReference(context.actor, input),
+      ),
+      reference: authed.assets.reference.handler(({ context, input }) =>
+        refs.reference(context.actor, input),
+      ),
+      references: authed.assets.references.handler(({ context, input }) =>
+        refs.references(context.actor, input),
+      ),
+      unbind: authed.assets.unbind.handler(({ context, input }) =>
+        refs.unbind(context.actor, input),
+      ),
     },
     learning: {
       get: procedures.get.handler(({ context }) => service.get(context.actor)),

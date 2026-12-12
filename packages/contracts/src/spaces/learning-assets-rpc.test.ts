@@ -31,6 +31,16 @@ const writes = {
   publish: { ...common, reviewId: "review" },
   withdraw: { ...common, publicationId: "publication" },
 };
+const pin = {
+  publicationId: "publication",
+  revisionId,
+  editionId: "edition",
+  version: 2,
+  contentDigest: sha,
+};
+const target = { pin, mode: "reference", botId: null };
+const reference = { ...target, previewKey: "preview-token", confirmed: true, requestId: "ref-1" };
+const unbind = { bindingId: "binding", confirmed: true };
 const requests = {
   candidates: {
     kind: "skill",
@@ -46,6 +56,10 @@ const requests = {
   evidence: { revisionId, cursor: "token-1" },
   ...writes,
   catalog: { kind: "memory" },
+  previewReference: target,
+  reference,
+  references: { limit: 10, cursor: "next-1" },
+  unbind,
 };
 const item = {
   publicationId: "publication",
@@ -82,6 +96,9 @@ describe("learning assets contract", () => {
         "sourceId",
         "rawText",
         "content",
+        "apiKey",
+        "secretId",
+        "credentials",
         "sourceUrl",
         "scope",
       ]) {
@@ -89,6 +106,111 @@ describe("learning assets contract", () => {
       }
     },
   );
+  it("requires an explicit personal or agent target and the full frozen pin for both modes", () => {
+    for (const [name, input] of [
+      ["previewReference", target],
+      ["reference", reference],
+    ] as const) {
+      const schema = assets[name]["~orpc"].inputSchema!;
+      for (const mode of ["reference", "subscribe"]) {
+        for (const botId of [null, "agent-1"]) {
+          const request = { ...input, mode, botId };
+          expect(schema.parse(request)).toEqual(request);
+        }
+      }
+      for (const field of Object.keys(pin)) {
+        const incomplete = { ...pin };
+        Reflect.deleteProperty(incomplete, field);
+        expect(schema.safeParse({ ...input, pin: incomplete }).success, field).toBe(false);
+      }
+      for (const patch of [
+        { version: 0 },
+        { version: 1.5 },
+        { contentDigest: sha.toUpperCase() },
+        { editionId: " " },
+        { userId: "owner" },
+        { content: "unreviewed" },
+        { apiKey: "injected" },
+      ]) {
+        expect(schema.safeParse({ ...input, pin: { ...pin, ...patch } }).success).toBe(false);
+      }
+      for (const patch of [
+        { botId: undefined },
+        { botId: "" },
+        { mode: "install" },
+        { autoUpdate: true },
+        { kind: "agent" },
+        { title: "client title" },
+        { redactedEdition: "injected" },
+        { installId: "install" },
+      ]) {
+        expect(schema.safeParse({ ...input, ...patch }).success).toBe(false);
+      }
+    }
+  });
+
+  it("separates preview, confirmation and idempotent unbinding", () => {
+    expect(assets.previewReference["~orpc"].inputSchema!.safeParse(reference).success).toBe(false);
+    const bind = assets.reference["~orpc"].inputSchema!;
+    for (const patch of [
+      { previewKey: undefined },
+      { previewKey: " " },
+      { requestId: undefined },
+      { requestId: "x".repeat(129) },
+      { confirmed: false },
+      { confirmed: undefined },
+    ]) {
+      expect(bind.safeParse({ ...reference, ...patch }).success).toBe(false);
+    }
+    const { inputSchema, outputSchema } = assets.unbind["~orpc"];
+    for (const patch of [{ confirmed: false }, { bindingId: "" }, { pin }]) {
+      expect(inputSchema!.safeParse({ ...unbind, ...patch }).success).toBe(false);
+    }
+    expect(outputSchema!.parse({ removed: true })).toEqual({ removed: true });
+    expect(outputSchema!.safeParse({ removed: false }).success).toBe(false);
+    expect(outputSchema!.safeParse({ removed: true, existed: false }).success).toBe(false);
+  });
+
+  it("limits previews and paginated receipts to fixed knowledge, experience and memory editions", () => {
+    const preview = assets.previewReference["~orpc"].outputSchema!;
+    const receipt = assets.reference["~orpc"].outputSchema!;
+    const list = assets.references["~orpc"];
+    const details = { ...target, mode: "subscribe", botId: "agent-1", title: "Stock checks" };
+    const proposed = {
+      ...details,
+      previewKey: reference.previewKey,
+      expiresAt: at,
+      dependencyCount: 0,
+    };
+    const saved = { ...details, bindingId: unbind.bindingId, createdAt: at };
+    for (const kind of ["knowledge", "experience", "memory"]) {
+      expect(preview.parse({ ...proposed, kind })).toEqual({ ...proposed, kind });
+      const item = { ...saved, kind };
+      expect(receipt.parse(item)).toEqual(item);
+      expect(list.outputSchema!.parse(page(item))).toEqual(page(item));
+    }
+    for (const kind of ["agent", "skill", "mcp"]) {
+      expect(preview.safeParse({ ...proposed, kind }).success).toBe(false);
+      expect(receipt.safeParse({ ...saved, kind }).success).toBe(false);
+      expect(list.outputSchema!.safeParse(page({ ...saved, kind })).success).toBe(false);
+    }
+    for (const patch of [
+      { dependencyCount: -1 },
+      { expiresAt: "tomorrow" },
+      { secret: "hidden" },
+    ]) {
+      expect(preview.safeParse({ ...proposed, kind: "memory", ...patch }).success).toBe(false);
+    }
+    for (const patch of [{ previewKey: "hidden" }, { content: "private" }, { autoUpdate: true }]) {
+      const leaked = { ...saved, kind: "experience", ...patch };
+      expect(receipt.safeParse(leaked).success).toBe(false);
+      expect(list.outputSchema!.safeParse(page(leaked)).success).toBe(false);
+    }
+    expect(list.inputSchema!.parse({})).toEqual({});
+    for (const input of [{ limit: 101 }, { limit: 0 }, { cursor: "" }, { botId: null }]) {
+      expect(list.inputSchema!.safeParse(input).success).toBe(false);
+    }
+  });
   it.each(Object.keys(writes) as (keyof typeof writes)[])(
     "%s binds one explicit human action to an exact revision",
     (name) => {
