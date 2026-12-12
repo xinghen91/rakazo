@@ -204,6 +204,7 @@ export function compileLearningAssets(
   linkIds: readonly string[],
   audience: Audience,
   signal?: AbortSignal,
+  acknowledge?: (tx: Tx) => Promise<void>,
 ) {
   return checkedCompilation(
     deps,
@@ -212,6 +213,9 @@ export function compileLearningAssets(
     signal,
     heads,
     async (tx, batch, initial, result, summary) => {
+      // A temporary provider failure or an unparseable response is not an empty batch.
+      if (acknowledge && (summary.status === "pending_extraction" || summary.status === "invalid"))
+        throw new ClientError("SERVICE_UNAVAILABLE", "Learning extraction did not complete.");
       const counts = { created: 0, unchanged: 0, supplemented: 0, restricted: 0 };
       for (const candidate of result.candidates) {
         try {
@@ -223,6 +227,7 @@ export function compileLearningAssets(
           counts.restricted++;
         }
       }
+      await acknowledge?.(tx);
       return { status: summary.status, ...counts };
     },
   );

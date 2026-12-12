@@ -13,6 +13,8 @@ export type CompilationDependencies = {
   prisma: Pick<PrismaClient, "$transaction">;
   /** Server-bound execution only. Preview has no default runtime, persistence or fallback. */
   execute: Execute;
+  /** Background dispatch also requires live consent and the same lease on every read. */
+  beforeDispatch?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 
 function summarize(batch: Checked, result: Awaited<ReturnType<Execute>>) {
@@ -52,7 +54,7 @@ export function previewLearningCompilation(
 /** Only the final, re-authorized database transaction can commit a compilation.
  * Retrying serialization conflicts never invokes the model a second time. */
 export async function checkedCompilation<Context, Result>(
-  { prisma, execute }: CompilationDependencies,
+  { prisma, execute, beforeDispatch }: CompilationDependencies,
   { kind, revision, connectionId }: Partition,
   linkIds: readonly string[],
   signal: AbortSignal | undefined,
@@ -72,6 +74,7 @@ export async function checkedCompilation<Context, Result>(
     const { snapshot, context } = await prisma.$transaction(
       async (tx) => {
         const snapshot = structuredClone(await checkLearningLinks(tx, partition, ids));
+        await beforeDispatch?.(tx);
         return { snapshot, context: await prepare(tx, snapshot) };
       },
       { isolationLevel: "RepeatableRead" },
@@ -91,6 +94,7 @@ export async function checkedCompilation<Context, Result>(
         loadContext: async (actor, tx) => {
           if (!isDeepStrictEqual(actor, snapshot.actor)) throw new IsolationError();
           verify(await checkLearningLinks(tx, partition, ids));
+          await beforeDispatch?.(tx);
           return {};
         },
       },

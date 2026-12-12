@@ -1,5 +1,6 @@
 export { buildLearningEdition } from "./asset-edition.js";
 export { compileLearningAssets } from "./asset-store.js";
+export { runAutomaticCompilation } from "./automatic.js";
 export { backfillLearning, captureLearningChanges, checkLearningLinks } from "./capture.js";
 export type { Partition } from "./capture-fragments.js";
 export { loadCompilationBatch } from "./compilation-batch.js";
