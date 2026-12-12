@@ -18,10 +18,7 @@ function makePrisma(settings: { id: string; ownerUserId: string | null } | null)
       findUnique: vi.fn(async () => settings),
       create: create(),
       update: create(),
-      upsert: vi.fn(
-        async (_input: { create: Record<string, unknown>; update: Record<string, unknown> }) =>
-          settings ?? { id: "default" },
-      ),
+      createMany: vi.fn(async () => ({ count: settings ? 0 : 1 })),
       updateMany: vi.fn(async () => ({ count: settings && !settings.ownerUserId ? 1 : 0 })),
     },
     memoryDocument: { findFirst: vi.fn(async () => null), create: create() },
@@ -69,7 +66,11 @@ describe("bootstrapUserSpace", () => {
     async (ownerUserId) => {
       const prisma = makePrisma({ id: "default", ownerUserId });
       await bootstrapUserSpace(prisma as unknown as PrismaClient, { id: "user-1" });
-      expect(prisma.deploymentSettings.upsert.mock.calls[0]![0].update).toEqual({});
+      expect(prisma.deploymentSettings.createMany).toHaveBeenCalledWith({
+        data: [{ id: "default" }],
+        skipDuplicates: true,
+      });
+      expect(prisma.deploymentSettings.update).not.toHaveBeenCalled();
       expect(prisma.deploymentSettings.updateMany).not.toHaveBeenCalled();
     },
   );
@@ -108,7 +109,7 @@ describe("bootstrapUserSpace concurrency", () => {
       deploymentSettings: {
         findUnique: vi.fn(async () => null),
         create: vi.fn(uniqueViolation),
-        upsert: vi.fn(async () => ({ id: "default" })),
+        createMany: vi.fn(async () => ({ count: 0 })),
         update: vi.fn(async () => ({})),
         updateMany: vi.fn(async () => ({ count: 0 })),
       },
@@ -148,6 +149,6 @@ describe("createOrganizationWithDefaultSpace", () => {
     });
     expect(prisma.memoryDocument.create).toHaveBeenCalledOnce();
     expect(prisma.notificationPreference.create).toHaveBeenCalledOnce();
-    expect(prisma.deploymentSettings.upsert).not.toHaveBeenCalled();
+    expect(prisma.deploymentSettings.createMany).not.toHaveBeenCalled();
   });
 });

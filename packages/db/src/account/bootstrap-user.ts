@@ -109,10 +109,12 @@ export async function bootstrapUserSpace(
     name: "Personal",
     slug: personalOrganizationSlug(user.id),
   });
-  await prisma.deploymentSettings.upsert({
-    where: { id: "default" },
-    create: { id: "default" },
-    update: {},
+  // On an empty deployment two unrelated users can bootstrap at once. Prisma's
+  // empty-update upsert can race between SELECT and INSERT. Let PostgreSQL join
+  // the winning insert without touching its ownership or configuration.
+  await prisma.deploymentSettings.createMany({
+    data: [{ id: "default" }],
+    skipDuplicates: true,
   });
   return { spaceId };
 }
