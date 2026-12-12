@@ -29,7 +29,6 @@ import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc"
 import { errorCode, errorText } from "../../../lib/query/user-error";
 import { useOrganizations } from "../../../lib/spaces/organizations";
 import { useEventListener } from "../../../lib/use-event-listener";
-
 import { LearningCompilePreview } from "./LearningCompilePreview";
 
 type Learning = RpcClient["learning"];
@@ -164,11 +163,13 @@ function LearningAccess() {
 function LearningProgress({
   policy,
   model,
+  refreshing,
   changed,
   reloadPolicy,
 }: {
   policy: NonNullable<Policy>;
   model: string | undefined;
+  refreshing: boolean;
   changed: (error?: Error) => void;
   reloadPolicy: () => void;
 }) {
@@ -180,6 +181,7 @@ function LearningProgress({
   const progress = useQuery({
     ...options,
     queryKey: [...options.queryKey, revision],
+    enabled: !refreshing,
     refetchOnMount: "always",
   });
   const labels = { conversation: t`工作会话`, document: t`知识文档`, memory: t`共享记忆` };
@@ -201,7 +203,7 @@ function LearningProgress({
           type="button"
           variant="secondary"
           size="sm"
-          disabled={progress.isFetching}
+          disabled={refreshing || progress.isFetching}
           onClick={() => {
             if (progress.data && progress.data.revision > revision) reloadPolicy();
             else void progress.refetch();
@@ -264,7 +266,7 @@ function LearningProgress({
           sources={eligible}
           revision={revision}
           model={model}
-          refreshing={progress.isFetching}
+          refreshing={refreshing || progress.isFetching}
           changed={changed}
         />
       ) : null}
@@ -512,8 +514,9 @@ function LearningForm({
           </Button>
         ) : null}
       </div>
-      {policy?.enabled && available.canManage && !refreshing ? (
+      {policy?.enabled && available.canManage ? (
         <LearningProgress
+          refreshing={refreshing}
           policy={policy}
           model={
             save.pending

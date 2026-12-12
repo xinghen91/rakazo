@@ -590,3 +590,24 @@ it("removes manual preview and settings when the compile request loses permissio
   expect(document.querySelector('[role="switch"]')).toBeNull();
   expect(button("重试预览")).toBeUndefined();
 });
+
+it("keeps a confirmed request in flight across a same-revision policy refresh", async () => {
+  await ready();
+  const late = deferred<typeof compiled>();
+  replies["learning/compile"] = late.promise;
+  await confirmCompile();
+  const reread = deferred<typeof policy>();
+  replies["learning/get"] = reread.promise;
+  const key = spaceQueries(null, "a").learning.get.queryKey();
+  await act(async () => {
+    void client.invalidateQueries({ queryKey: key });
+  });
+  await settle();
+  reread.resolve(policy);
+  await settle();
+  expect(button("正在提炼…")?.disabled).toBe(true);
+  late.resolve(compiled);
+  await settle();
+  expect(compileCalls()).toHaveLength(1);
+  expect(button("预览下一页")).toBeTruthy();
+});
