@@ -2998,7 +2998,29 @@ description: Prepare standup notes
     // A routine resolves skills and claims the run as its owner.
     expect(prisma.agentSkill.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: personalOrManagedOrganizationItemIn({ userId: "user-1", spaceId: "ws-1" }, "org-1"),
+        where: {
+          ...personalOrManagedOrganizationItemIn({ userId: "user-1", spaceId: "ws-1" }, "org-1"),
+          policies: {
+            none: {
+              spaceId: "ws-1",
+              userId: "user-1",
+              NOT: {
+                OR: [
+                  { mode: "inherit" },
+                  {
+                    mode: "selected",
+                    bindings: {
+                      some: {
+                        botId: "bot-1",
+                        bot: { spaceId: "ws-1", userId: "user-1", archivedAt: null },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
       }),
     );
     expect(claim).toHaveBeenCalledWith(
