@@ -464,6 +464,7 @@ it("confirms the shared board before starting and uses control revisions for sub
     revision: 1,
   });
   expect(host.textContent).toContain("PO-11");
+  expect(action("预览交付")).toBeTruthy();
   expect(host.textContent).toContain("PO-12 拟定清单");
   expect(host.textContent).toContain("采购助手");
   expect(host.textContent).toContain("待验收");

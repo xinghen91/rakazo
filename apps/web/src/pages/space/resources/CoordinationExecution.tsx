@@ -7,6 +7,7 @@ import { Notice } from "../../../components/Notice";
 import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
 import { useSave } from "../../../lib/query/query";
 import { errorCode } from "../../../lib/query/user-error";
+import { CoordinationDelivery } from "./CoordinationDelivery";
 import { CoordinationExecutionDialog } from "./CoordinationExecutionDialog";
 import type { PlanDraft } from "./CoordinationReview";
 
@@ -297,6 +298,9 @@ function ExecutionControls({
             </SettingsRow>
           ))}
         </SettingsGroup>
+      ) : null}
+      {execution ? (
+        <CoordinationDelivery draft={draft} spaceName={spaceName} refresh={refresh} />
       ) : null}
       {execution?.history.length ? (
         <Disclosure summary={t`调度历史`} contentClassName="mt-2">
