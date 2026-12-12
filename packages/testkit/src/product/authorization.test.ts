@@ -1070,6 +1070,11 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["assets/withdraw"],
       ["assets/catalog", {}],
       ["learning/get"],
+      ["learning/automation", { expectedRevision: 1 }],
+      [
+        "learning/configureAutomation",
+        { expectedRevision: 1, kind: "conversation", enabled: true, confirmed: true },
+      ],
       ["learning/compile", { expectedRevision: 1, kind: "conversation", confirmed: true }],
       [
         "learning/extract",
@@ -1267,6 +1272,42 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ).toBe(400);
     }
     const compile = { expectedRevision: 1, kind: "conversation", confirmed: true };
+    const configure = { ...compile, enabled: true };
+    const automation = () =>
+      call<RpcOutput<"learning/automation">>("learning/automation", { expectedRevision: 1 });
+    const off = { enabled: false, completed: "0", captured: "0", enabledAt: null };
+    expect(await automation()).toEqual({
+      revision: 1,
+      sources: [
+        { kind: "conversation", ...off },
+        { kind: "document", ...off },
+      ],
+    });
+    for (const patch of [
+      { confirmed: false },
+      { spaceId: actor.spaceId },
+      { userId: actor.userId },
+      { connectionId: connection.id },
+      { audience: "organization" },
+      { publish: true },
+    ]) {
+      const response = await raw(
+        app,
+        cookie,
+        "learning/configureAutomation",
+        { ...configure, ...patch },
+        actor.spaceId,
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(await call("learning/configureAutomation", configure)).toEqual({ enabled: true });
+    expect((await automation()).sources).toEqual([
+      { kind: "conversation", ...off, enabled: true, enabledAt: expect.any(String) },
+      { kind: "document", ...off },
+    ]);
+    expect(await call("learning/configureAutomation", { ...configure, enabled: false })).toEqual({
+      enabled: false,
+    });
     const extract = { ...compile, audience: "space" };
     expect(await call("learning/extract", extract)).toEqual({
       kind: "conversation",
@@ -1334,6 +1375,13 @@ describeWithDatabase("API authorization and resource isolation", () => {
       enabled: false,
     });
     expect(await call("learning/progress")).toBeNull();
+    expect(
+      (await raw(app, cookie, "learning/automation", { expectedRevision: 1 }, actor.spaceId))
+        .status,
+    ).toBe(409);
+    expect(
+      (await raw(app, cookie, "learning/configureAutomation", configure, actor.spaceId)).status,
+    ).toBe(409);
     expect((await raw(app, cookie, "learning/compile", compile, actor.spaceId)).status).toBe(409);
     expect((await raw(app, cookie, "learning/extract", extract, actor.spaceId)).status).toBe(409);
     const stale = await raw(app, cookie, "learning/enable", request, actor.spaceId);

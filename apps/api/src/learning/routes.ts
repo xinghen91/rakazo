@@ -9,6 +9,7 @@ import type { RouterContext } from "../routes/context.js";
 import { learningAssetActions } from "./asset-actions.js";
 import { learningAssetCatalog } from "./asset-catalog.js";
 import { createAssetQueries } from "./asset-queries.js";
+import { learningAutomation } from "./automation.js";
 
 export function learningRoutes({ deps, authed }: RouterContext) {
   const service = learningPolicies(deps.prisma, deps.env.learningPreviewKey);
@@ -16,6 +17,7 @@ export function learningRoutes({ deps, authed }: RouterContext) {
   const actions = learningAssetActions(deps.prisma);
   const queries = createAssetQueries(deps.prisma);
   const catalog = learningAssetCatalog(deps.prisma);
+  const automation = learningAutomation(deps);
   async function selection(
     actor: Parameters<typeof service.get>[0],
     input: {
@@ -62,6 +64,12 @@ export function learningRoutes({ deps, authed }: RouterContext) {
     },
     learning: {
       get: procedures.get.handler(({ context }) => service.get(context.actor)),
+      automation: procedures.automation.handler(({ context, input }) =>
+        automation.read(context.actor, input),
+      ),
+      configureAutomation: procedures.configureAutomation.handler(({ context, input }) =>
+        automation.configure(context.actor, input),
+      ),
       progress: procedures.progress.handler(({ context }) => service.progress(context.actor)),
       extract: procedures.extract.handler(async ({ context, input, signal }) => {
         const { partition, linkIds, receipt } = await selection(context.actor, input);

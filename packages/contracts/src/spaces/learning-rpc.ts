@@ -40,6 +40,8 @@ export const LearningCompilationPreview = z.object({
 });
 
 const sourceKind = z.enum(["conversation", "document", "memory"]);
+const automationRevision = z.strictObject({ expectedRevision: z.int32().positive() });
+const watermark = z.string().regex(/^(0|[1-9]\d*)$/);
 const cursor = z.string().regex(/^[1-9]\d{0,18}\.[0-9a-f]{64}$/);
 const selection = z.strictObject({
   purpose: z.literal("learning"),
@@ -71,6 +73,32 @@ export type EnableLearning = z.infer<typeof enable>;
 export const learningRpc = {
   learning: {
     get: oc.output(policy.nullable()),
+    automation: oc.input(automationRevision).output(
+      z.strictObject({
+        revision: z.int32().positive(),
+        sources: z.array(
+          z.strictObject({
+            kind: sourceKind,
+            enabled: z.boolean(),
+            completed: watermark,
+            captured: watermark,
+            enabledAt: IsoDate.nullable(),
+          }),
+        ),
+      }),
+    ),
+    // Consent covers captured history and future content sent to the authorized
+    // model (possibly billable), only for space candidates requiring review.
+    // A new policy requires new consent. Disabling cannot recall in-flight requests.
+    configureAutomation: oc
+      .input(
+        automationRevision.extend({
+          kind: sourceKind,
+          enabled: z.boolean(),
+          confirmed: z.literal(true),
+        }),
+      )
+      .output(z.strictObject({ enabled: z.boolean() })),
     extract: oc
       .input(
         z.strictObject({
