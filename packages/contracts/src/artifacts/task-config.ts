@@ -118,7 +118,7 @@ export const SaveTaskLinkTypeInput = z.object({
 export type SaveTaskLinkTypeInput = z.infer<typeof SaveTaskLinkTypeInput>;
 
 /**
- * A crew leader's assessment of one member's work on a ticket, as HiFox records it:
+ * A crew leader's assessment of one member's work on a ticket, as Rakazo records it:
  * a star rating and a note, written to the ticket's timeline for the next run to read.
  */
 export const SaveCrewEvaluationInput = z.object({
@@ -142,7 +142,7 @@ export const CrewEvaluationSchema = z.object({
 export type CrewEvaluation = z.infer<typeof CrewEvaluationSchema>;
 
 /**
- * Ask an agent or crew to look at a ticket now. As in HiFox, this opens a fresh
+ * Ask an agent or crew to look at a ticket now. As in Rakazo, this opens a fresh
  * conversation on the ticket and starts a run in it, without changing who owns
  * the ticket or who is assigned to it.
  */

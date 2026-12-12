@@ -335,7 +335,7 @@ export function ToolsGroup({
   );
 }
 
-/** HiFox's machine limits: how much this Agent may run at once, and for how long. */
+/** Rakazo's machine limits: how much this Agent may run at once, and for how long. */
 export function RunLimitsGroup({
   ids,
   limits,

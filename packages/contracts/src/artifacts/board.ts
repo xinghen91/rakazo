@@ -248,6 +248,7 @@ export const ListTicketsInput = z.object({
   triage: z.enum(["ready", "snoozed"]).optional(),
   projectId: Id.optional(),
   sprintId: Id.optional(),
+  parentTicketId: Id.optional(),
   workflowId: Id.optional(),
   stageKey: TicketSettingKey.optional(),
   field: z.object({ key: TicketSettingKey, value: TicketFieldValue }).optional(),
@@ -316,6 +317,7 @@ export const CreateTicketInput = z.object({
   assigneeBotId: Id.nullish(),
   assigneeGroupId: Id.nullish(),
   assigneeUserId: Id.nullish(),
+  parentTicketId: Id.nullish(),
   triagePending: z.boolean().optional(),
   ...workflowUpdates,
 });
@@ -334,6 +336,7 @@ export const UpdateTicketInput = z.object({
   assigneeBotId: Id.nullish(),
   assigneeGroupId: Id.nullish(),
   assigneeUserId: Id.nullish(),
+  parentTicketId: Id.nullish(),
   triage: z.enum(["send", "accept", "tomorrow", "nextWeek"]).optional(),
   ...workflowUpdates,
 });

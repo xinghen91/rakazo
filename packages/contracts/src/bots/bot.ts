@@ -85,7 +85,8 @@ export const BotSchema = z.object({
   /** The viewer may switch conversationMode: the bot's creator or a Space owner. */
   canChangeConversationMode: z.boolean().optional(),
   disabledBuiltinTools: z.array(z.string()).default([]),
-  /** HiFox-style run limits. Defaults match a fresh bot. */
+  /** Agent run concurrency and timeout limits. Defaults match a fresh bot. */
+  boundSkillNames: z.array(z.string().trim().min(1).max(120)).default([]),
   maxTaskConcurrency: z.number().int().min(1).max(200).default(50),
   maxChatConcurrency: z.number().int().min(1).max(100).default(10),
   maxRunMinutes: z.number().int().min(1).max(1440).default(60),
@@ -148,6 +149,8 @@ export const BOT_NAME_MAX_LENGTH = 80;
 export const BOT_DESCRIPTION_MAX_LENGTH = 4000;
 export const BOT_INSTRUCTIONS_MAX_LENGTH = 20000;
 
+export { normalizeBoundSkillNames } from "./bot-skills.js";
+
 export const CreateBotInput = z.object({
   /** Optional reserved identity so a creation preview uses the final bot seed. */
   id: z
@@ -170,6 +173,7 @@ export const CreateBotInput = z.object({
   /** Idempotency key within a space (unique with spaceId). */
   spawnKey: z.string().trim().min(1).max(120).optional(),
   conversationMode: ConversationModeSchema.optional(),
+  boundSkillNames: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
 });
 export type CreateBotInput = z.infer<typeof CreateBotInput>;
 
@@ -207,6 +211,7 @@ export const UpdateBotInput = z
     replyMode: ReplyModeSchema.optional(),
     conversationMode: ConversationModeSchema.optional(),
     disabledBuiltinTools: DisabledBuiltinToolsSchema.optional(),
+    boundSkillNames: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
     maxTaskConcurrency: z.number().int().min(1).max(200).optional(),
     maxChatConcurrency: z.number().int().min(1).max(100).optional(),
     maxRunMinutes: z.number().int().min(1).max(1440).optional(),

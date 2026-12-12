@@ -28,7 +28,7 @@ import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
 import "./workspace-shell.css";
 
 /**
- * Unified HiFox-style workspace frame shared across Inbox, My Tickets, Board, Sprints,
+ * Unified Rakazo-style workspace frame shared across Inbox, My Tickets, Board, Sprints,
  * Triage, Views, Projects, Agents, Automations, Document Library, Skills, and People.
  */
 export function WorkspaceShellLayout() {

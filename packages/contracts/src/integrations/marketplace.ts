@@ -52,6 +52,11 @@ export const InstallMarketplaceSkillInputSchema = z.object({
 });
 export type InstallMarketplaceSkillInput = z.infer<typeof InstallMarketplaceSkillInputSchema>;
 
+export const UninstallMarketplaceSkillInputSchema = z.object({
+  skillId: z.string().trim().min(1).max(80),
+});
+export type UninstallMarketplaceSkillInput = z.infer<typeof UninstallMarketplaceSkillInputSchema>;
+
 export const MarketplaceInstallResultSchema = z.object({
   ok: z.literal(true),
   kind: MarketplaceKindSchema,

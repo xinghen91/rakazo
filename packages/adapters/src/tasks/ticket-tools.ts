@@ -259,6 +259,7 @@ export async function createTicket(
     ownerBotId?: string | null;
     assigneeGroupId?: string | null;
     assigneeUserId?: string | null;
+    parentTicketId?: string | null;
     triagePending?: boolean;
   },
 ) {
@@ -300,6 +301,7 @@ export async function createTicket(
         priority: data.priority,
         ...(data.projectId ? { projectId: data.projectId } : {}),
         ...(data.sprintId ? { sprintId: data.sprintId } : {}),
+        ...(data.parentTicketId ? { parentTicketId: data.parentTicketId } : {}),
         ...(data.estimateHours !== undefined ? { estimateHours: data.estimateHours } : {}),
         ...(data.dueDate !== undefined
           ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }

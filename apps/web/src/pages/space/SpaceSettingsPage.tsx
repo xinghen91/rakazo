@@ -22,7 +22,7 @@ const TABS = [
 ] as const;
 
 /**
- * One Space's settings, laid out as HiFox's are: General, Members, Tasks, Git and the danger
+ * One Space's settings, laid out as Rakazo's are: General, Members, Tasks, Git and the danger
  * zone, each on its own route under the Space's id.
  */
 export function SpaceSettingsPage() {

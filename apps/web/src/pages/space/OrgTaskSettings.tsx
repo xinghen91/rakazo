@@ -13,6 +13,7 @@ import {
   KeyRound,
   Link2,
   Monitor,
+  Search,
   Palette,
   Plug,
   Store,
@@ -24,6 +25,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { OrganizationMembersSettings } from "../../components/spaces/OrganizationMembersSettings";
 import { WindowChrome } from "../../components/WindowChrome";
@@ -114,8 +116,22 @@ export function OrgTaskSettingsPage() {
   const queries = useSpaceQueries();
   const location = useLocation();
   const navigation = useQuery(queries.spaces.list.queryOptions());
+  const [navSearch, setNavSearch] = useState("");
   const spaces = navigation.data?.spaces ?? [];
   const spaceName = navigation.data?.current?.name || spaces[0]?.name;
+  const visibleGroups = useMemo(() => {
+    const q = navSearch.trim().toLowerCase();
+    if (!q) return GROUPS;
+    return GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) ||
+          item.id.toLowerCase().includes(q) ||
+          group.label.toLowerCase().includes(q),
+      ),
+    })).filter((group) => group.items.length > 0);
+  }, [navSearch]);
 
   return (
     <div className="org-settings-shell" data-testid="org-settings-shell">
@@ -124,8 +140,21 @@ export function OrgTaskSettingsPage() {
           <span className="org-settings-brand-mark">R</span>
           <span className="org-settings-brand-name">{spaceName ?? t`工作空间`}</span>
         </div>
+        <div className="px-3 pb-2 app-no-drag">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={navSearch}
+              onChange={(event) => setNavSearch(event.target.value)}
+              placeholder={t`筛选设置项...`}
+              aria-label={t`筛选设置项`}
+              className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-2.5 text-caption text-foreground outline-none focus:border-primary"
+            />
+          </div>
+        </div>
         <nav className="org-settings-nav app-no-drag" aria-label={t`Settings sections`}>
-          {GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.id} className="org-settings-group">
               <p className="org-settings-group-label">{group.label}</p>
               {group.items.map(({ id, label, icon: Icon }) => (

@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { ListedBot, SpaceBot, SpaceGroup } from "@rakazo/contracts";
 import { Badge, Button, buttonVariants, Input, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, MessageSquare, Pin, Plus, Search, Settings2, Users } from "lucide-react";
+import { Bot, MessageSquare, Pin, Plus, Search, Settings2, Users, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
@@ -46,7 +46,11 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<AgentsTab>("all");
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<{ kind: "agent" | "crew"; id: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    kind: "agent" | "crew";
+    id: string;
+    initialTab?: "general" | "instructions" | "runtime" | "capabilities";
+  } | null>(null);
 
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
   const activeSpaceId = spacesQuery.data?.current?.id ?? "";
@@ -105,7 +109,7 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
         subtitle: detail?.title ?? bot.title ?? "",
         description: detail?.description ?? "",
         modelLabel: modelText(detail),
-        skillsCount,
+        skillsCount: detail?.boundSkillNames?.length ?? skillsCount,
         toolsCount,
         memberCount: 0,
         pinned: detail?.pinned ?? bot.pinned ?? false,
@@ -268,7 +272,9 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
           <AgentEntryList
             items={pinnedEntries}
             activeSpaceId={activeSpaceId}
-            onConfigure={(entry) => setEditing({ kind: entry.kind, id: entry.id })}
+            onConfigure={(entry, initialTab) =>
+              setEditing({ kind: entry.kind, id: entry.id, initialTab })
+            }
             onTogglePin={(entry) => pinMutation.mutate(entry)}
             pinning={pinMutation.isPending}
           />
@@ -291,7 +297,9 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
               <AgentEntryList
                 items={group.items}
                 activeSpaceId={activeSpaceId}
-                onConfigure={(entry) => setEditing({ kind: entry.kind, id: entry.id })}
+                onConfigure={(entry, initialTab) =>
+                  setEditing({ kind: entry.kind, id: entry.id, initialTab })
+                }
                 onTogglePin={(entry) => pinMutation.mutate(entry)}
                 pinning={pinMutation.isPending}
               />
@@ -299,7 +307,11 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
           ))
         : null}
       {editing?.kind === "agent" ? (
-        <AgentSettingsDrawer botId={editing.id} onClose={() => setEditing(null)} />
+        <AgentSettingsDrawer
+          botId={editing.id}
+          initialTab={editing.initialTab ?? "general"}
+          onClose={() => setEditing(null)}
+        />
       ) : null}
       {editing?.kind === "crew" ? (
         <CrewSettingsDrawer groupId={editing.id} onClose={() => setEditing(null)} />
@@ -352,7 +364,10 @@ function AgentEntryList({
 }: {
   items: DirectoryEntry[];
   activeSpaceId: string;
-  onConfigure: (entry: DirectoryEntry) => void;
+  onConfigure: (
+    entry: DirectoryEntry,
+    initialTab?: "general" | "instructions" | "runtime" | "capabilities",
+  ) => void;
   onTogglePin: (entry: DirectoryEntry) => void;
   pinning: boolean;
 }) {
@@ -408,10 +423,23 @@ function AgentEntryList({
               <Pin className="size-3.5" />
             </Button>
             {!activeSpaceId || entry.spaceId === activeSpaceId ? (
-              <Button type="button" variant="ghost" size="sm" onClick={() => onConfigure(entry)}>
-                <Settings2 className="size-3.5" />
-                <Trans>设置</Trans>
-              </Button>
+              <>
+                {entry.kind === "agent" ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onConfigure(entry, "capabilities")}
+                  >
+                    <Wrench className="size-3.5" />
+                    <Trans>配置技能</Trans>
+                  </Button>
+                ) : null}
+                <Button type="button" variant="ghost" size="sm" onClick={() => onConfigure(entry)}>
+                  <Settings2 className="size-3.5" />
+                  <Trans>设置</Trans>
+                </Button>
+              </>
             ) : null}
             <Link
               to="/app/board?detail=new"

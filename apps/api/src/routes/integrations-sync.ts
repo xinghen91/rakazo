@@ -12,6 +12,7 @@ import {
   CURATED_MARKETPLACE_SKILLS,
   findMarketplaceAgent,
   findMarketplaceSkill,
+  normalizeBoundSkillNames,
 } from "@rakazo/contracts";
 import { ORPCError } from "@orpc/server";
 import type { RouterContext } from "./context.js";
@@ -21,7 +22,59 @@ function toIso(value: Date | null | undefined): string | null {
 }
 
 export function integrationsSyncRoutes(ctx: RouterContext) {
-  const { deps, authed } = ctx;
+  const { deps, authed, repos, agentSkills } = ctx;
+
+  async function ensureSpaceSkillFromCatalog(
+    actor: Parameters<typeof agentSkills.create>[0],
+    skillId: string,
+  ): Promise<{ entityId: string; name: string; alreadyInstalled: boolean }> {
+    const pack = findMarketplaceSkill(skillId);
+    if (!pack) {
+      throw new ORPCError("NOT_FOUND", { message: "未找到对应的市场技能包。" });
+    }
+    const existingInstall = await deps.prisma.marketplaceInstall.findUnique({
+      where: {
+        spaceId_kind_catalogItemId: {
+          spaceId: actor.spaceId,
+          kind: "skill",
+          catalogItemId: pack.id,
+        },
+      },
+    });
+    if (existingInstall) {
+      return { entityId: existingInstall.installedEntityId, name: pack.name, alreadyInstalled: true };
+    }
+
+    let skillEntityId: string;
+    const existingSkill = await deps.prisma.agentSkill.findFirst({
+      where: {
+        spaceId: actor.spaceId,
+        name: { equals: pack.name, mode: "insensitive" },
+      },
+      select: { id: true },
+    });
+    if (existingSkill) {
+      skillEntityId = existingSkill.id;
+    } else {
+      const created = await agentSkills.create(actor, {
+        name: pack.name,
+        description: pack.summary,
+        body: pack.instructions,
+      });
+      skillEntityId = created.id;
+    }
+
+    await deps.prisma.marketplaceInstall.create({
+      data: {
+        spaceId: actor.spaceId,
+        kind: "skill",
+        catalogItemId: pack.id,
+        installedEntityId: skillEntityId,
+        installedByUserId: actor.userId,
+      },
+    });
+    return { entityId: skillEntityId, name: pack.name, alreadyInstalled: false };
+  }
 
   return {
     marketplace: {
@@ -75,16 +128,29 @@ export function integrationsSyncRoutes(ctx: RouterContext) {
           };
         }
 
-        const createdBot = await deps.prisma.bot.create({
+        const boundSkillNames: string[] = [];
+        if (input.installRecommendedSkills) {
+          for (const skillId of tpl.recommendedSkills) {
+            const pack = findMarketplaceSkill(skillId);
+            if (!pack) continue;
+            await ensureSpaceSkillFromCatalog(context.actor, pack.id);
+            boundSkillNames.push(pack.name);
+          }
+        }
+
+        const createdBot = await repos.createBot(context.actor, {
+          name: input.customName?.trim() || tpl.name,
+          description: tpl.summary,
+          instructions: tpl.systemPrompt,
+          boundSkillNames,
+        });
+
+        await deps.prisma.bot.update({
+          where: { id: createdBot.id },
           data: {
-            spaceId: context.actor.spaceId,
-            userId: context.actor.userId,
-            name: input.customName?.trim() || tpl.name,
-            systemPrompt: tpl.systemPrompt,
             maxTaskConcurrency: tpl.defaultConcurrency,
             maxRunMinutes: tpl.defaultMaxRunMinutes,
           },
-          select: { id: true },
         });
 
         await deps.prisma.marketplaceInstall.create({
@@ -97,30 +163,6 @@ export function integrationsSyncRoutes(ctx: RouterContext) {
           },
         });
 
-        if (input.installRecommendedSkills) {
-          for (const skillId of tpl.recommendedSkills) {
-            const skillPack = findMarketplaceSkill(skillId);
-            if (!skillPack) continue;
-            await deps.prisma.marketplaceInstall.upsert({
-              where: {
-                spaceId_kind_catalogItemId: {
-                  spaceId: context.actor.spaceId,
-                  kind: "skill",
-                  catalogItemId: skillPack.id,
-                },
-              },
-              update: {},
-              create: {
-                spaceId: context.actor.spaceId,
-                kind: "skill",
-                catalogItemId: skillPack.id,
-                installedEntityId: skillPack.slug,
-                installedByUserId: context.actor.userId,
-              },
-            });
-          }
-        }
-
         return {
           ok: true as const,
           kind: "agent" as const,
@@ -131,6 +173,33 @@ export function integrationsSyncRoutes(ctx: RouterContext) {
       }),
 
       installSkill: authed.marketplace.installSkill.handler(async ({ context, input }) => {
+        const installed = await ensureSpaceSkillFromCatalog(context.actor, input.skillId);
+        if (input.targetBotIds && input.targetBotIds.length > 0) {
+          const bots = await deps.prisma.bot.findMany({
+            where: {
+              spaceId: context.actor.spaceId,
+              id: { in: input.targetBotIds },
+            },
+            select: { id: true, boundSkillNames: true },
+          });
+          for (const bot of bots) {
+            const nextSkills = normalizeBoundSkillNames([...bot.boundSkillNames, installed.name]);
+            await deps.prisma.bot.update({
+              where: { id: bot.id },
+              data: { boundSkillNames: nextSkills },
+            });
+          }
+        }
+        return {
+          ok: true as const,
+          kind: "skill" as const,
+          itemId: input.skillId,
+          installedEntityId: installed.entityId,
+          alreadyInstalled: installed.alreadyInstalled,
+        };
+      }),
+
+      uninstallSkill: authed.marketplace.uninstallSkill.handler(async ({ context, input }) => {
         const pack = findMarketplaceSkill(input.skillId);
         if (!pack) {
           throw new ORPCError("NOT_FOUND", { message: "未找到对应的市场技能包。" });
@@ -145,43 +214,24 @@ export function integrationsSyncRoutes(ctx: RouterContext) {
           },
         });
         if (existing) {
-          return {
-            ok: true as const,
-            kind: "skill" as const,
-            itemId: pack.id,
-            installedEntityId: existing.installedEntityId,
-            alreadyInstalled: true,
-          };
+          await deps.prisma.marketplaceInstall.delete({ where: { id: existing.id } });
+          await agentSkills.remove(context.actor, existing.installedEntityId).catch(() => undefined);
         }
-
-        const created = await deps.prisma.taughtSkill.create({
-          data: {
-            spaceId: context.actor.spaceId,
-            name: pack.name,
-            description: pack.summary,
-            instructions: pack.instructions,
-            createdByUserId: context.actor.userId,
-          },
-          select: { id: true },
+        const dropSet = new Set([pack.id.toLowerCase(), pack.slug.toLowerCase(), pack.name.toLowerCase()]);
+        const spaceBots = await deps.prisma.bot.findMany({
+          where: { spaceId: context.actor.spaceId },
+          select: { id: true, boundSkillNames: true },
         });
-
-        await deps.prisma.marketplaceInstall.create({
-          data: {
-            spaceId: context.actor.spaceId,
-            kind: "skill",
-            catalogItemId: pack.id,
-            installedEntityId: created.id,
-            installedByUserId: context.actor.userId,
-          },
-        });
-
-        return {
-          ok: true as const,
-          kind: "skill" as const,
-          itemId: pack.id,
-          installedEntityId: created.id,
-          alreadyInstalled: false,
-        };
+        for (const bot of spaceBots) {
+          const filtered = bot.boundSkillNames.filter((s) => !dropSet.has(s.toLowerCase()));
+          if (filtered.length !== bot.boundSkillNames.length) {
+            await deps.prisma.bot.update({
+              where: { id: bot.id },
+              data: { boundSkillNames: filtered },
+            });
+          }
+        }
+        return { ok: true as const };
       }),
     },
 

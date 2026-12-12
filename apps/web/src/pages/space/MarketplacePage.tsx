@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { CURATED_MARKETPLACE_AGENTS, CURATED_MARKETPLACE_SKILLS } from "@rakazo/contracts";
 import { Badge, Button, Input, Spinner } from "@rakazo/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Download, Search, Sparkles, Wrench } from "lucide-react";
+import { Bot, Check, Download, Search, Sparkles, Trash2, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { rpc } from "../../lib/query/rpc";
@@ -40,6 +40,15 @@ export function MarketplacePage({ embedded = false }: { embedded?: boolean }) {
       setFeedback(
         result.alreadyInstalled ? t`该技能包已安装在当前空间中。` : t`技能已成功添加到当前工程空间。`,
       );
+      void queryClient.invalidateQueries({ queryKey: ["workspace", "marketplace"] });
+      void queryClient.invalidateQueries();
+    },
+  });
+
+  const uninstallSkill = useMutation({
+    mutationFn: (skillId: string) => rpc.marketplace.uninstallSkill({ skillId }),
+    onSuccess: () => {
+      setFeedback(t`已从当前空间卸载该技能包并解除 Agent 绑定。`);
       void queryClient.invalidateQueries({ queryKey: ["workspace", "marketplace"] });
       void queryClient.invalidateQueries();
     },
@@ -83,7 +92,7 @@ export function MarketplacePage({ embedded = false }: { embedded?: boolean }) {
     );
   }, [catalogQuery.data, search]);
 
-  const mutationError = installAgent.error ?? installSkill.error;
+  const mutationError = installAgent.error ?? installSkill.error ?? uninstallSkill.error;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -234,24 +243,37 @@ export function MarketplacePage({ embedded = false }: { embedded?: boolean }) {
                     <span className="truncate font-mono text-caption text-muted-foreground">
                       {skill.slug}
                     </span>
-                    <Button
-                      size="sm"
-                      variant={skill.installed ? "secondary" : "default"}
-                      disabled={skill.installed || installing}
-                      onClick={() => installSkill.mutate(skill.id)}
-                    >
+                    <div className="flex items-center gap-1.5">
                       {skill.installed ? (
-                        <>
-                          <Check className="mr-1 size-3.5" />
-                          <Trans>已安装</Trans>
-                        </>
-                      ) : (
-                        <>
-                          <Download className="mr-1 size-3.5" />
-                          {installing ? <Trans>安装中...</Trans> : <Trans>添加到工程</Trans>}
-                        </>
-                      )}
-                    </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={uninstallSkill.isPending}
+                          onClick={() => uninstallSkill.mutate(skill.id)}
+                        >
+                          <Trash2 className="mr-1 size-3.5" />
+                          <Trans>卸载</Trans>
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant={skill.installed ? "secondary" : "default"}
+                        disabled={skill.installed || installing}
+                        onClick={() => installSkill.mutate(skill.id)}
+                      >
+                        {skill.installed ? (
+                          <>
+                            <Check className="mr-1 size-3.5" />
+                            <Trans>已安装</Trans>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="mr-1 size-3.5" />
+                            {installing ? <Trans>安装中...</Trans> : <Trans>添加到工程</Trans>}
+                          </>
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </article>
               );

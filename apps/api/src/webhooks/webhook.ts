@@ -6,6 +6,7 @@ import { spacePaused } from "@rakazo/db";
 import type { Hono } from "hono";
 import { readBoundedBytes } from "../http/http-body.js";
 import { formatWebhookPrompt } from "../messaging/inbound-delivery.prompt.js";
+import { mountExternalSyncWebhooks } from "./external-sync-webhooks.js";
 import { mountGithubWebhookRoute } from "./github-webhook.js";
 import type { WebhookDeps, WebhookSecretCache } from "./webhook-inbound.js";
 import {
@@ -148,4 +149,5 @@ export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
   });
 
   mountGithubWebhookRoute(app, deps, secretCache);
+  mountExternalSyncWebhooks(app, deps);
 }

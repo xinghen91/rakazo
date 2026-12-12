@@ -1,3 +1,4 @@
+import { normalizeBoundSkillNames } from "../../contracts/src/bots/bot-skills.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -121,4 +122,15 @@ test("sprint rollover and crew orchestration produce deterministic schedules", (
   );
   assert.equal(stages.length, 1);
   assert.equal(stages[0][0].botId, "b2");
+});
+
+test("normalizeBoundSkillNames trims, drops empty, and deduplicates case-insensitively", () => {
+  assert.deepEqual(
+    normalizeBoundSkillNames([" GitLab 双向同步 ", "", "gitlab 双向同步", "结构化代码审阅", "结构化代码审阅"]),
+    ["GitLab 双向同步", "结构化代码审阅"],
+  );
+});
+
+test("CN_IM_PROVIDERS is strictly restricted to WeCom, DingTalk, WeChat and QQ", () => {
+  assert.deepEqual([...SUPPORTED_CN_IM_PROVIDERS].sort(), ["dingtalk", "qq", "wechat", "wecom"]);
 });

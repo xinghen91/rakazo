@@ -62,7 +62,7 @@ export async function wakeTicketAssignee(
 }
 
 /**
- * Assigning a crew wakes its leader. HiFox runs crew-delegated work through the
+ * Assigning a crew wakes its leader. Rakazo runs crew-delegated work through the
  * leader, who then splits it across the crew's members.
  */
 export async function wakeTicketCrewLeader(

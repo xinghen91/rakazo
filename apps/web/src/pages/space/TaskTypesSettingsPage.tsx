@@ -25,7 +25,7 @@ import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 
 /**
- * Recommended task types, as HiFox's page offers them. Each template names the statuses and
+ * Recommended task types, as Rakazo's page offers them. Each template names the statuses and
  * fields a type of its kind usually needs, matched against the organization's pools by name.
  */
 const TEMPLATES = [

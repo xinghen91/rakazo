@@ -1086,7 +1086,7 @@ model Space {
 model SpaceTaskSettings {
   spaceId                String   @id
   space                  Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  /// Short 2-7 character key shown in ticket references, as HiFox spaces have.
+  /// Short 2-7 character key shown in ticket references, as Rakazo spaces have.
   identifier             String?
   /// What the Space is for, in one line.
   purpose                String   @default("")
@@ -1522,6 +1522,7 @@ model Bot {
   modelCredential   UserModelCredential? @relation(fields: [modelCredentialId], references: [id], onDelete: SetNull)
   thinkingLevel     String?
   disabledBuiltinTools String[] @default([])
+  boundSkillNames      String[] @default([])
   webhookSecretId   String?
   teamChatAmbientEnabled Boolean @default(false)
   teamChatRules          String  @default("")
@@ -2187,7 +2188,7 @@ model Routine {
   emailSenders   String?
   /// Conditions by trigger (`RoutineEventFiltersSchema`); a trigger without one starts on every event.
   eventFilters   Json      @default("{}")
-  /// Starts when a ticket in this Space changes, as HiFox's ticket-status and comment triggers do.
+  /// Starts when a ticket in this Space changes, as Rakazo's ticket-status and comment triggers do.
   taskEvents     Boolean   @default(false)
   modelProvider  String?
   modelId        String?

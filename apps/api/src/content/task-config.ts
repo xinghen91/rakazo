@@ -432,7 +432,7 @@ export async function archiveCustomField(prisma: PrismaClient, actor: Actor, id:
   });
 }
 
-/** The link types every organization starts with, matching how HiFox relates tickets. */
+/** The link types every organization starts with, matching how Rakazo relates tickets. */
 const BUILTIN_LINK_TYPES = [
   {
     linkKey: "blocks",

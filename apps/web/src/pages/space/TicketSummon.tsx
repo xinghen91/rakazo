@@ -10,7 +10,7 @@ import { errorText } from "../../lib/query/user-error";
 const SUMMON_NONE = "";
 
 /**
- * Ask an agent or a crew to look at this ticket now. As in HiFox, the run starts in the
+ * Ask an agent or a crew to look at this ticket now. As in Rakazo, the run starts in the
  * ticket's own conversation, and the ticket's owner and assignee stay as they were.
  */
 export function TicketSummon({

@@ -6,7 +6,12 @@ import type {
   UpdateBotInput,
   UpdateGroupInput,
 } from "@rakazo/contracts";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN } from "@rakazo/contracts";
+import {
+  CURATED_MARKETPLACE_SKILLS,
+  GROUP_MEMBER_MAX,
+  GROUP_MEMBER_MIN,
+  normalizeBoundSkillNames,
+} from "@rakazo/contracts";
 import {
   Badge,
   Button,
@@ -25,7 +30,7 @@ import {
   Textarea,
   toast,
 } from "@rakazo/ui-web";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   Bot,
@@ -44,6 +49,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { rpc } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 
 type AgentSection = "general" | "instructions" | "runtime" | "capabilities";
@@ -59,7 +65,15 @@ const THINKING_OPTIONS: { value: string; label: string }[] = [
   { value: "max", label: "最高 (max)" },
 ];
 
-export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose: () => void }) {
+export function AgentSettingsDrawer({
+  botId,
+  initialTab = "general",
+  onClose,
+}: {
+  botId: string;
+  initialTab?: AgentSection;
+  onClose: () => void;
+}) {
   const { t } = useLingui();
   const formId = useId();
   const queries = useSpaceQueries();
@@ -69,8 +83,10 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
   const modelsQuery = useQuery(queries.models.list.queryOptions());
   const routinesQuery = useQuery(queries.routines.list.queryOptions({ input: { botId } }));
   const capabilitiesQuery = useQuery(queries.capabilities.list.queryOptions());
+  const agentSkillsQuery = useQuery(queries.agentSkills.list.queryOptions());
 
-  const [tab, setTab] = useState<AgentSection>("general");
+  const [tab, setTab] = useState<AgentSection>(initialTab);
+  const [boundSkillNames, setBoundSkillNames] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -115,6 +131,7 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
     setFleetManagement(bot.fleetManagement ?? true);
     setTeamChatAmbientEnabled(Boolean(bot.teamChatAmbientEnabled));
     setTeamChatRules(bot.teamChatRules ?? "");
+    setBoundSkillNames(normalizeBoundSkillNames(bot.boundSkillNames ?? []));
   }, [botQuery.data]);
 
   const modelOptions = useMemo(() => {
@@ -163,8 +180,80 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
 
   const bot = botQuery.data;
   const routines = routinesQuery.data ?? [];
+  const bindSkillMutation = useMutation({
+    mutationFn: async (input: {
+      skillName: string;
+      catalogSkillId?: string;
+      enable: boolean;
+    }) => {
+      if (input.enable && input.catalogSkillId) {
+        await rpc.marketplace.installSkill({
+          skillId: input.catalogSkillId,
+          targetBotIds: [botId],
+        });
+      }
+      const current = boundSkillNames;
+      const next = input.enable
+        ? normalizeBoundSkillNames([...current, input.skillName])
+        : current.filter((n) => n.toLowerCase() !== input.skillName.toLowerCase());
+      await rpc.bots.update({ botId, boundSkillNames: next });
+      return next;
+    },
+    onSuccess: (next) => {
+      setBoundSkillNames(next);
+      void queryClient.invalidateQueries({ queryKey: queries.bots.list.key() });
+      void queryClient.invalidateQueries({ queryKey: queries.bots.get.key() });
+      void queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.key() });
+      void queryClient.invalidateQueries({ queryKey: ["workspace", "marketplace"] });
+      toast.success(t`已更新 Agent 技能绑定`);
+    },
+  });
+
+  const spaceSkills = agentSkillsQuery.data ?? [];
+  const selectableSkills = useMemo(() => {
+    const byKey = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        description: string;
+        sourceLabel: string;
+        installedInSpace: boolean;
+        catalogSkillId?: string;
+      }
+    >();
+    for (const s of spaceSkills) {
+      const key = s.name.trim().toLowerCase();
+      if (!key) continue;
+      byKey.set(key, {
+        key,
+        name: s.name,
+        description: s.description,
+        sourceLabel: s.source === "builtin" ? t`内置技能` : t`空间已安装`,
+        installedInSpace: true,
+      });
+    }
+    for (const pack of CURATED_MARKETPLACE_SKILLS) {
+      const key = pack.name.trim().toLowerCase();
+      if (byKey.has(key)) continue;
+      byKey.set(key, {
+        key,
+        name: pack.name,
+        description: pack.summary,
+        sourceLabel: t`市场技能包（勾选自动安装）`,
+        installedInSpace: false,
+        catalogSkillId: pack.id,
+      });
+    }
+    return [...byKey.values()];
+  }, [spaceSkills, t]);
+
+  const boundSkillKeySet = useMemo(
+    () => new Set(boundSkillNames.map((n) => n.trim().toLowerCase())),
+    [boundSkillNames],
+  );
+
   const installedCaps = capabilitiesQuery.data ?? [];
-  const skills = installedCaps.filter((item) => item.kind === "skill" || item.kind === "plugin");
   const connectors = installedCaps.filter((item) => item.kind === "mcp" || item.kind === "plugin");
 
   function handleSave(event: React.FormEvent) {
@@ -198,6 +287,7 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
       fleetManagement,
       teamChatAmbientEnabled,
       teamChatRules: teamChatRules.trim(),
+      boundSkillNames: normalizeBoundSkillNames(boundSkillNames),
       ...(bot.canChangeConversationMode ? { conversationMode } : {}),
     };
     save.run(payload);
@@ -538,39 +628,94 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
 
             {tab === "capabilities" ? (
               <div className="space-y-4">
-                <section className="space-y-2.5 rounded-lg border bg-card/50 p-4">
-                  <div className="flex items-center justify-between">
-                    <p className="text-body-sm font-semibold">
-                      <Trans>已绑定技能与 MCP 连接器</Trans>
-                    </p>
-                    <Link
-                      to="/app/board/skills"
-                      className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
-                      onClick={onClose}
-                    >
-                      <Trans>前往技能与连接器管理</Trans>
-                      <ExternalLink className="size-3" />
-                    </Link>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {skills.map((item) => (
-                      <Badge key={`s-${item.id}`} variant="secondary">
-                        {item.name}
-                      </Badge>
-                    ))}
-                    {connectors.map((item) => (
-                      <Badge key={`c-${item.id}`} variant="outline">
-                        MCP · {item.name}
-                      </Badge>
-                    ))}
-                    {skills.length === 0 && connectors.length === 0 ? (
-                      <p className="text-caption text-muted-foreground">
-                        <Trans>
-                          当前空间暂未安装自定义技能或连接器，可在「技能与连接器」页安装。
-                        </Trans>
+                <section className="space-y-3 rounded-lg border bg-card/50 p-4" data-testid="agent-skills-config">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="flex items-center gap-1.5 text-body-sm font-semibold">
+                        <Wrench className="size-3.5 text-primary" />
+                        <Trans>智能体技能配置</Trans>
+                        <Badge variant="secondary">{boundSkillNames.length}</Badge>
                       </p>
-                    ) : null}
+                      <p className="mt-0.5 text-caption text-muted-foreground">
+                        <Trans>勾选即可即时绑定技能至当前 Agent；勾选未安装的市场技能包将自动安装到当前空间并绑定。</Trans>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Link
+                        to="/app/board/marketplace"
+                        className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
+                        onClick={onClose}
+                      >
+                        <Trans>技能市场</Trans>
+                        <ExternalLink className="size-3" />
+                      </Link>
+                      <Link
+                        to="/app/board/skills"
+                        className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
+                        onClick={onClose}
+                      >
+                        <Trans>技能与连接器管理</Trans>
+                        <ExternalLink className="size-3" />
+                      </Link>
+                    </div>
                   </div>
+                  {bindSkillMutation.error ? (
+                    <Notice tone="error">{errorText(bindSkillMutation.error)}</Notice>
+                  ) : null}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {selectableSkills.map((item) => {
+                      const checked = boundSkillKeySet.has(item.key);
+                      return (
+                        <label
+                          key={item.key}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 transition-colors ${
+                            checked
+                              ? "border-primary/60 bg-primary/5"
+                              : "border-border bg-background hover:bg-accent/40"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 size-4 accent-primary"
+                            checked={checked}
+                            disabled={bindSkillMutation.isPending}
+                            onChange={() =>
+                              bindSkillMutation.mutate({
+                                skillName: item.name,
+                                catalogSkillId: item.installedInSpace ? undefined : item.catalogSkillId,
+                                enable: !checked,
+                              })
+                            }
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-body-sm font-medium">{item.name}</span>
+                              <Badge variant={checked ? "default" : "outline"} className="shrink-0">
+                                {checked ? <Trans>已挂载</Trans> : item.sourceLabel}
+                              </Badge>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-caption text-muted-foreground">
+                              {item.description}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {connectors.length > 0 ? (
+                    <div className="border-t pt-2.5">
+                      <p className="mb-1.5 text-caption font-medium text-muted-foreground">
+                        <Trans>可用 MCP 连接器 ({connectors.length})</Trans>
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {connectors.map((item) => (
+                          <Badge key={`c-${item.id}`} variant="outline">
+                            MCP · {item.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </section>
 
                 <section className="space-y-2.5 rounded-lg border bg-card/50 p-4">

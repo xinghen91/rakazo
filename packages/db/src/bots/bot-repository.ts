@@ -12,6 +12,7 @@ import {
   canonicalPiProviderId,
   DEFAULT_NEW_BOT_AVATAR_SET,
   disabledBuiltinToolSet,
+  normalizeBoundSkillNames,
   InstructionVersionSchema,
   initialBotMemory,
   resolveBotAvatarSet,
@@ -123,6 +124,7 @@ function mapBot(
     fleetManagement?: boolean;
     replyMode?: string;
     disabledBuiltinTools?: string[];
+    boundSkillNames?: string[];
     maxTaskConcurrency?: number;
     maxChatConcurrency?: number;
     maxRunMinutes?: number;
@@ -179,6 +181,7 @@ function mapBot(
     replyMode: bot.replyMode === "messages" ? "messages" : "chat",
     // Stored lists may name a tool that no longer exists; settings resend what they read.
     disabledBuiltinTools: [...disabledBuiltinToolSet(bot.disabledBuiltinTools)],
+    boundSkillNames: normalizeBoundSkillNames(bot.boundSkillNames ?? []),
     maxTaskConcurrency: bot.maxTaskConcurrency ?? 50,
     maxChatConcurrency: bot.maxChatConcurrency ?? 10,
     maxRunMinutes: bot.maxRunMinutes ?? 60,
@@ -617,6 +620,7 @@ export function createRepos(
         modelCredentialId?: string | null;
         thinkingLevel?: string | null;
         disabledBuiltinTools?: string[];
+        boundSkillNames?: string[];
         initialMessage?: {
           role: "user" | "bot" | "system";
           blocks: MessageBlock[];
@@ -634,6 +638,7 @@ export function createRepos(
       let modelCredentialId = modelId ? (input.modelCredentialId ?? null) : null;
       let thinkingLevel = input.thinkingLevel ?? null;
       let disabledBuiltinTools = input.disabledBuiltinTools ?? [];
+      let boundSkillNames = normalizeBoundSkillNames(input.boundSkillNames ?? []);
       if (input.parentBotId) {
         const parent = await prisma.bot.findFirst({
           where: {
@@ -744,6 +749,7 @@ export function createRepos(
                   }
                 : { modelProvider, modelId, modelCredentialId, thinkingLevel }),
               disabledBuiltinTools,
+              boundSkillNames,
             },
           });
           const thread = await tx.thread.create({

@@ -42,6 +42,7 @@ import {
   botInboundPath,
   botInboundUrl,
   disabledBuiltinToolSet,
+  normalizeBoundSkillNames,
   noneSkipped,
   resolveBotAvatarSet,
   VaultPolicy,
@@ -351,6 +352,7 @@ export function botsRoutes(ctx: RouterContext) {
           computerMode: source.computer?.scope === "dedicated" ? "dedicated" : "team",
           ...carriedBotModelPin(source),
           disabledBuiltinTools: source.disabledBuiltinTools,
+          boundSkillNames: source.boundSkillNames,
           replyMode: source.replyMode,
           conversationMode: conversationModeOf(source),
         });
@@ -489,6 +491,9 @@ export function botsRoutes(ctx: RouterContext) {
             ...(modeChange ? { conversationMode: input.conversationMode } : {}),
             ...(input.disabledBuiltinTools !== undefined
               ? { disabledBuiltinTools: input.disabledBuiltinTools }
+              : {}),
+            ...(input.boundSkillNames !== undefined
+              ? { boundSkillNames: normalizeBoundSkillNames(input.boundSkillNames) }
               : {}),
             ...(input.maxTaskConcurrency !== undefined
               ? { maxTaskConcurrency: input.maxTaskConcurrency }

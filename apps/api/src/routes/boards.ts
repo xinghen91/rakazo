@@ -382,6 +382,7 @@ export function boardsRoutes(ctx: RouterContext) {
             : {}),
           ...(input.projectId ? { projectId: input.projectId } : {}),
           ...(input.sprintId ? { sprintId: input.sprintId } : {}),
+          ...(input.parentTicketId ? { parentTicketId: input.parentTicketId } : {}),
           ...(input.triage
             ? {
                 triagePending: true,

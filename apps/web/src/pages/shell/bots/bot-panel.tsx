@@ -131,7 +131,7 @@ export function BotSettings({
   }) => Promise<void>;
   onExport: () => Promise<void>;
   onClear: () => void;
-  /** HiFox keeps an archived Agent's history and lets it be restored. */
+  /** Rakazo keeps an archived Agent's history and lets it be restored. */
   onArchive: () => Promise<void>;
 }) {
   const { t } = useLingui();

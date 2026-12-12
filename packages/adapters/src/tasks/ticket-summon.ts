@@ -19,7 +19,7 @@ async function crewLeaderBotId(
 }
 
 /**
- * Ask an agent or a crew to look at a ticket now. As in HiFox, this opens the ticket's
+ * Ask an agent or a crew to look at a ticket now. As in Rakazo, this opens the ticket's
  * own conversation and starts a run in it at once, leaving the ticket's owner and
  * assignee as they were. A crew is asked through its leader, who splits the work.
  */

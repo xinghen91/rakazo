@@ -386,7 +386,7 @@ beforeEach(() => {
   });
 });
 
-it("groups the settings sections the way HiFox does", async () => {
+it("groups the settings sections the way Rakazo does", async () => {
   const view = render("/app/board/settings/statuses");
   await settle();
   const groupLabels = [...view.host.querySelectorAll(".org-settings-group-label")].map(
@@ -470,7 +470,7 @@ it("shows task types with their status and field counts", async () => {
   view.unmount();
 });
 
-it("groups task statuses under their HiFox category", async () => {
+it("groups task statuses under their Rakazo category", async () => {
   const status = (id: string, name: string, category: string) => ({
     id,
     name,

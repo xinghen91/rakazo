@@ -35,7 +35,7 @@ const WEEKDAYS = [
 ] as const;
 
 /**
- * A Space's task configuration, as HiFox's Space settings page shows it: the identifier and
+ * A Space's task configuration, as Rakazo's Space settings page shows it: the identifier and
  * access, triage, estimates and sprint cadence.
  */
 export function SpaceTaskSettingsSection() {

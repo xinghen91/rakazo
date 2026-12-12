@@ -14,6 +14,7 @@ import {
 import {
   InstallMarketplaceAgentInputSchema,
   InstallMarketplaceSkillInputSchema,
+  UninstallMarketplaceSkillInputSchema,
   MarketplaceCatalogResponseSchema,
   MarketplaceInstallResultSchema,
 } from "./marketplace.js";
@@ -418,6 +419,9 @@ export const integrationsRpc = {
     installSkill: oc
       .input(InstallMarketplaceSkillInputSchema)
       .output(MarketplaceInstallResultSchema),
+    uninstallSkill: oc
+      .input(UninstallMarketplaceSkillInputSchema)
+      .output(z.object({ ok: z.literal(true) })),
   },
   gitlabSync: {
     list: oc.output(

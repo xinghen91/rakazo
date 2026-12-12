@@ -31,7 +31,7 @@ export function SettingsSection({
   );
 }
 
-/** One titled card of settings, as HiFox's settings pages group them. */
+/** One titled card of settings, as Rakazo's settings pages group them. */
 export function SettingsCardBlock({
   title,
   description,

@@ -119,6 +119,8 @@ export function toTicketDto(row: TicketRow, ticketPrefix: string): Ticket {
     archivedAt: row.archivedAt?.toISOString() ?? null,
     triagePending: row.triagePending,
     triageSnoozedUntil: row.triageSnoozedUntil?.toISOString() ?? null,
+    parentTicketId: row.parentTicketId ?? null,
+    externalIssueUrl: row.externalIssueUrl ?? null,
   };
 }
 

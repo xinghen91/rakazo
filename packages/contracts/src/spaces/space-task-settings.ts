@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-/** Units a ticket estimate can be entered in, largest first as HiFox lists them. */
+/** Units a ticket estimate can be entered in, largest first as Rakazo lists them. */
 export const SPACE_ESTIMATE_UNITS = ["week", "day", "hour", "minute"] as const;
 export const SpaceEstimateUnitSchema = z.enum(SPACE_ESTIMATE_UNITS);
 export type SpaceEstimateUnit = z.infer<typeof SpaceEstimateUnitSchema>;
