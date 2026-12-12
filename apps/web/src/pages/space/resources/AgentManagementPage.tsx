@@ -57,11 +57,13 @@ import { CreateBotDialog } from "../../shell/bots/create-bot-dialog";
 import { AgentSettingsDrawer } from "../AgentCrewSettingsDrawers";
 import { AgentProfile } from "./AgentManagementPageProfile";
 import { AgentTemplateMarket } from "./AgentManagementPageTemplates";
+import type { MarketVisit } from "./MarketplacePageLinks";
+import { marketplaceEntry } from "./MarketplacePageLinks";
 
 type View = "all" | "shared" | "private" | "archived";
 type Action = "profile" | "history" | "assign" | "settings" | "archive" | "restore";
 
-export function AgentManagementPage() {
+export function AgentManagementPage({ visit }: { visit?: MarketVisit }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const userId = useQueryUserId();
@@ -90,6 +92,7 @@ export function AgentManagementPage() {
   return (
     <SpaceRpcProvider key={`${userId}:${space.id}`} spaceId={space.id}>
       <AgentRoster
+        visit={visit}
         space={space}
         spaces={bound ? [space] : spaces}
         onSwitch={(id) => {
@@ -106,10 +109,12 @@ export function AgentManagementPage() {
 }
 
 function AgentRoster({
+  visit,
   space,
   spaces,
   onSwitch,
 }: {
+  visit?: MarketVisit;
   space: Space;
   spaces: Space[];
   onSwitch: (id: string) => void;
@@ -121,7 +126,7 @@ function AgentRoster({
   const [view, setView] = useState<View>("all");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<"new" | "market" | { action: Action; id: string } | null>(
-    null,
+    visit?.bot ? { action: "profile", id: visit.bot } : visit ? "market" : null,
   );
   const active = useQuery({ ...queries.bots.list.queryOptions(), refetchOnWindowFocus: "always" });
   const archived = useQuery({
@@ -132,7 +137,7 @@ function AgentRoster({
     queries.spaces.members.list.queryOptions({ input: { spaceId: space.id } }),
   );
   const me = useQuery(queries.me.queryOptions());
-  const policy = useQuery(queries.spacePolicy.get.queryOptions());
+  const policy = useQuery({ ...queries.spacePolicy.get.queryOptions(), refetchOnMount: "always" });
   const models = useQuery(queries.models.list.queryOptions());
   const limits = memberLimits(policy.data);
   const canCreate = policy.isSuccess && !limits.botsLocked;
@@ -285,10 +290,13 @@ function AgentRoster({
         </div>
         {canCreate ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setModal("market")}>
+            <Link
+              className={buttonVariants({ variant: "secondary" })}
+              to={marketplaceEntry("agents", "/app/board/settings/agents", space.id)}
+            >
               <Store data-icon="inline-start" />
-              <Trans>Install from marketplace</Trans>
-            </Button>
+              <Trans>从市场安装</Trans>
+            </Link>
             <Button onClick={() => setModal("new")}>
               <Plus data-icon="inline-start" />
               <Trans>New agent</Trans>
@@ -523,8 +531,19 @@ function AgentRoster({
           </TableBody>
         </Table>
       )}
+      {visit?.bot && selected?.id === visit.bot && active.isSuccess && !target ? (
+        <Notice tone="warning">
+          <Trans>此 Agent 已不可用，请返回市场重新选择。</Trans>
+        </Notice>
+      ) : null}
       {modal === "market" && canCreate ? (
-        <AgentTemplateMarket spaceName={space.name} onClose={close} onOpen={configure} />
+        <AgentTemplateMarket
+          verifyingPolicy={policy.isFetching}
+          visit={visit}
+          spaceName={space.name}
+          onClose={close}
+          onOpen={configure}
+        />
       ) : null}
       {modal === "new" && canCreate ? (
         <CreateBotDialog

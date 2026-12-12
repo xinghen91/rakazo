@@ -50,10 +50,12 @@ function sameAgents(ids: readonly string[], selected: ReadonlySet<string>) {
 }
 
 export function SkillAssignmentDialog({
+  suggestedAgent,
   skill,
   spaceName,
   onClose,
 }: {
+  suggestedAgent?: string;
   skill: AgentSkillCatalogEntry;
   spaceName: string;
   onClose: () => void;
@@ -120,6 +122,7 @@ export function SkillAssignmentDialog({
       ) : null}
       {current ? (
         <AssignmentEditor
+          suggestedAgent={reset === 0 ? suggestedAgent : undefined}
           key={reset}
           current={current}
           busy={save.pending || assignment.isFetching}
@@ -147,6 +150,7 @@ export function SkillAssignmentDialog({
 }
 
 function AssignmentEditor({
+  suggestedAgent,
   current,
   busy,
   disabled,
@@ -156,6 +160,7 @@ function AssignmentEditor({
   onSave,
   onClose,
 }: {
+  suggestedAgent?: string;
   current: SkillAssignment;
   busy: boolean;
   disabled: boolean;
@@ -172,10 +177,11 @@ function AssignmentEditor({
     mode: SkillAssignment["mode"];
     selected: Set<string>;
   }>();
+  const suggested = current.agents.find((agent) => agent.id === suggestedAgent);
   const { original, mode, selected } = draft ?? {
     original: current,
-    mode: current.mode,
-    selected: new Set(current.botIds),
+    mode: suggested ? "selected" : current.mode,
+    selected: new Set(suggested ? [...current.botIds, suggested.id] : current.botIds),
   };
   const [search, setSearch] = useState("");
   const stale = conflict || original.revision !== current.revision;
@@ -188,6 +194,14 @@ function AssignmentEditor({
   const missing = [...selected].some((id) => !current.agents.some((agent) => agent.id === id));
   return (
     <FieldGroup>
+      {suggestedAgent && !suggested ? (
+        <Notice tone="warning">
+          <Trans>目标 Agent 不可用，请重新选择。</Trans>
+        </Notice>
+      ) : null}
+      {suggested && !draft && current.mode !== "selected" ? (
+        <Notice tone="warning">{t`保存后仅选中的 Agent 能使用此技能，请确认 ${suggested.name} 的授权范围。`}</Notice>
+      ) : null}
       <Field>
         <FieldLabel htmlFor={fieldId}>
           <Trans>使用范围</Trans>

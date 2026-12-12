@@ -23,6 +23,7 @@ import {
   Plug,
   Settings2,
   SlidersHorizontal,
+  Store,
   Tag,
   Tags,
   UserCircle2,
@@ -69,6 +70,7 @@ import { OrgTaskFieldTab } from "./OrgTaskFieldTab";
 import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
 import { OrgTaskStatusTab } from "./OrgTaskStatusTab";
 import { PeopleDirectory } from "./PeopleDirectory";
+import { marketplaceEntry, marketVisit, resourceType } from "./resources/MarketplacePageLinks";
 import { SpaceSettingsPage } from "./SpaceSettingsPage";
 import { TaskTypesSettingsPage } from "./TaskTypesSettingsPage";
 import "./org-task-settings.css";
@@ -122,6 +124,7 @@ function SettingsNavigation({
       id: "agents",
       label: t`Agent 和资源`,
       items: [
+        { id: "marketplace", label: t`统一市场`, icon: Store },
         { id: "agents", label: t`Agent 配置`, icon: Bot },
         { id: "skills", label: t`Skill 配置`, icon: Wrench },
         { id: "mcp", label: t`MCP 配置`, icon: Plug },
@@ -172,9 +175,16 @@ function SettingsNavigation({
         >
           {group.items.map(({ id, label, icon: Icon }) => {
             const isSpace = group.id === "my-spaces";
-            const to = isSpace
-              ? `${SETTINGS_ROOT}/spaces/${encodeURIComponent(id)}/general`
-              : `${SETTINGS_ROOT}/${id}`;
+            const to =
+              group.id === "agents" && id === "marketplace"
+                ? marketplaceEntry(
+                    resourceType(location.pathname.split("/").at(-1) ?? null),
+                    location.pathname,
+                    target,
+                  )
+                : isSpace
+                  ? `${SETTINGS_ROOT}/spaces/${encodeURIComponent(id)}/general`
+                  : `${SETTINGS_ROOT}/${id}`;
             const active = isSpace
               ? spacePath?.params.spaceId === id
               : location.pathname.replace(/\/$/, "") === to;
@@ -212,13 +222,19 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
   const navigation = useQuery(queries.spaces.list.queryOptions());
   const spaces = navigation.data?.spaces ?? [];
   const section = useMatch(`${SETTINGS_ROOT}/:section`)?.params.section?.toLowerCase();
-  const { search } = useLocation();
+  const { search, state, key } = useLocation();
   const resourceSpace =
     section && resourcePaths.includes(section)
       ? (new URLSearchParams(search).get("spaceId") ?? undefined)
       : undefined;
   const target = useMatch(`${SETTINGS_ROOT}/spaces/:spaceId/*`)?.params.spaceId ?? resourceSpace;
   const targetSpace = spaces.find(({ id }) => id === target);
+  const visit = marketVisit(
+    section,
+    navigation.isSuccess ? targetSpace?.id : undefined,
+    search,
+    state,
+  );
   const spaceName = target !== undefined ? targetSpace?.name : navigation.data?.current?.name;
 
   return (
@@ -261,6 +277,16 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
           <SectionHeading as="h1" variant="heading" className="flex-1">
             <Trans>全部设置</Trans>
           </SectionHeading>
+          {visit ? (
+            <Link
+              className="app-no-drag inline-flex items-center gap-1 text-body-sm hover:underline"
+              to={visit.back}
+              replace
+            >
+              <ChevronLeft className="size-4" />
+              <Trans>返回统一市场</Trans>
+            </Link>
+          ) : null}
           {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         </header>
         <main className="org-settings-content">
@@ -285,12 +311,18 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
                   <Route path="spaces" element={<SpaceDirectory />} />
                   <Route path="models" element={<ModelsSettingsSection />} />
                   <Route path="learning" element={<LearningSettingsPanel />} />
-                  <Route path="agents" element={<AgentManagementPage />} />
+                  <Route
+                    path="agents"
+                    element={<AgentManagementPage key={visit ? key : undefined} visit={visit} />}
+                  />
                   <Route
                     path="crews"
                     element={<PeopleDirectory embedded initialCategory="crews" />}
                   />
-                  <Route path="skills" element={<SkillManagementPage />} />
+                  <Route
+                    path="skills"
+                    element={<SkillManagementPage key={visit ? key : undefined} visit={visit} />}
+                  />
                   <Route path="mcp" element={<McpManagementPage />} />
                   <Route path="about" element={<AboutSettings />} />
                   <Route path="general" element={<OrgGeneralSettings />} />

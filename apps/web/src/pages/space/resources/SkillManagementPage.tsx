@@ -3,6 +3,7 @@ import type { AgentSkillCatalogEntry, AgentSkillSource, Space } from "@rakazo/co
 import { followStream, refreshQueriesAfterSignal } from "@rakazo/core";
 import {
   Button,
+  buttonVariants,
   Empty,
   EmptyTitle,
   Input,
@@ -23,12 +24,15 @@ import {
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Search, Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { Notice } from "../../../components/Notice";
 import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
 import { selectSpace } from "../../../lib/query/rpc";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { errorText } from "../../../lib/query/user-error";
+import type { MarketVisit } from "./MarketplacePageLinks";
+import { marketplaceEntry } from "./MarketplacePageLinks";
 import type { SkillAssignment } from "./SkillManagementPageAssignment";
 import { hasSkillAssignment, SkillAssignmentDialog } from "./SkillManagementPageAssignment";
 import { SkillDocumentDialog } from "./SkillManagementPageDocument";
@@ -37,7 +41,7 @@ import { SkillMarketDialog } from "./SkillManagementPageMarket";
 type Scope = "organization" | "allSpaces" | "here" | "several" | "unknown";
 type Panel =
   | { view: "new" }
-  | { view: "market"; installId?: string }
+  | { view: "market"; visit?: MarketVisit; installId?: string }
   | { view: "document" | "assignment"; skillId: string };
 
 function scopeOf(skill: AgentSkillCatalogEntry): Scope {
@@ -47,7 +51,7 @@ function scopeOf(skill: AgentSkillCatalogEntry): Scope {
   return skill.availability.spaceIds.length === 1 ? "here" : "several";
 }
 
-export function SkillManagementPage() {
+export function SkillManagementPage({ visit }: { visit?: MarketVisit }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const userId = useQueryUserId();
@@ -80,6 +84,7 @@ export function SkillManagementPage() {
   return (
     <SpaceRpcProvider key={`${userId}:${space.id}`} spaceId={space.id}>
       <SkillTable
+        visit={visit}
         space={space}
         spaces={bound ? [space] : spaces}
         onSwitch={(next) => {
@@ -96,10 +101,12 @@ export function SkillManagementPage() {
 }
 
 function SkillTable({
+  visit,
   space,
   spaces,
   onSwitch,
 }: {
+  visit?: MarketVisit;
   space: Space;
   spaces: Space[];
   onSwitch: (spaceId: string) => void;
@@ -107,7 +114,15 @@ function SkillTable({
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const client = useQueryClient();
-  const [panel, setPanel] = useState<Panel | null>(null);
+
+  const [panel, setPanel] = useState<Panel | null>(
+    visit?.skill
+      ? { view: "document", skillId: visit.skill }
+      : visit
+        ? { view: "market", installId: visit.install, visit }
+        : null,
+  );
+  const [suggestedAgent, setSuggestedAgent] = useState(visit?.agentId);
   const [source, setSource] = useState<AgentSkillSource | "all">("all");
   const [scope, setScope] = useState<Scope | "all">("all");
   const [agentId, setAgentId] = useState("");
@@ -189,7 +204,10 @@ function SkillTable({
   });
   const target =
     panel && "skillId" in panel ? entries.find(({ id }) => id === panel.skillId) : undefined;
-  const close = () => setPanel(null);
+  const close = () => {
+    setSuggestedAgent(undefined);
+    setPanel(null);
+  };
   const showSkill = (skillId: string) => setPanel({ view: "document", skillId });
   const showAssignment = (skillId: string) => setPanel({ view: "assignment", skillId });
   const showMarket = (installId?: string) => setPanel({ view: "market", installId });
@@ -246,9 +264,15 @@ function SkillTable({
               {refreshing ? <Spinner /> : <RefreshCw />}
             </Button>
           </IconTooltip>
-          <Button variant="secondary" onClick={() => showMarket()}>
+          <Link
+            to={marketplaceEntry("skills", "/app/board/settings/skills", space.id)}
+            className={buttonVariants({ variant: "secondary" })}
+          >
             <Store data-icon="inline-start" />
             <Trans>从市场安装</Trans>
+          </Link>
+          <Button variant="secondary" onClick={() => showMarket()}>
+            <Trans>管理技能包</Trans>
           </Button>
           <Button onClick={() => setPanel({ view: "new" })}>
             <Plus data-icon="inline-start" />
@@ -454,8 +478,14 @@ function SkillTable({
           </TableBody>
         </Table>
       )}
+      {panel?.view === "document" && !target && catalog.isSuccess ? (
+        <Notice tone="warning">
+          <Trans>此技能已不可用，请重新选择。</Trans>
+        </Notice>
+      ) : null}
       {panel?.view === "assignment" && target ? (
         <SkillAssignmentDialog
+          suggestedAgent={suggestedAgent}
           key={target.id}
           skill={target}
           spaceName={space.name}
@@ -476,6 +506,7 @@ function SkillTable({
       ) : null}
       {panel?.view === "market" ? (
         <SkillMarketDialog
+          visit={panel.visit}
           space={space}
           installs={plugins}
           installId={panel.installId}

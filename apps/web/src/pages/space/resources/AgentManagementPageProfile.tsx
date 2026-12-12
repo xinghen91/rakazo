@@ -5,6 +5,7 @@ import { accountDisplay } from "@rakazo/core";
 import { activityPreview, runStatusLabel } from "@rakazo/i18n/activity";
 import {
   Button,
+  buttonVariants,
   Disclosure,
   Empty,
   EmptyTitle,
@@ -40,6 +41,7 @@ import { RoutineRunHistory } from "../../routines/RoutineRunHistory";
 import type { WorkflowDraft } from "../TicketWorkflowFields";
 import { TicketWorkflowFields } from "../TicketWorkflowFields";
 import { useTicketStatusLabels } from "../ticket-status";
+import { marketplaceEntry } from "./MarketplacePageLinks";
 
 type ProfileProps = {
   bot: ListedBot;
@@ -127,6 +129,12 @@ export function AgentProfile({
           ) : null}
           {!bot.archivedAt && editable ? (
             <FormActions>
+              <Link
+                className={buttonVariants({ variant: "secondary" })}
+                to={marketplaceEntry("skills", "/app/board/settings/agents", bot.spaceId, bot.id)}
+              >
+                <Trans>从市场选择技能</Trans>
+              </Link>
               <Button variant="secondary" onClick={onEdit}>
                 <Settings2 data-icon="inline-start" />
                 <Trans>Edit settings</Trans>

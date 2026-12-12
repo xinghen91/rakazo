@@ -26,6 +26,7 @@ import {
 } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Link } from "react-router-dom";
 import type { PluginSelection } from "../../../components/integrations/plugin-marketplace";
 import {
   PluginDetail,
@@ -36,16 +37,19 @@ import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
+import type { MarketVisit } from "./MarketplacePageLinks";
 
 type MarketView = "browse" | "installed" | "existing";
 
 export function SkillMarketDialog({
+  visit,
   space,
   installs,
   installId,
   onClose,
   onOpen,
 }: {
+  visit?: MarketVisit;
   space: Space;
   installs: CapabilityInstall[];
   installId?: string;
@@ -56,24 +60,29 @@ export function SkillMarketDialog({
   const queries = useSpaceQueries();
   const client = useQueryClient();
   const field = useId();
+  const addLabel = t`Add`;
   const [view, setView] = useState<MarketView>(installId ? "installed" : "browse");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(visit?.query ?? "");
+  const [review, setReview] = useState(Boolean(visit?.pack || visit?.directory || visit?.install));
   const [term, setTerm] = useState("");
   const [link, setLink] = useState("");
   const [selection, setSelection] = useState<PluginSelection | null>(() => {
-    const install = installs.find(({ id }) => id === installId);
+    const install = !visit && installs.find((item) => item.id === installId);
     return install ? installedPluginSelection(install, []) : null;
   });
   const browsing = view === "browse" && !selection;
   const catalog = useQuery({
     ...queries.marketplace.catalog.queryOptions({ input: { query: "" } }),
     enabled: browsing,
+    refetchOnMount: "always",
     retry: false,
   });
   const search = skillDirectoryQuery(query, term);
   const directory = useQuery({
     ...queries.marketplace.skillDirectorySearch.queryOptions({ input: { query: search.term } }),
     enabled: browsing && search.requested,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
   const items = useQuery({
@@ -117,6 +126,29 @@ export function SkillMarketDialog({
     ? filterSkillDirectoryResults(directory.data?.results ?? [], sources)
     : [];
   const sets = installs.filter((install) => pluginSkillCount(install) !== 0);
+  const entry = catalog.isSuccess
+    ? entries.find((item) => !item.hasConnector && item.id === visit?.pack)
+    : undefined;
+  const result =
+    directory.isSuccess && search.eligible
+      ? directory.data.results.find((item) => item.id === visit?.directory)
+      : undefined;
+  const offer = entry
+    ? pluginSelection(entry)
+    : result
+      ? {
+          name: result.name,
+          description: result.repository,
+          source: result.source,
+          installedSource: result.source,
+        }
+      : undefined;
+  const existing = sets.find((item) =>
+    installId
+      ? item.id === installId
+      : item.source.toLowerCase() === offer?.installedSource.toLowerCase(),
+  );
+  const reviewed = existing ? installedPluginSelection(existing, entries) : offer;
   const needle = query.trim().toLocaleLowerCase();
   const matches = sets.filter(({ name, version }) =>
     [name, version].some((value) => value?.toLocaleLowerCase().includes(needle)),
@@ -168,6 +200,11 @@ export function SkillMarketDialog({
       closeDisabled={add.pending}
       testId="skill-market"
     >
+      {visit && !add.pending ? (
+        <Link to={visit.back} replace className="inline-flex text-body-sm hover:underline">
+          <Trans>返回统一市场</Trans>
+        </Link>
+      ) : null}
       {installed.error ? (
         <Notice tone="error">
           {errorText(installed.error, t`无法核实已安装的技能包`)}{" "}
@@ -177,8 +214,63 @@ export function SkillMarketDialog({
         </Notice>
       ) : installed.isPending ? (
         <Spinner aria-label={t`正在核对已安装技能`} />
+      ) : review ? (
+        installed.isFetching || (visit?.pack && catalog.isFetching) || directory.isFetching ? (
+          <Spinner aria-label={t`核对市场来源`} />
+        ) : (
+          <div className="space-y-4">
+            {reviewed ? (
+              <>
+                <SectionHeading variant="heading">{reviewed.name}</SectionHeading>
+                <p className="wrap-anywhere text-body-sm text-muted-foreground">
+                  {entry?.registry ?? result?.repository ?? t`已安装的技能包`}
+                </p>
+                {result ? (
+                  <Notice tone="warning">
+                    <Trans>外部技能未经审核，请核对仓库和权限。</Trans>
+                  </Notice>
+                ) : null}
+                {!existing ? (
+                  <p>{t`请先预览技能和权限，再确认是否安装到 ${space.name}。`}</p>
+                ) : null}
+                <Button
+                  onClick={() => {
+                    setSelection(reviewed);
+                    setReview(false);
+                  }}
+                >
+                  {existing ? t`查看已安装的技能包` : t`预览技能和权限`}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Notice tone="warning">
+                  <Trans>无法核实原技能包，请重新读取来源或选择其他技能包。</Trans>
+                </Notice>
+                {visit?.directory && search.eligible ? (
+                  <Button variant="secondary" onClick={() => void directory.refetch()}>
+                    <Trans>重新搜索外部目录</Trans>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => void (installId ? installed.refetch() : catalog.refetch())}
+                  >
+                    <Trans>重试</Trans>
+                  </Button>
+                )}
+              </>
+            )}
+            <Button variant="text" onClick={() => setReview(false)}>
+              <Trans>浏览技能包</Trans>
+            </Button>
+          </div>
+        )
       ) : selection ? (
         <div className="space-y-6">
+          {visit && !selected ? (
+            <p className="text-body-sm text-muted-foreground">{t`核对下方内容后，点击“${addLabel}”确认安装到 ${space.name}。Agent 授权需另行保存。`}</p>
+          ) : null}
           <PluginDetail
             key={selection.installId ?? selection.installedSource}
             selection={selection}

@@ -13,19 +13,25 @@ import {
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, LayoutTemplate } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Link } from "react-router-dom";
 import { useBotTemplateCopy } from "../../../components/bot-templates/bot-template-copy";
 import { TemplateContents } from "../../../components/bot-templates/bot-templates-dialog";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
+import type { MarketVisit } from "./MarketplacePageLinks";
 
 export function AgentTemplateMarket({
+  verifyingPolicy,
+  visit,
   spaceName,
   onClose,
   onOpen,
 }: {
+  verifyingPolicy?: boolean;
+  visit?: MarketVisit;
   spaceName: string;
   onClose: () => void;
   onOpen: (bot: ListedBot) => void;
@@ -35,9 +41,17 @@ export function AgentTemplateMarket({
   const queries = useSpaceQueries();
   const copy = useBotTemplateCopy();
   const templates = useQuery({ ...queries.bots.templates.queryOptions(), staleTime: 0 });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(visit?.template ? "" : (visit?.query ?? ""));
   const [preview, setPreview] = useState<BotTemplateListing>();
   const [name, setName] = useState("");
+  const [requested, setRequested] = useState(visit?.template);
+  const match = templates.data?.find((item) => item.id === requested);
+  useEffect(() => {
+    if (!requested || !match || !templates.isSuccess || templates.isFetching) return;
+    setName(copy(match).name);
+    setPreview(match);
+    setRequested(undefined);
+  }, [requested, match, templates.isSuccess, templates.isFetching, copy]);
   const current = templates.data?.find((item) => item.id === preview?.id);
   const changed =
     preview && (!current || current.version !== preview.version || current.botId !== preview.botId);
@@ -105,6 +119,11 @@ export function AgentTemplateMarket({
         ) : null
       }
     >
+      {visit && !install.pending ? (
+        <Link to={visit.back} replace className="inline-flex text-body-sm hover:underline">
+          <Trans>返回统一市场</Trans>
+        </Link>
+      ) : null}
       {templates.error ? (
         <Notice tone="error">
           {errorText(templates.error, t`Could not load templates`)}{" "}
@@ -112,10 +131,13 @@ export function AgentTemplateMarket({
             <Trans>Retry</Trans>
           </Button>
         </Notice>
-      ) : templates.isPending ? (
+      ) : templates.isPending || (requested && templates.isFetching) ? (
         <Spinner aria-label={t`Loading templates`} />
       ) : preview ? (
         <div className="space-y-5">
+          {visit && !preview.botId ? (
+            <p className="text-body-sm text-muted-foreground">{t`确认在 ${spaceName} 使用此模板创建 Agent`}</p>
+          ) : null}
           <p className="break-words text-body">{copy(preview).summary}</p>
           <TemplateContents name={name || copy(preview).name} template={preview} plainText />
           {!preview.botId ? (
@@ -147,6 +169,7 @@ export function AgentTemplateMarket({
           <FormActions>
             <Button
               disabled={
+                verifyingPolicy ||
                 templates.isFetching ||
                 Boolean(stale) ||
                 install.pending ||
@@ -161,6 +184,11 @@ export function AgentTemplateMarket({
         </div>
       ) : (
         <div className="space-y-4">
+          {requested && !match ? (
+            <Notice tone="warning">
+              <Trans>原模板已不可用，请重新选择。</Trans>
+            </Notice>
+          ) : null}
           <Input
             type="search"
             aria-label={t`Search templates`}
@@ -178,6 +206,7 @@ export function AgentTemplateMarket({
                       type="button"
                       className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
                       onClick={() => {
+                        setRequested(undefined);
                         setName(name);
                         setPreview(item);
                       }}

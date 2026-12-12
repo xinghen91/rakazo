@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { spaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider } from "../../../lib/query/space-rpc";
@@ -100,7 +101,9 @@ async function show(spaceId?: string) {
     root.render(
       <QueryClientProvider client={client}>
         <SpaceRpcProvider spaceId={spaceId}>
-          <SkillManagementPage />
+          <MemoryRouter>
+            <SkillManagementPage />
+          </MemoryRouter>
         </SpaceRpcProvider>
       </QueryClientProvider>,
     ),
@@ -434,7 +437,7 @@ it("updates a single reference only after path validation and confirmation", asy
 
 it("keeps directory search opt-in and does not install on search", async () => {
   await show();
-  await click("从市场安装");
+  await click("管理技能包");
   await typeValue(
     document.querySelector<HTMLInputElement>('[data-testid="skill-market"] input[type="search"]')!,
     "review",

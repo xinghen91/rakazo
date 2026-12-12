@@ -56,6 +56,7 @@ import { useWorkspaceApps } from "./lib/use-lab";
 import { IntegrationCallbackPage } from "./pages/integrations/IntegrationCallback";
 import { ShellPage } from "./pages/Shell";
 import { AppRailLayout } from "./pages/shell/app-rail";
+import { marketplacePath } from "./pages/space/resources/MarketplacePageLinks";
 
 const IntegrationSetupPage = lazyComponent(() =>
   import("./pages/integrations/IntegrationSetup").then((module) => module.IntegrationSetupPage),
@@ -116,6 +117,9 @@ const MyTicketsPage = lazyComponent(() =>
 );
 const InboxPage = lazyComponent(() =>
   import("./pages/space/Inbox").then((module) => module.InboxPage),
+);
+const MarketplacePage = lazyComponent(() =>
+  import("./pages/space/resources/MarketplacePage").then((module) => module.MarketplacePage),
 );
 const OrgTaskSettingsPage = lazyComponent(() =>
   import("./pages/space/OrgTaskSettings").then((module) => module.OrgTaskSettingsPage),
@@ -605,6 +609,7 @@ function SessionApp() {
                     </Route>
                   ) : null}
                   <Route element={<CallLayout />}>
+                    <Route path={marketplacePath} element={<MarketplacePage />} />
                     <Route
                       path="/app/board/settings/*"
                       element={<OrgTaskSettingsPage boardEnabled={boardEnabled} />}

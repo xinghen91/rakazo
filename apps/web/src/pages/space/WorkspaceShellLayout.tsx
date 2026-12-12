@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Button } from "@rakazo/ui-web";
+import { Button, OptionSelect } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
@@ -14,6 +14,7 @@ import {
   Plus,
   Settings2,
   Sliders,
+  Store,
   Users,
   Wrench,
   Zap,
@@ -21,6 +22,7 @@ import {
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
+import { marketplaceEntry } from "./resources/MarketplacePageLinks";
 import "./workspace-shell.css";
 
 /**
@@ -52,6 +54,11 @@ export function WorkspaceShellLayout() {
     { to: "/app/inbox", label: t`收件箱`, icon: Inbox, badge: unreadCount },
     { to: "/app/board/mine", label: t`我的任务`, icon: CheckSquare },
     { to: "/app/board/agents", label: t`全部 Agent`, icon: Bot },
+    {
+      to: marketplaceEntry("agents", location.pathname, activeSpaceId),
+      label: t`统一市场`,
+      icon: Store,
+    },
     { to: "/app/board/people", label: t`成员与资源`, icon: Users },
   ];
 
@@ -118,18 +125,14 @@ export function WorkspaceShellLayout() {
                 <Trans>当前空间</Trans>
               </span>
               {spaces.length > 1 ? (
-                <select
+                <OptionSelect
+                  size="sm"
                   aria-label={t`切换空间`}
-                  className="max-w-28 truncate rounded border border-border bg-background px-1.5 py-0.5 text-caption font-normal text-foreground"
+                  className="max-w-28"
                   value={activeSpaceId}
-                  onChange={(event) => switchSpace(event.target.value)}
-                >
-                  {spaces.map((space) => (
-                    <option key={space.id} value={space.id}>
-                      {space.name}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={switchSpace}
+                  options={spaces.map((space) => ({ value: space.id, label: space.name }))}
+                />
               ) : null}
             </div>
             {spaceItems.map(({ to, label, icon: Icon, exact }) => {

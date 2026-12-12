@@ -20,6 +20,7 @@ import {
 import { Search, SlidersHorizontal } from "lucide-react";
 import type { ReactNode, Ref, UIEvent } from "react";
 import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import { OnboardingChecklist } from "../../../components/account/OnboardingChecklist";
 import { PasskeyOffer } from "../../../components/account/PasskeyOffer";
 import { useUsageHint } from "../../../components/billing/PlanUsage";
@@ -38,9 +39,11 @@ import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-d
 import type { SpaceQueries } from "../../../lib/query/query";
 import { useQueryUserId } from "../../../lib/query/query";
 import type { RpcClient } from "../../../lib/query/rpc";
+import { selectedSpaceId } from "../../../lib/query/rpc";
 import { switchOrganization, useOrganizations } from "../../../lib/spaces/organizations";
 import { useWorkspaceApps } from "../../../lib/use-lab";
 import { ActivityList } from "../../space/ActivityList";
+import { marketplaceEntry } from "../../space/resources/MarketplacePageLinks";
 import { SpaceSearchResults } from "../../space/SpaceSearch";
 import { useAppRail } from "../app-rail";
 import type { ChatMenuState } from "../chat/chat-context-menu";
@@ -149,6 +152,8 @@ export function ShellSidebar({
   openSpaceChat: (spaceId: string, path: string) => void;
 }) {
   const { t } = useLingui();
+  const { botId } = useParams();
+  const marketAgent = bots.find((bot) => bot.id === botId);
   const rail = useAppRail();
   const hasWindowChrome = windowChromeKind(desktopBridge()) !== "none";
   const workspaceApps = useWorkspaceApps();
@@ -382,6 +387,7 @@ export function ShellSidebar({
           <PasskeyOffer />
         </div>
         <ShellSidebarFooter
+          marketAgent={marketAgent}
           mini={mini}
           logos={footerLogos}
           user={user}
@@ -400,6 +406,7 @@ export function ShellSidebar({
 }
 
 function ShellSidebarFooter({
+  marketAgent,
   mini,
   logos,
   user,
@@ -413,6 +420,7 @@ function ShellSidebarFooter({
   openSpaceChat,
 }: {
   mini: boolean;
+  marketAgent?: Bot;
   logos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
   workspaceApps: readonly WorkspaceAppDescriptor[];
@@ -526,6 +534,18 @@ function ShellSidebarFooter({
           setMenuOpen(false);
           closeMobileSidebar();
           navigate("/app/artifacts");
+        }}
+        onMarketplace={() => {
+          setMenuOpen(false);
+          closeMobileSidebar();
+          navigate(
+            marketplaceEntry(
+              marketAgent ? "skills" : "agents",
+              "/app",
+              marketAgent?.spaceId ?? selectedSpaceId() ?? undefined,
+              marketAgent?.id,
+            ),
+          );
         }}
         onAllSettings={() => {
           setMenuOpen(false);
