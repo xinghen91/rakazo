@@ -73,6 +73,7 @@ function entry(
 // PostgreSQL tests own the actual membership, publication and dependency predicates.
 function fixture(...rows: ReturnType<typeof entry>[]) {
   const events: string[] = [];
+  const bot = { disabledBuiltinTools: [] as string[] };
   const select = vi.fn(async (sql: TemplateStringsArray, ...parameters: unknown[]) => {
     events.push("visible");
     expect(sql.join("?")).toContain("public.learning_binding_visible(b)");
@@ -102,7 +103,7 @@ function fixture(...rows: ReturnType<typeof entry>[]) {
       )
       .sort((a, b) => b.bindingId.localeCompare(a.bindingId))
       .slice(0, limit)
-      .map((b) => ({ ...b }));
+      .map((b) => ({ ...b, disabledBuiltinTools: [...bot.disabledBuiltinTools] }));
   });
   const decrypted: string[] = [];
   let afterRead = () => {};
@@ -128,6 +129,7 @@ function fixture(...rows: ReturnType<typeof entry>[]) {
   const recheck = (items: readonly ResolvedLearningAsset[]) =>
     runAsTenant(actor, () => revalidateLearningAssets(prisma, actor, items));
   return {
+    bot,
     prisma,
     resolve,
     recheck,
@@ -189,6 +191,44 @@ describe("fixed learning editions at run time", () => {
     expect(result[0]).toMatchObject({ kind: "memory", version: 2, title: memory.title });
     for (const value of Object.values(memory.body)) expect(result[0]?.summary).toContain(value);
     expect(await resolve("库存", { kind: "knowledge" })).toHaveLength(1);
+  });
+
+  it("applies the live bot opt-out to searches, subscriptions and cached pins until re-enabled", async () => {
+    const { bot, resolve, recheck, decrypted } = fixture(
+      entry("one", knowledge, "reference"),
+      entry("two", memory),
+    );
+    const recall = () => resolve("订单审核", { purpose: "recall" });
+    bot.disabledBuiltinTools = ["recall_memory"];
+    const hits = await resolve("库存");
+    const recalled = await recall();
+    expect(hits).toHaveLength(2);
+    expect(recalled).toHaveLength(1);
+
+    bot.disabledBuiltinTools.push(" search_learning_assets ");
+    decrypted.length = 0;
+    expect(await resolve("库存")).toEqual([]);
+    expect(await recall()).toEqual([]);
+    expect(await recheck(hits)).toEqual([]);
+    expect(await recheck(recalled)).toEqual([]);
+    expect(decrypted).toEqual([]);
+
+    bot.disabledBuiltinTools.pop();
+    expect(await resolve("库存")).toEqual(hits);
+    expect(await recall()).toEqual(recalled);
+    expect(await recheck(hits)).toEqual(hits);
+  });
+
+  it("drops results when search is disabled while decrypting a fresh or cached edition", async () => {
+    const { bot, resolve, recheck, duringDecryption } = fixture(entry("one"));
+    const hits = await resolve("齐套");
+    expect(hits).toHaveLength(1);
+    duringDecryption(() => {
+      bot.disabledBuiltinTools = ["search_learning_assets"];
+    });
+    expect(await resolve("齐套")).toEqual([]);
+    bot.disabledBuiltinTools = [];
+    expect(await recheck(hits)).toEqual([]);
   });
 
   it("matches Chinese terms and whole English words without using qualifications as hits", async () => {

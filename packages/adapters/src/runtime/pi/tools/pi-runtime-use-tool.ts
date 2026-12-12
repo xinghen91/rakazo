@@ -1,5 +1,6 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { SEARCH_LEARNING_ASSETS } from "../../../learning/search.tool-definition.js";
 import { providerToolCallId } from "../../../runs/turn/tool-call-ids.js";
 import { USE_TOOL } from "../../../tools/builtin.tool-definition.js";
 import { unavailableToolReason } from "../../../tools/builtin-tool-bridge.js";
@@ -21,6 +22,9 @@ export function useToolAgentTool(
     executionMode: "sequential",
     execute: async (toolCallId, params, signal, onUpdate) => {
       const { name, arguments: args } = params as { name: string; arguments?: unknown };
+      // A restored connector catalog may supply a name absent from runnable.
+      if (name === SEARCH_LEARNING_ASSETS)
+        throw new Error(`${SEARCH_LEARNING_ASSETS} is unavailable through ${USE_TOOL}.`);
       const tool = runnable.get(name);
       const reason = tool
         ? undefined

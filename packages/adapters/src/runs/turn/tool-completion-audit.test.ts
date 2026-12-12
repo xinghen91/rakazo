@@ -1,7 +1,19 @@
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, describe, expect, it } from "vitest";
-import { logLoopGuardStop, logToolRefusal } from "./tool-completion-audit.js";
+import {
+  logLoopGuardStop,
+  logToolRefusal,
+  toolCompletionAuditPayload,
+} from "./tool-completion-audit.js";
 import { refusal } from "./tool-refusal.js";
+
+it("logs only the outcome and timing of a learning search", () => {
+  const identity = { name: "search_learning_assets", executionId: "search", durationMs: 24 };
+  expect(toolCompletionAuditPayload({ ...identity, error: "private evidence" })).toEqual({
+    ...identity,
+    outcome: "error",
+  });
+});
 
 const target = {
   spaceId: "space-1",

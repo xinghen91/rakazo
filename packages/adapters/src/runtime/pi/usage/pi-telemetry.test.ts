@@ -12,6 +12,7 @@ import {
 import { runWithLogContext } from "@rakazo/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { internalAgentToolResult } from "../../../approvals/approval-effect.js";
+import { learningSearchTool } from "../../../learning/search.tool-definition.js";
 import { MISSING_TOOL_FINAL_RESPONSE_ERROR, PiAgentRuntime } from "../pi-runtime.js";
 import {
   recordPiTelemetryContent,
@@ -127,6 +128,37 @@ describe("Pi OpenTelemetry", () => {
       });
       expect(tool.attributes["pi.agent.tool.success"]).toBe(true);
     }
+  });
+
+  it("keeps trace metadata but excludes evidence from a whole run without affecting concurrent traces", async () => {
+    const { output, provider } = setup(true);
+    vi.stubEnv("OTEL_CAPTURE_CONTENT", "true");
+    await Promise.all(
+      [true, false].map((bound) =>
+        withPiTelemetry({ ...ids, tools: bound ? [learningSearchTool] : [] }, () =>
+          withPiTelemetrySpan(
+            "pi.agent.tool",
+            { "pi.agent.tool.name": bound ? "bound" : "ordinary" },
+            async (span) => {
+              await Promise.resolve();
+              for (const key of [
+                "pi.ai.prompt",
+                "pi.ai.response",
+                "pi.agent.tool.arguments",
+                "pi.agent.tool.result",
+              ]) {
+                recordPiTelemetryContent(span, key, bound ? "private evidence" : "ordinary result");
+              }
+            },
+          ),
+        ),
+      ),
+    );
+    await provider.forceFlush();
+    const attributes = output.getFinishedSpans().map((span) => span.attributes);
+    expect(attributes).toContainEqual(expect.objectContaining({ "pi.agent.tool.name": "bound" }));
+    expect(JSON.stringify(attributes)).not.toContain("private evidence");
+    expect(JSON.stringify(attributes)).toContain("ordinary result");
   });
 
   it.each([false, true])("filters content and unknown metadata (capture=%s)", async (capture) => {

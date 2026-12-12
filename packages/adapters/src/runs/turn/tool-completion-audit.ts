@@ -5,6 +5,7 @@ import { RunHistoryWriteError } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { isToolPauseResult } from "../../approvals/approval-effect.js";
 import { sanitizeConnectorError } from "../../integrations/connector-safety.js";
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import type { ToolRefusal } from "./tool-refusal.js";
 import { refusalCode } from "./tool-refusal.js";
 import { isFailedToolResult, toolResultError } from "./tool-result-error.js";
@@ -76,6 +77,7 @@ export function toolCompletionAuditPayload(
     durationMs,
     outcome: outcome === "failed" ? "error" : (outcome ?? "paused"),
   };
+  if (completion.name === SEARCH_LEARNING_ASSETS) return payload;
   if (error !== undefined && !SECRET_TOOL.test(completion.name)) {
     payload.error = sanitizeConnectorError(error, secrets);
   }

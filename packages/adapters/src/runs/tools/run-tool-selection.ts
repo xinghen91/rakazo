@@ -17,6 +17,7 @@ import {
   connectCredentialProxyTool,
 } from "../../credential-proxy/credential-proxy.tool-definition.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
 import { selectMemoryTools } from "../../memory/memory-tools.js";
 import {
@@ -58,6 +59,7 @@ export const READ_ONLY_AGENT_TOOLS = new Set([
   "read_history",
   "read_memory_archive",
   READ_MEETING_TRANSCRIPT,
+  SEARCH_LEARNING_ASSETS,
   GET_TEAM_CHAT_MESSAGE_LINK,
   READ_USAGE,
   ROUTINE_ITEMS_TOOL,
@@ -174,6 +176,7 @@ export function offersAgentConnectionTools(options: {
 
 /** Tools that would carry a private chat's words into a place other members read. */
 export const PRIVATE_CHAT_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
+  SEARCH_LEARNING_ASSETS,
   "post_to_group",
   "handoff_to_bot",
   "spawn_bot",
@@ -214,6 +217,7 @@ export function selectBuiltinToolsForRun(options: {
   pageBrowserAllowed?: boolean;
   groupId: string | null;
   trigger: string;
+  learningReferencesAvailable?: boolean;
   semanticMemoryEnabled: boolean;
   /** The configured provider can forget individual facts. */
   semanticMemoryForgets?: boolean;
@@ -356,6 +360,11 @@ export function selectBuiltinToolsForRun(options: {
       (options.historyRetrievalEnabled ||
         !["search_history", "read_history"].includes(tool.name)) &&
       (!options.ownPromptOnly || OWN_PROMPT_ONLY_TOOLS.has(tool.name)) &&
+      (tool.name !== SEARCH_LEARNING_ASSETS ||
+        (options.learningReferencesAvailable &&
+          ownChatRun &&
+          !options.voiceCall &&
+          (options.trigger === "user" || options.trigger === "follow_up"))) &&
       (options.meetingTranscriptsAvailable || tool.name !== READ_MEETING_TRANSCRIPT) &&
       (options.teamChatCapabilities?.broadcastReply || tool.name !== BROADCAST_TEAM_CHAT_REPLY) &&
       (options.teamChatCapabilities?.messageLinks || tool.name !== GET_TEAM_CHAT_MESSAGE_LINK) &&

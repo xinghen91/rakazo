@@ -1,5 +1,7 @@
+import type { Message } from "@earendil-works/pi-ai";
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import { describe, expect, it } from "vitest";
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import {
   historyReplaysOutsideContent,
   historyToolResults,
@@ -7,6 +9,12 @@ import {
 } from "../../runs/turn/tool-step-calls.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
 import { toHistory } from "./pi-runtime-history.js";
+import {
+  captureTurnTranscript,
+  mapTurnTranscript,
+  readTurnTranscript,
+  turnTranscriptResults,
+} from "./pi-runtime-transcript.js";
 
 type Block = { type: string; cache_control?: unknown } & Record<string, unknown>;
 type Body = {
@@ -242,6 +250,92 @@ describe("stored turn safety", () => {
         },
       ],
     });
+
+  it.each(["direct", "wrapped", "encoded"] as const)(
+    "omits %s learning evidence before capture, mapping and legacy replay without losing sibling results",
+    (form) => {
+      const name = form === "direct" ? SEARCH_LEARNING_ASSETS : "use_tool";
+      const args = { name: SEARCH_LEARNING_ASSETS, arguments: { query: "dispatch" } };
+      const search = JSON.parse(turn(name, "private-asset")).messages;
+      search[1].content[0].arguments =
+        form === "direct"
+          ? args.arguments
+          : form === "encoded"
+            ? JSON.stringify(JSON.stringify(args))
+            : args;
+      search[2].content.push({ type: "image", data: "private-image", mimeType: "image/png" });
+      Object.assign(search[2], {
+        isError: true,
+        details: { error: "private-details" },
+        nestedCalls: ["private-nested"],
+      });
+      // A later wrapped tool reuses the same provider ID.
+      const other = JSON.parse(turn("use_tool", "ordinary")).messages;
+      other[1].content[0].arguments = { name: "list_fleet", arguments: {} };
+      const messages: Message[] = [...search.slice(0, 3), ...other.slice(1)];
+      const raw = JSON.stringify({ version: 1, represents: ["ask"], messages });
+      const captured = captureTurnTranscript(messages.slice(0, -1), messages.at(-1), ["ask"]);
+      expect(captured).toBeDefined();
+      expect(captured).not.toContain("private-");
+      expect(JSON.stringify(messages)).toContain("private-asset");
+      const mapped = mapTurnTranscript(raw, (text) => {
+        expect(text).not.toContain("private-");
+        return text;
+      });
+      expect(mapped).toBeDefined();
+      expect(mapped).not.toContain("private-");
+      for (const transcript of [raw, captured, mapped]) {
+        const stored = readTurnTranscript(transcript);
+        expect(stored?.messages[2]).toMatchObject({
+          role: "toolResult",
+          toolCallId: "call",
+          toolName: name,
+          isError: true,
+          content: [{ type: "text", text: expect.stringMatching(/again/i) }],
+        });
+        expect(JSON.stringify(stored)).not.toContain("private-");
+        expect(turnTranscriptResults(transcript)).toEqual(["ordinary"]);
+        const history: AgentRunRequest["history"] = [
+          { id: "ask", role: "user", content: "Check it." },
+          { id: "reply", role: "assistant", content: "Done.", transcript },
+        ];
+        const replayed = toHistory(
+          history,
+          "",
+          undefined,
+          new Set([name, "use_tool"]),
+          new Set(["list_fleet", SEARCH_LEARNING_ASSETS]),
+        );
+        expect(JSON.stringify(replayed)).not.toContain("private-");
+        expect(replayed[4]).toMatchObject({ role: "toolResult", content: [{ text: "ordinary" }] });
+      }
+    },
+  );
+
+  it("never replays an old recovery page even if the original tool call has gone", () => {
+    const raw = turn("read_tool_result", JSON.stringify({ text: "private-page", offset: 0 }));
+    const history: AgentRunRequest["history"] = [
+      { id: "ask", role: "user", content: "Check it." },
+      { id: "reply", role: "assistant", content: "Done.", transcript: raw },
+    ];
+    const replay = toHistory(history, "", undefined, new Set(["read_tool_result"]));
+    expect(replay[2]).toMatchObject({ role: "toolResult", toolCallId: "call" });
+    expect(JSON.stringify(replay)).not.toContain("private-page");
+    expect(turnTranscriptResults(raw)).toEqual([]);
+  });
+
+  it("omits orphan wrapper results when the target cannot be identified", () => {
+    const orphan = JSON.parse(turn("use_tool", "private-orphan"));
+    orphan.messages.splice(1, 1);
+    const raw = JSON.stringify(orphan);
+    expect(readTurnTranscript(raw)?.messages[1]).toMatchObject({
+      toolName: "use_tool",
+      toolCallId: "call",
+      content: [{ type: "text", text: expect.stringMatching(/again/i) }],
+    });
+    expect(turnTranscriptResults(raw)).toEqual([]);
+    expect(JSON.stringify(readTurnTranscript(raw))).not.toContain("private-orphan");
+  });
 
   it("keeps no turn that read a secret, and cleans credentials out of the rest", () => {
     expect(keptTurnTranscript(turn("read_secret", "value"), [])).toBeUndefined();

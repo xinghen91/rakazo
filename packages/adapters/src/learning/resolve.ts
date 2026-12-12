@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { Id } from "@rakazo/contracts";
+import { disabledBuiltinToolSet, Id } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { currentDbContext, IsolationError, Prisma, withTransactionRetry } from "@rakazo/db";
 import { z } from "zod";
 import { editionSummary, relevance, searchTerms } from "./resolve-edition.prompt.js";
+import { SEARCH_LEARNING_ASSETS } from "./search.tool-definition.js";
 
 const id = Id.max(256).refine((value) => value.trim() === value);
 const actor = z.object({ spaceId: id, userId: id, botId: id });
@@ -64,10 +65,12 @@ async function visible(
       : filter.after
         ? Prisma.sql`AND (b."createdAt", b.id) < (${filter.after.createdAt}::timestamptz, ${filter.after.bindingId})`
         : Prisma.empty;
-  const rows = await tx.$queryRaw<(Pin & { createdAt: Date })[]>`
+  const rows = await tx.$queryRaw<(Pin & { createdAt: Date; disabledBuiltinTools: string[] })[]>`
     SELECT b.id AS "bindingId", b."publicationId", b."revisionId", b."editionId",
-           b.version, b."contentDigest", b.kind, b.mode, b."createdAt"
+           b.version, b."contentDigest", b.kind, b.mode, b."createdAt", bot."disabledBuiltinTools"
     FROM public.learning_asset_bindings b
+    JOIN public.bots bot ON bot.id = b."botId" AND bot."spaceId" = b."spaceId"
+      AND bot."userId" = b."userId" AND bot."archivedAt" IS NULL
     WHERE b."spaceId" = ${target.spaceId} AND b."userId" = ${target.userId}
       AND b."botId" = ${target.botId} AND b."invalidatedAt" IS NULL
       AND b.kind = ANY(${kind ? [kind] : kinds.options}::text[])
@@ -76,6 +79,10 @@ async function visible(
       AND public.learning_binding_visible(b)
     ORDER BY b."createdAt" DESC, b.id DESC
     LIMIT ${"ids" in filter ? filter.ids.length : pageSize}`;
+  // One bot per statement. Apply the run tool selector's normalization on every page
+  // and final check. A disabled search also closes automatic access to these subscriptions.
+  const disabled = rows[0]?.disabledBuiltinTools;
+  if (!disabled || disabledBuiltinToolSet(disabled).has(SEARCH_LEARNING_ASSETS)) return [];
   return rows;
 }
 

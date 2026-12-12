@@ -18,6 +18,7 @@ import { isTerminatingReplyResult, terminatingReplyText } from "../../approvals/
 import { cliEnv, privateFolder } from "../../cli-models/cli-process.js";
 import type { PersonalCliAccessCheck } from "../../cli-models/personal-access.js";
 import { deliverFinishedShells } from "../../computers/sandbox/shell-command-stream.js";
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import { agentCliModelSeesImages } from "../../models/model-vision.js";
 import { sanitizeSensitiveText } from "../pi/pi-runtime-errors.js";
 import { modelStreamIdleTimeoutMs } from "../pi/pi-runtime-limits.js";
@@ -242,7 +243,10 @@ async function runAcpTurn(
     waitsForApproval = () => host.pausePending;
     const agentTools = toAgentTools(
       request.tools.filter(
-        (tool) => !(seesImages ? MODE_SWITCH_TOOLS : SCREEN_TOOLS).has(tool.name),
+        // An external CLI can replay a prior session without a fresh binding check.
+        (tool) =>
+          tool.name !== SEARCH_LEARNING_ASSETS &&
+          !(seesImages ? MODE_SWITCH_TOOLS : SCREEN_TOOLS).has(tool.name),
       ),
       host,
     );

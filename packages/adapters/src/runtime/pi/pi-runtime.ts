@@ -1,4 +1,4 @@
-import type { AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { AgentMessage, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Agent } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Context, JsonValue, Message } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai";
@@ -47,10 +47,12 @@ import {
   unresolvedTurnCheckpointCalls,
   withoutSavedToolEvidence,
 } from "../../runs/turn/turn-checkpoint.js";
+
 import { ContextBudgetError } from "../context/context-selection.js";
 import { neutralizeSpeakerLabels } from "../context/history-speakers.js";
 import type { RuntimeContextDecision } from "../context/runtime-context.js";
 import { createRuntimeContextPolicy, withLeadingUser } from "../context/runtime-context.js";
+import { evidenceMatcher, omittedResult } from "../context/tool-evidence.js";
 import type { RejectedProviderRequest } from "../provider-request-shape.js";
 import { attachRejectedRequests, rejectedRequestsOf } from "../provider-request-shape.js";
 import { fallbackSystemPrompt } from "../runtime.prompt.js";
@@ -154,6 +156,15 @@ export interface PiAgentRuntimeOptions {
       usage: AgentUsage;
     },
   ) => void;
+}
+
+// JSONL starts with restored history and then receives one message at a time.
+function sessionMessageFilter() {
+  const omit = evidenceMatcher();
+  return (message: AgentMessage): AgentMessage =>
+    omit(message) && message.role === "toolResult"
+      ? omittedResult(message)
+      : withoutSavedToolEvidence(message);
 }
 
 export class PiAgentRuntime implements AgentRuntime {
@@ -420,7 +431,8 @@ export class PiAgentRuntime implements AgentRuntime {
         // callers without an authenticated context simply skip optional recording.
         if (this.sessionRecorder && context?.userId) {
           try {
-            piSession = await this.sessionRecorder.start({
+            const forSession = sessionMessageFilter();
+            const session = await this.sessionRecorder.start({
               runId: request.runId,
               threadId: request.threadId,
               botId: request.botId,
@@ -434,8 +446,9 @@ export class PiAgentRuntime implements AgentRuntime {
                 host.activeModel.config.thinkingLevel,
               ),
               systemPrompt,
-              initialMessages: history.map(withoutSavedToolEvidence),
+              initialMessages: history.map(forSession),
             });
+            piSession = { appendMessage: (message) => session.appendMessage(forSession(message)) };
           } catch (error) {
             getLogger().warn("Pi session recording could not start", {
               runId: request.runId,
@@ -979,7 +992,7 @@ export class PiAgentRuntime implements AgentRuntime {
             // Before any copy is kept: the recording below, and the checkpoint and provider
             // payloads that reuse this same message object.
             redactAskUserDetailInMessage(event.message, request.secrets);
-            await piSession?.appendMessage(withoutSavedToolEvidence(event.message));
+            await piSession?.appendMessage(event.message);
           }
           if (event.type === "tool_execution_start") {
             stopThinking();
@@ -1236,9 +1249,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 });
                 unresolved.delete(call);
                 toolCalls += 1;
-                await piSession?.appendMessage(
-                  withoutSavedToolEvidence(agent.state.messages.at(-1)!),
-                );
+                await piSession?.appendMessage(agent.state.messages.at(-1)!);
                 if (host.pausePending || isTerminatingReplyResult(result)) {
                   if (!host.pausePending) {
                     // Replay must not run more calls or another model turn after the

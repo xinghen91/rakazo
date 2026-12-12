@@ -15,6 +15,7 @@ import {
   approvalPausedToolResult,
   internalAgentToolResult,
 } from "../../approvals/approval-effect.js";
+import { learningSearchTool } from "../../learning/search.tool-definition.js";
 import { antigravityAgent } from "../../providers/agent-cli/antigravity/antigravity-agent.js";
 import { buildApprovalContinuation } from "../../runs/lifecycle/run-effects.js";
 import { toolCallBudgetExceededMessage } from "../pi/tools/pi-runtime-tools.js";
@@ -132,7 +133,11 @@ afterEach(() => {
 describe("acpAgentRuntime", () => {
   it("runs a Rakazo tool the agent calls and streams its reply", async () => {
     const runtime = acpAgentRuntime(fallback, descriptor(), { accessCheck: allowed });
-    const input = request({ prompt: "What is the weather?" });
+    // The resumable CLI only receives ordinary tools, even if the Pi run had bound evidence.
+    const input = request({
+      prompt: "What is the weather?",
+      tools: [...TOOLS, learningSearchTool],
+    });
 
     const { events, text, error } = await collect(runtime, input);
 

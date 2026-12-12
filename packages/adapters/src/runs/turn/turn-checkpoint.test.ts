@@ -1,9 +1,15 @@
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import { describe, expect, it } from "vitest";
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import { createRuntimeContextPolicy } from "../../runtime/context/runtime-context.js";
 import { toolResultRecoveryNotice } from "../../runtime/context/tool-result-recovery.prompt.js";
-import { restoreTurnCheckpoint, serializeTurnCheckpoint } from "./turn-checkpoint.js";
+import {
+  restoreTurnCheckpoint,
+  serializeTurnCheckpoint,
+  unresolvedTurnCheckpointCalls,
+  withoutSavedToolEvidence,
+} from "./turn-checkpoint.js";
 
 const assistant = {
   role: "assistant",
@@ -102,6 +108,112 @@ describe("turn checkpoint", () => {
     expect(JSON.stringify(legacy)).toBe(serialized);
     expect(transcript.content).toEqual([{ type: "text", text: "Fixture recorded speech" }]);
   });
+  it("keeps the search call paired without saving its content, nested data or reply screenshot", () => {
+    const call = {
+      type: "toolCall",
+      name: SEARCH_LEARNING_ASSETS,
+      id: "search",
+      arguments: { query: "dispatch" },
+    };
+    const result = {
+      role: "toolResult",
+      toolCallId: call.id,
+      toolName: call.name,
+      content: [
+        { type: "text", text: `${toolResultRecoveryNotice("private-id")}private-asset` },
+        { type: "image", data: "private-image", mimeType: "image/png" },
+      ],
+      details: { error: "private-error" },
+      nestedCalls: [{ result: "private-nested" }],
+      isError: true,
+      timestamp: 1,
+    } as unknown as Message;
+    const turn = {
+      ...checkpoint,
+      messages: [{ ...assistant, content: [call] } as Message, result, assistant],
+      reply: {
+        toolCalls: [
+          { tool: call.name, executionId: "exec" },
+          { tool: "shell", executionId: "safe" },
+        ],
+        toolStepCalls: [
+          [
+            "exec",
+            {
+              arguments: "{}",
+              failed: true,
+              result: "private-asset",
+              image: { artifactId: "private-artifact" },
+            },
+          ],
+          ["safe", { result: "ok" }],
+        ],
+        keptResultChars: "private-asset".length + 2,
+        latestScreenshot: { executionId: "exec", data: "private-shot" },
+      },
+    };
+    const blob = serializeTurnCheckpoint(turn);
+    expect(blob).not.toContain("private-");
+    for (const raw of [blob, JSON.stringify(turn)]) {
+      const saved = restoreTurnCheckpoint(raw, { provider: "fixture", id: "first" });
+      expect(JSON.stringify(saved)).toBe(blob);
+      expect(saved.messages[1]).toEqual(withoutSavedToolEvidence(result));
+      expect(saved.messages[1]).toMatchObject({
+        toolCallId: "search",
+        toolName: call.name,
+        isError: true,
+        content: [{ type: "text", text: expect.stringMatching(/again/i) }],
+      });
+      expect(unresolvedTurnCheckpointCalls(saved.messages).map((part) => part.id)).toEqual([
+        "pending",
+      ]);
+      expect(saved.reply).toMatchObject({
+        keptResultChars: 2,
+        toolStepCalls: [
+          ["exec", { arguments: "{}", failed: true }],
+          ["safe", { result: "ok" }],
+        ],
+      });
+    }
+    expect(JSON.stringify(turn)).toContain("private-asset");
+  });
+
+  it("matches wrapped searches in wire order, even when later tools reuse the ID", () => {
+    const pair = (args: unknown, text: string): Message[] => [
+      {
+        ...assistant,
+        content: [{ type: "toolCall", name: "use_tool", id: "same", arguments: args }],
+      } as Message,
+      {
+        role: "toolResult",
+        toolName: "use_tool",
+        toolCallId: "same",
+        isError: false,
+        content: [{ type: "text", text }],
+        details: { text },
+        timestamp: 0,
+      },
+    ];
+    const search = { name: SEARCH_LEARNING_ASSETS, arguments: { query: "dispatch" } };
+    const messages = [
+      ...pair(search, "private-first"),
+      ...pair(JSON.stringify(search), "private-second"),
+      ...pair({ name: "list_fleet" }, "ordinary result"),
+      assistant,
+    ];
+    const turn = { ...checkpoint, messages };
+    const saved = serializeTurnCheckpoint(turn);
+    expect(saved).not.toContain("private-");
+    expect(saved).toContain("ordinary result");
+    const restored = restoreTurnCheckpoint(JSON.stringify(turn), {
+      provider: "fixture",
+      id: "first",
+    });
+    expect(JSON.stringify(restored)).toBe(saved);
+    expect(restored.messages[1]).toMatchObject({ toolName: "use_tool", toolCallId: "same" });
+    expect(restored.messages[5]).toEqual(messages[5]);
+  });
+
   it.each(["retrieval", "current"] as const)(
     "restored results use the same newest-first budget and remain shortened on rebuild (%s)",
     (strategy) => {

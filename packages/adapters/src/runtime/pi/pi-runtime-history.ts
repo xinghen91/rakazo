@@ -17,6 +17,7 @@ import {
   toolNotAvailableNote,
 } from "../context/history-replay.prompt.js";
 import { neutralizeSpeakerLabels } from "../context/history-speakers.js";
+import { omitReplayedResult } from "../context/tool-evidence.js";
 import { readTurnTranscript } from "./pi-runtime-transcript.js";
 import { normalizeAgentToolName } from "./tools/pi-runtime-tools.js";
 
@@ -32,7 +33,7 @@ export function toPiImages(images: AgentRunRequest["currentTurnImages"]) {
  * Bump when the shape of replayed history changes (roles, labels, tool steps, images), so runs
  * record which replay format they used. Part of the prompt version.
  */
-export const HISTORY_FORMAT_VERSION = 6;
+export const HISTORY_FORMAT_VERSION = 7;
 
 /**
  * Provider, api and model stamped on replayed own replies. None matches a real model, so Pi
@@ -107,14 +108,16 @@ function replaysAsToolCalls(segments: NonNullable<HistoryEntry["segments"]>): bo
   );
 }
 
-function replayedArguments(json: string | undefined): ToolCall["arguments"] {
+function replayedArguments(json: string | undefined, tool: string): ToolCall["arguments"] {
   try {
     // Old calls can contain unpaired UTF-16 surrogates that a model API rejects in JSON.
-    const value: unknown = JSON.parse(json ?? "{}", (key, item: unknown) => {
+    const repair = (key: string, item: unknown) => {
       // Leave differently named valid fields intact if repairing a key would collide with them.
       if (/\p{Surrogate}/u.test(key)) return undefined;
       return typeof item === "string" ? item.replace(/\p{Surrogate}/gu, "\uFFFD") : item;
-    });
+    };
+    let value: unknown = JSON.parse(json ?? "{}", repair);
+    if (tool === USE_TOOL && typeof value === "string") value = JSON.parse(value, repair);
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as ToolCall["arguments"])
       : {};
@@ -233,7 +236,7 @@ function replayedToolReply(
       const viaUseTool = deferred.has(name);
       const kept = (step.calls ?? []).slice(0, TOOL_STEP_CALLS_KEPT - calls);
       const toolCalls: ToolCall[] = kept.map((call) => {
-        const args = replayedArguments(call.arguments);
+        const args = replayedArguments(call.arguments, name);
         return {
           type: "toolCall",
           id: `${idPrefix}_${calls++}`,
@@ -247,8 +250,15 @@ function replayedToolReply(
       );
       for (const [index, call] of toolCalls.entries()) {
         const stored = kept[index]!;
-        const result = replayedResult(step, stored, wordsAfter.get(step) ?? "");
-        const seen = screenshot && stored === lastImageCall;
+        // Suppress both branches: a hydrated screenshot normally bypasses replayedResult.
+        // Keep the original lastImageCall so its bytes cannot move onto a different step.
+        const omit = omitReplayedResult(call.name, call.arguments);
+        const result = replayedResult(
+          step,
+          omit ? { failed: stored.failed, result: RESULT_NOT_KEPT } : stored,
+          wordsAfter.get(step) ?? "",
+        );
+        const seen = !omit && screenshot && stored === lastImageCall;
         messages.push({
           role: "toolResult",
           toolCallId: call.id,

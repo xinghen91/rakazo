@@ -7,11 +7,11 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import { redactToolArgsForReview } from "../../approvals/auto-review.js";
 import { redactKeptToolText, sanitizeConnectorError } from "../../integrations/connector-safety.js";
 import { PICTURE_READING_TOOLS } from "../../media/tool-result-image.js";
-import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
+import { omitReplayedResult, requiresFreshRead } from "../../runtime/context/tool-evidence.js";
 import { expireToolResultNotice } from "../../runtime/context/tool-result-recovery.prompt.js";
-import { READ_TOOL_RESULT } from "../../runtime/context/tool-result-recovery.tool-definition.js";
 import {
   mapTurnTranscript,
+  readTurnTranscript,
   turnTranscriptResults,
 } from "../../runtime/pi/pi-runtime-transcript.js";
 import { storeStepScreenshot } from "../../storage/thread-artifacts.js";
@@ -84,12 +84,10 @@ export function keptToolArguments(args: unknown, secrets: string[]): ToolStepCal
   );
 }
 
-// Re-read meeting transcripts through their access policy, including after deletion.
 const resultNeverKept = (completion: AgentToolCompletion) =>
   Boolean(completion.paused) ||
   SECRET_TOOL.test(completion.name) ||
-  completion.name === READ_MEETING_TRANSCRIPT ||
-  completion.name === READ_TOOL_RESULT;
+  requiresFreshRead(completion.name);
 
 /** What the model read back from a call (or its error), redacted and bounded to `max`. */
 export function keptToolResult(
@@ -159,13 +157,22 @@ export function runReplaysToolHistory(
  * whose results are never kept.
  */
 export function keptTurnTranscript(transcript: string, secrets: string[]): string | undefined {
+  // A runtime can supply a raw transcript, including a result without its original call.
+  const turn = readTurnTranscript(transcript);
+  if (
+    !turn ||
+    turn.messages.some(
+      (message) => message.role === "toolResult" && requiresFreshRead(message.toolName),
+    )
+  )
+    return undefined;
   return mapTurnTranscript(
     transcript,
     (text, kind) =>
       kind === "arguments" || kind === "result"
         ? redactKeptToolText(text, secrets)
         : redactSecrets(text, secrets),
-    (name) => !SECRET_TOOL.test(name),
+    (name) => !SECRET_TOOL.test(name) && !requiresFreshRead(name),
     (args) => redactToolArgsForReview(args, secrets),
   );
 }
@@ -182,12 +189,26 @@ export function keepToolStepResult(
   const call = reply.toolStepCalls.get(completion.executionId);
   if (!call) {
     // A fast call can finish before its own call event is handled; that handler keeps it then.
+    if (requiresFreshRead(completion.name)) {
+      // A failure still needs its per-call flag in a step with mixed outcomes.
+      if (toolCompletionOutcome(completion) !== "failed") return;
+      const { name, executionId, durationMs } = completion;
+      completion = { name, executionId, durationMs, error: true };
+    }
     reply.earlyCompletions ??= new Map();
     reply.earlyCompletions.set(completion.executionId, completion);
     return;
   }
   // An error, an error result or a non-zero exit, as the step's outcome counts it.
   const failed = toolCompletionOutcome(completion) === "failed" ? ({ failed: true } as const) : {};
+  if (omitReplayedResult(completion.name, call.arguments)) {
+    if (reply.latestScreenshot?.executionId === completion.executionId)
+      reply.latestScreenshot = undefined;
+    if (call.result)
+      reply.keptResultChars = Math.max(0, reply.keptResultChars - call.result.length);
+    reply.toolStepCalls.set(completion.executionId, { arguments: call.arguments, ...failed });
+    return;
+  }
   const result = keptToolResult(completion, secrets);
   const image = screenshotOf(completion);
   if (image) reply.latestScreenshot = { executionId: completion.executionId, ...image };
@@ -254,7 +275,11 @@ export function historyToolResults(history: AgentRunRequest["history"]): unknown
         "steps" in segment
           ? segment.steps.flatMap((step) =>
               (step.calls ?? []).flatMap((call) =>
-                call.result === undefined || call.result === RESULT_NOT_KEPT ? [] : [call.result],
+                call.result === undefined ||
+                call.result === RESULT_NOT_KEPT ||
+                omitReplayedResult(step.tool, call.arguments)
+                  ? []
+                  : [call.result],
               ),
             )
           : [],
@@ -265,9 +290,8 @@ export function historyToolResults(history: AgentRunRequest["history"]): unknown
 /** The image a call returned (a screenshot), when it is one this product stores. */
 function screenshotOf(completion: AgentToolCompletion) {
   if (
-    completion.paused ||
+    resultNeverKept(completion) ||
     completion.error !== undefined ||
-    SECRET_TOOL.test(completion.name) ||
     PICTURE_READING_TOOLS.has(completion.name)
   )
     return undefined;

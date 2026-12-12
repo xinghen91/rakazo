@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type * as AgentCore from "@earendil-works/pi-agent-core";
 import type { AgentMessage, AgentOptions } from "@earendil-works/pi-agent-core";
 import type {
@@ -5,6 +8,7 @@ import type {
   Context,
   Model,
   ModelThinkingLevel,
+  ToolCall,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { clampThinkingLevel } from "@earendil-works/pi-ai";
@@ -71,12 +75,17 @@ vi.mock("./models/pi-openai-compatible-provider.js", () => ({
 }));
 
 import { internalAgentToolResult } from "../../approvals/approval-effect.js";
+import {
+  learningSearchTool,
+  SEARCH_LEARNING_ASSETS,
+} from "../../learning/search.tool-definition.js";
 import { sharedTokenPacer } from "../../models/endpoints/token-pacer.js";
 import { estimateModelContextTokens } from "../../models/model-context.js";
 import { IMAGE_RETURNING_COMPUTER_TOOLS } from "../../models/model-vision.js";
+import { resultNotKeptNote } from "../context/history-replay.prompt.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
 import { MODEL_STREAM_IDLE_TIMEOUT_MS, MODEL_STREAM_TIMEOUT_MS } from "./pi-runtime-limits.js";
-import { PiJsonlSessionRecorder } from "./pi-session.js";
+import { PiJsonlSessionRecorder, piSessionBotRoot } from "./pi-session.js";
 import { MODEL_STREAM_IDLE_TIMEOUT_MESSAGE } from "./stream/pi-runtime-stream.js";
 
 const primary = model("provider-a", "primary", 32_768);
@@ -247,6 +256,91 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+});
+
+it("omits learning evidence from initial, resumed and live JSONL entries, preserving other wrapped results", async () => {
+  const sessionRoot = await mkdtemp(join(tmpdir(), "rakazo-pi-learning-"));
+  try {
+    const input = request();
+    input.tools = [
+      learningSearchTool,
+      { name: "list_fleet", description: "List", inputSchema: { type: "object" } },
+    ];
+    const args = { query: "dispatch" };
+    const search = { name: SEARCH_LEARNING_ASSETS, arguments: args };
+    const call = (id: string, name: string, params: ToolCall["arguments"]) =>
+      message(primary, [{ type: "toolCall", id, name, arguments: params }], "toolUse");
+    const result = (id: string, text: string) => ({
+      role: "toolResult",
+      toolName: "use_tool",
+      toolCallId: id,
+      isError: false,
+      timestamp: 1,
+      content: [{ type: "text", text }],
+      details: { text },
+      nestedCalls: [{ text }],
+    });
+    input.turnCheckpoint = JSON.stringify({
+      version: 1,
+      provider: primary.provider,
+      model: primary.id,
+      systemPrompt: "Fixture",
+      executionMode: "sequential",
+      pendingToolCallId: "resume",
+      messages: [
+        { role: "user", content: "Search", timestamp: 0 },
+        call("old", "use_tool", search),
+        result("old", "private-old"),
+        call("unknown", "use_tool", {}),
+        result("unknown", "private-unknown"),
+        call("resume", "use_tool", search),
+      ],
+    });
+    input.executeTool = vi.fn(async (name) => ({
+      text: name === SEARCH_LEARNING_ASSETS ? "private-current" : "ordinary-result",
+    }));
+    providerState.stream
+      .mockImplementationOnce(() => stream(primary, call("direct", SEARCH_LEARNING_ASSETS, args)))
+      .mockImplementationOnce(() => stream(primary, call("live", "use_tool", search)))
+      .mockImplementationOnce(() =>
+        stream(primary, call("ordinary", "use_tool", { name: "list_fleet", arguments: {} })),
+      )
+      .mockImplementation(() =>
+        stream(primary, message(primary, [{ type: "text", text: "Done." }], "stop")),
+      );
+    await run(input, [], new PiAgentRuntime({ sessionRoot }));
+    const directory = piSessionBotRoot(sessionRoot, "user", input.botId);
+    const [file] = await readdir(directory);
+    const raw = await readFile(join(directory, file!), "utf8");
+    expect(raw).not.toContain("private-");
+    expect(raw).toContain("ordinary-result");
+    const results = raw
+      .trim()
+      .split("\n")
+      .flatMap((line) => JSON.parse(line))
+      .map((entry) => entry.message)
+      .filter((entry) => entry?.role === "toolResult");
+    for (const id of ["old", "unknown", "resume", "live"]) {
+      const isError = id === "resume" || id === "live";
+      expect(results).toContainEqual({
+        role: "toolResult",
+        toolName: "use_tool",
+        toolCallId: id,
+        timestamp: expect.any(Number),
+        isError,
+        content: [{ type: "text", text: resultNotKeptNote(isError ? "Failed." : "Done.") }],
+      });
+    }
+    expect(vi.mocked(input.executeTool).mock.calls.map(([name]) => name)).toEqual([
+      SEARCH_LEARNING_ASSETS,
+      "list_fleet",
+    ]);
+    expect(JSON.stringify(providerState.stream.mock.calls[1]![1].messages)).toContain(
+      "private-current",
+    );
+  } finally {
+    await rm(sessionRoot, { recursive: true, force: true });
+  }
 });
 
 describe("Pi runtime transient model retries", () => {

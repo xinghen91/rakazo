@@ -246,6 +246,26 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
       expect(await f.recheck(recalled)).toEqual([]);
     });
 
+    it("blocks fresh searches and cached hits while the bot's learning search tool is disabled", async () => {
+      const f = await setup();
+      const receipt = await f.bind(await f.publish("knowledge"));
+      const hits = await f.resolve();
+      expect(hits).toStrictEqual([expected(receipt)]);
+
+      const where = { id: f.bot.id };
+      const { disabledBuiltinTools } = f.bot;
+      await fixture.system.bot.update({
+        where,
+        data: { disabledBuiltinTools: [...disabledBuiltinTools, "search_learning_assets"] },
+      });
+      expect(await f.resolve()).toEqual([]);
+      expect(await f.recheck(hits)).toEqual([]);
+
+      await fixture.system.bot.update({ where, data: { disabledBuiltinTools } });
+      expect(await f.resolve()).toStrictEqual(hits);
+      expect(await f.recheck(hits)).toStrictEqual(hits);
+    });
+
     it("denies a paused target and an archived bot, then removes a cached subscription after withdrawal", async () => {
       const f = await setup();
       const release = await f.publish("memory");

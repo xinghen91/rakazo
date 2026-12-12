@@ -2,6 +2,11 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { AgentRunRequest, ConnectorTool } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import { internalAgentToolResult } from "../../../approvals/approval-effect.js";
+import {
+  learningSearchTool,
+  SEARCH_LEARNING_ASSETS,
+} from "../../../learning/search.tool-definition.js";
+import { lazyCatalogTools } from "../../../tools/lazy-tool-catalog.js";
 import { selectContext, shortenToolResultText } from "../../context/context-selection.js";
 import { READ_TOOL_RESULT } from "../../context/tool-result-recovery.tool-definition.js";
 import { TOOL_RESULT_TEXT_LIMIT } from "../pi-runtime-limits.js";
@@ -58,6 +63,29 @@ function firstText(content: unknown): string {
     throw new Error("Expected a text result");
   return part.text;
 }
+
+it("allows learning search only by direct call, even with a matching catalog entry", async () => {
+  const executeTool = vi.fn(async () => ({ results: ["fixture"] }));
+  const host = hostFor(executeTool);
+  const tools = toAgentTools(
+    [
+      learningSearchTool,
+      { name: "list_fleet", description: "List", inputSchema: { type: "object" } },
+      ...lazyCatalogTools("connectors", "example", "Fixture"),
+    ],
+    host,
+  );
+  const use = tools.find((tool) => tool.name === "use_tool")!;
+  const args = { query: "dispatch" };
+  const wrapped = { name: SEARCH_LEARNING_ASSETS, arguments: args };
+  await expect(use.execute("wrapped", wrapped)).rejects.toThrow();
+  host.foundConnectorTools = new Map([[SEARCH_LEARNING_ASSETS, "example"]]);
+  await expect(use.execute("catalog", wrapped)).rejects.toThrow();
+  expect(executeTool).not.toHaveBeenCalled();
+  const direct = tools.find((tool) => tool.name === SEARCH_LEARNING_ASSETS)!;
+  expect(firstText((await direct.execute("direct", args)).content)).toContain("fixture");
+  expect(executeTool).toHaveBeenCalledTimes(1);
+});
 
 describe("recovering shortened connector results", () => {
   it("retains formatted connector text removed by the aggregate display limit", async () => {

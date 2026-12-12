@@ -1,9 +1,16 @@
-import type { Message } from "@earendil-works/pi-ai";
+import type { Message, ToolCall } from "@earendil-works/pi-ai";
 import { getLogger } from "@rakazo/logging";
 import { z } from "zod";
+
 import { withoutSavedToolEvidence } from "../../runs/turn/turn-checkpoint.js";
 import { USE_TOOL } from "../../tools/builtin.tool-definition.js";
+
 import { RECALLED_MEMORY_LEAD } from "../context/runtime-context.prompt.js";
+import {
+  decodeWrapperArguments,
+  evidenceMatcher,
+  omittedResult,
+} from "../context/tool-evidence.js";
 
 /**
  * A finished turn as its last request sent it, and the reply, stored with that reply. The bot's
@@ -55,6 +62,13 @@ function sentForm(message: Message): Message {
   return result as Message;
 }
 
+function withoutReplayEvidence(messages: Message[]): Message[] {
+  const omit = evidenceMatcher();
+  return messages.map((message) =>
+    omit(message) && message.role === "toolResult" ? omittedResult(message) : message,
+  );
+}
+
 /**
  * The turn from its first message after the stored history (recalled memory, then the prompt) to
  * the reply. None when the turn did not end in a plain reply, or holds images, which are stored
@@ -79,7 +93,7 @@ export function captureTurnTranscript(
   if (start < 0) return undefined;
   const promptAt = start;
   if (start > 0 && isRecall(tagged[start - 1]!)) start -= 1;
-  const messages = [...sent.slice(start), reply].map(sentForm);
+  const messages = withoutReplayEvidence([...sent.slice(start), reply].map(sentForm));
   const hasImage = messages.some(
     (message) =>
       typeof message.content !== "string" && message.content.some((part) => part.type === "image"),
@@ -95,21 +109,31 @@ export function captureTurnTranscript(
   return serialized.length > MAX_TRANSCRIPT_CHARS ? undefined : serialized;
 }
 
+function decodeWrapper(part: unknown): unknown {
+  const call = part as Partial<ToolCall> | null;
+  if (call?.type !== "toolCall" || call.name !== USE_TOOL || typeof call.arguments !== "string")
+    return part;
+  return { ...call, arguments: decodeWrapperArguments(call.arguments) };
+}
+
 /** The parts replay and the providers read, each with the fields they use. */
 const Parts = z.array(
-  z.discriminatedUnion("type", [
-    z.object({ type: z.literal("text"), text: z.string() }).passthrough(),
-    z.object({ type: z.literal("thinking"), thinking: z.string() }).passthrough(),
-    z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() }).passthrough(),
-    z
-      .object({
-        type: z.literal("toolCall"),
-        id: z.string(),
-        name: z.string(),
-        arguments: z.record(z.string(), z.unknown()),
-      })
-      .passthrough(),
-  ]),
+  z.preprocess(
+    decodeWrapper,
+    z.discriminatedUnion("type", [
+      z.object({ type: z.literal("text"), text: z.string() }).passthrough(),
+      z.object({ type: z.literal("thinking"), thinking: z.string() }).passthrough(),
+      z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() }).passthrough(),
+      z
+        .object({
+          type: z.literal("toolCall"),
+          id: z.string(),
+          name: z.string(),
+          arguments: z.record(z.string(), z.unknown()),
+        })
+        .passthrough(),
+    ]),
+  ),
 );
 
 const StoredMessage = z.discriminatedUnion("role", [
@@ -151,7 +175,7 @@ export function readTurnTranscript(serialized: string | undefined): StoredTurn |
   const turn = parsed?.success
     ? {
         represents: parsed.data.represents,
-        messages: parsed.data.messages as unknown as Message[],
+        messages: withoutReplayEvidence(parsed.data.messages as unknown as Message[]),
         ...(parsed.data.prompt ? { prompt: parsed.data.prompt } : {}),
       }
     : undefined;
@@ -234,8 +258,11 @@ export function turnToolNames(
  * cannot be read (the turn then replays from its reply).
  */
 export function turnTranscriptResults(serialized: string | undefined): string[] | undefined {
-  return readTurnTranscript(serialized)?.messages.flatMap((message) =>
-    message.role === "toolResult"
+  const turn = readTurnTranscript(serialized);
+  if (!turn) return undefined;
+  const omit = evidenceMatcher();
+  return turn.messages.flatMap((message) =>
+    !omit(message) && message.role === "toolResult"
       ? message.content.flatMap((part) => (part.type === "text" ? [part.text] : []))
       : [],
   );

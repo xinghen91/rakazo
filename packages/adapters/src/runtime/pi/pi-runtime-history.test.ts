@@ -53,6 +53,7 @@ vi.mock("./models/pi-openai-compatible-provider.js", () => ({
   registerOpenAiCompatibleRuntime: (models: unknown) => models,
 }));
 
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import { keptToolResult, RESULT_NOT_KEPT } from "../../runs/turn/tool-step-calls.js";
 import { resultNotKeptNote } from "../context/history-replay.prompt.js";
 import { toolResultRecoveryNotice } from "../context/tool-result-recovery.prompt.js";
@@ -634,6 +635,116 @@ describe("replaying an earlier reply's tool steps", () => {
       role: "toolResult",
       content: [{ type: "text", text: resultNotKeptNote("Succeeded.") }],
     });
+  });
+
+  it.each(["direct", "deferred", "wrapped", "encoded"] as const)(
+    "omits the result and hydrated screenshot on fallback for learning steps (%s)",
+    (form) => {
+      const tool = form === "wrapped" || form === "encoded" ? "use_tool" : SEARCH_LEARNING_ASSETS;
+      const args = { query: "dispatch" };
+      const wrapped = JSON.stringify({ name: SEARCH_LEARNING_ASSETS, arguments: args });
+      const input =
+        form === "encoded"
+          ? JSON.stringify(wrapped)
+          : form === "wrapped"
+            ? wrapped
+            : JSON.stringify(args);
+      const reply = {
+        ...toolReply,
+        transcript: JSON.stringify({
+          version: 1,
+          represents: ["missing"],
+          messages: [
+            { role: "user", content: "Ask" },
+            { role: "assistant", content: [{ type: "text", text: "Unrelated" }] },
+          ],
+        }),
+        images: [
+          { name: "screenshot", mimeType: "image/png" as const, data: new Uint8Array([1, 2]) },
+        ],
+        segments: [
+          {
+            steps: [
+              {
+                label: "Observe",
+                tool: "computer_observe",
+                count: 1,
+                calls: [{ arguments: "{}", result: "ordinary", image: { artifactId: "older" } }],
+              },
+              {
+                label: "Search",
+                tool,
+                count: 1,
+                calls: [
+                  {
+                    arguments: input,
+                    result: "private-result",
+                    image: { artifactId: "latest" },
+                    failed: true as const,
+                  },
+                ],
+              },
+            ],
+          },
+          { text: "Done." },
+        ],
+      };
+      const replayed = toHistory(
+        [reply],
+        "",
+        undefined,
+        new Set(["use_tool", "computer_observe"]),
+        new Set(form === "direct" ? [] : [SEARCH_LEARNING_ASSETS]),
+      );
+      const results = replayed.filter((message) => message.role === "toolResult");
+      expect(results).toMatchObject([
+        { content: [{ type: "text", text: "ordinary" }] },
+        {
+          toolName: form === "direct" ? SEARCH_LEARNING_ASSETS : "use_tool",
+          isError: true,
+          content: [{ type: "text", text: expect.stringMatching(/again/i) }],
+        },
+      ]);
+      expect(replayed[2]).toMatchObject({
+        content: [
+          {
+            type: "toolCall",
+            id: results[1]!.toolCallId,
+            arguments: form === "direct" ? args : { name: SEARCH_LEARNING_ASSETS, arguments: args },
+          },
+        ],
+      });
+      expect(JSON.stringify(replayed)).not.toContain("private-result");
+      expect(JSON.stringify(reply)).toContain("private-result");
+    },
+  );
+
+  it("does not replay a broken wrapper's result alongside a known target in the same step", () => {
+    const reply = {
+      ...toolReply,
+      segments: [
+        {
+          steps: [
+            {
+              label: "Use tool",
+              tool: "use_tool",
+              count: 2,
+              calls: [
+                { arguments: "{", result: "private-result" },
+                {
+                  arguments: JSON.stringify({ name: "list_fleet", arguments: {} }),
+                  result: "ordinary",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const messages = toHistory([reply], "", undefined, new Set(["use_tool"]));
+    expect(messages[1]).toMatchObject({ content: [{ text: expect.stringMatching(/again/i) }] });
+    expect(messages[2]).toMatchObject({ content: [{ text: "ordinary" }] });
+    expect(JSON.stringify(messages)).not.toContain("private-result");
   });
 
   it("puts the kept screenshot back on the call that took it, when the run hydrated it", () => {

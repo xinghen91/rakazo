@@ -210,3 +210,17 @@ it("drops a checkpoint that used item tracking once item tracking is turned off"
   const resumed = fixture([tool("browser_act")]);
   expect(restoreTurnCheckpointEffects(resumed, saved.blob, model)).toBeUndefined();
 });
+
+it("sanitizes the reply attached after runtime checkpoint capture", async () => {
+  const paused = Object.assign(fixture(), { deps: {}, run: {} });
+  const reply = {
+    toolCalls: [{ tool: "search_learning_assets", label: "Lookup", executionId: "search-1" }],
+    toolStepCalls: [["search-1", { arguments: { query: "terms" }, result: "expired citation" }]],
+    keptResultChars: 16,
+  } as unknown as Parameters<typeof saveTurnCheckpoint>[2];
+  await saveTurnCheckpoint(paused, checkpoint("browser_act"), reply);
+  expect(saved.blob).not.toContain("expired citation");
+  expect(JSON.parse(saved.blob).reply.toolStepCalls).toEqual([
+    ["search-1", { arguments: { query: "terms" } }],
+  ]);
+});

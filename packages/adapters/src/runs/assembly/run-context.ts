@@ -71,6 +71,7 @@ import type { ToolRefusal } from "../turn/tool-refusal.js";
 import {
   restoreTurnCheckpoint,
   resumingTurnCheckpointCalls,
+  serializeTurnCheckpoint,
   unresolvedTurnCheckpointCalls,
 } from "../turn/turn-checkpoint.js";
 import type { ReplySnapshot } from "./reply-snapshot.js";
@@ -608,7 +609,7 @@ export async function saveTurnCheckpoint(
   if (reply) saved.reply = reply;
   if (ctx.tools.routineItems) saved.routineItemsEnabled = true;
   if (ctx.state.routineItemNotes) saved.routineItemNotes = ctx.state.routineItemNotes;
-  await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, JSON.stringify(saved));
+  await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, serializeTurnCheckpoint(saved));
   effects.storedTurnCheckpoint = true;
 }
 

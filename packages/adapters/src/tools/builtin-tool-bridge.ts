@@ -5,6 +5,7 @@ import type {
   ToolSearchResult,
 } from "@rakazo/adapter-kit";
 import { FLEET_TOOL_NAMES } from "@rakazo/contracts";
+import { SEARCH_LEARNING_ASSETS } from "../learning/search.tool-definition.js";
 import { READ_MEETING_TRANSCRIPT } from "../meetings/meeting-chat.tool-definition.js";
 import { BUILTIN_AGENT_TOOL_NAMES } from "../runs/tools/run-tool-selection.js";
 import { bridgeToolDefinitions } from "./builtin.tool-definition.js";
@@ -67,6 +68,7 @@ export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "read_history",
   "routine_items",
   READ_MEETING_TRANSCRIPT,
+  SEARCH_LEARNING_ASSETS,
   "read_email",
   "send_email",
   "end_call",

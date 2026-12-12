@@ -19,6 +19,7 @@ import {
   isToolPauseResult,
 } from "../../../approvals/approval-effect.js";
 import type { FinishedShellCommand } from "../../../computers/sandbox/shell-command-stream.js";
+import { SEARCH_LEARNING_ASSETS } from "../../../learning/search.tool-definition.js";
 import { liftMcpResultImages } from "../../../mcp/mcp-result-images.js";
 import { isVerbatimMcpResult } from "../../../mcp/verbatim-mcp-result.js";
 import { WRAP_UP_SKIPPED_TOOL_RESULT } from "../../../runs/assembly/continuation.prompt.js";
@@ -104,7 +105,10 @@ export function toAgentTools(toolDefs: readonly ConnectorTool[], host: ToolHost)
   if (!listed.some((tool) => tool.name === USE_TOOL && !tool.route)) return tools;
   const runnable = new Map(
     [...tools, ...deferred.map((tool) => toAgentTool(tool, host, tool.name, { viaUseTool: true }))]
-      .filter((tool) => ![FIND_TOOL, USE_TOOL, READ_TOOL_RESULT].includes(tool.name))
+      .filter(
+        (tool) =>
+          ![FIND_TOOL, USE_TOOL, READ_TOOL_RESULT, SEARCH_LEARNING_ASSETS].includes(tool.name),
+      )
       .map((tool) => [tool.name, tool]),
   );
   // A connector's held-back tools run through its catalog, as find_tool found them.

@@ -37,6 +37,7 @@ import { checkpointRunComputerWorkspace } from "../../computers/computer-workspa
 import { sandboxKindCapabilities } from "../../computers/sandbox/sandbox-kind-capabilities.js";
 import { grantedPhones } from "../../devices/registry/paired-phones.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
+import { SEARCH_LEARNING_ASSETS } from "../../learning/search.tool-definition.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
 import { teamChatRunCapabilities } from "../../messaging/team-chat/team-chat-tools.js";
 import { approvedModelCreditOffering } from "../../model-credits/offerings.js";
@@ -807,8 +808,34 @@ export async function selectRunTools(
     select: { id: true },
     take: 1,
   });
+  // RLS covers current visibility. Check only for existence here. Search rechecks
+  // the binding, membership, tool setting and exact edition at invocation time.
+  const learningReferencesAvailable =
+    ownerStartedRun &&
+    !nonOwnerChatRun &&
+    !voiceCall &&
+    !privateMemberUserId &&
+    (run.trigger === "user" || run.trigger === "follow_up") &&
+    conversationThread.id === run.threadId &&
+    conversationThread.botId === run.botId &&
+    conversationThread.userId === run.userId &&
+    bot.userId === run.userId &&
+    !disabledBuiltinTools.has(SEARCH_LEARNING_ASSETS) &&
+    Boolean(
+      await deps.prisma.learningAssetBinding.findFirst({
+        where: {
+          spaceId: run.spaceId,
+          userId: run.userId,
+          botId: run.botId,
+          invalidatedAt: null,
+          kind: { in: ["knowledge", "experience", "memory"] },
+        },
+        select: { id: true },
+      }),
+    );
   const builtins = [
     ...selectBuiltinToolsForRun({
+      learningReferencesAvailable,
       ticketBoardEnabled,
       calendarEnabled,
       collectionsEnabled,
