@@ -22,7 +22,7 @@ const models = {
   canManage: true,
 };
 const input = {
-  purpose: "learning",
+  purpose: "learning" as const,
   connectionId: "one",
   conversations: true,
   documents: false,
@@ -55,6 +55,7 @@ beforeEach(() => {
   replies = {
     [available]: models,
     "learning/get": null,
+    "learning/progress": null,
     "learning/preview": preview,
     "learning/enable": policy,
     "learning/pause": { ...policy, revision: 2, enabled: false },
@@ -139,6 +140,7 @@ function failure(code: string, status: number) {
 it("previews the exact selection before enabling, then pauses with the saved revision", async () => {
   await show("b");
   expect(button("预览范围")?.disabled).toBe(true);
+  expect(progressCalls()).toHaveLength(0);
   await toggle();
   await click(button("预览范围"));
   expect(calls.at(-1)).toEqual({ path: "learning/preview", space: "b", input });
@@ -152,6 +154,7 @@ it("previews the exact selection before enabling, then pauses with the saved rev
     input: { ...input, expectedRevision: 0, previewKey: preview.previewKey },
   });
   expect(button("启用授权")).toBeUndefined();
+  expect(progressCalls()).toEqual([{ path: "learning/progress", space: "b", input: undefined }]);
   await click(button("暂停授权"));
   expect(calls.find(({ path }) => path === "learning/pause")).toEqual({
     path: "learning/pause",
@@ -159,6 +162,8 @@ it("previews the exact selection before enabling, then pauses with the saved rev
     input: { expectedRevision: 1 },
   });
   expect(button("暂停授权")).toBeUndefined();
+  expect(button("刷新进度")).toBeUndefined();
+  expect(progressCalls()).toHaveLength(1);
   expect(calls.every((call) => call.space === "b")).toBe(true);
 });
 
@@ -322,4 +327,114 @@ it("requires a new preview after an enable request loses its model", async () =>
   expect(button("启用授权")).toBeUndefined();
   expect(button("预览范围")?.disabled).toBe(true);
   expect(document.body.textContent).toContain("重新选择");
+});
+
+const progress = {
+  revision: 1,
+  sources: [
+    { kind: "conversation", pending: 0, processed: 14, fragments: 7 },
+    { kind: "document", pending: 2, processed: 3, fragments: 0 },
+    { kind: "memory", pending: 1, processed: 9, fragments: 5 },
+  ],
+};
+function progressCalls() {
+  return calls.filter(({ path }) => path === "learning/progress");
+}
+function rows() {
+  return [...document.querySelectorAll("tbody tr")].map((row) =>
+    [...row.children].map((cell) => cell.textContent),
+  );
+}
+
+it("does not query progress for a paused policy", async () => {
+  replies["learning/get"] = { ...policy, enabled: false };
+  await show();
+  expect(progressCalls()).toHaveLength(0);
+  expect(button("刷新进度")).toBeUndefined();
+});
+
+it("shows actual zeroes by source and refreshes without resetting a draft", async () => {
+  replies["learning/get"] = { ...policy, documents: true, memories: true };
+  replies["learning/progress"] = progress;
+  await show();
+  expect(progressCalls()).toEqual([{ path: "learning/progress", space: "a", input: undefined }]);
+  expect(rows()).toEqual([
+    ["工作会话", "0", "14", "7"],
+    ["知识文档", "2", "3", "0"],
+    ["共享记忆", "1", "9", "5"],
+  ]);
+  await enter("number", "42");
+  replies["learning/progress"] = {
+    revision: 1,
+    sources: [{ kind: "conversation", pending: 3, processed: 27, fragments: 13 }],
+  };
+  await click(button("刷新进度"));
+  expect(rows()).toEqual([["工作会话", "3", "27", "13"]]);
+  expect(document.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("42");
+  expect(progressCalls()).toHaveLength(2);
+});
+
+it("never presents empty, failed or different-revision reads as counts", async () => {
+  replies["learning/get"] = policy;
+  await show();
+  expect(rows()).toEqual([]);
+  replies["learning/progress"] = progress;
+  await click(button("刷新进度"));
+  expect(rows()).toHaveLength(3);
+  replies["learning/progress"] = failure("INTERNAL_SERVER_ERROR", 500);
+  await click(button("刷新进度"));
+  expect(rows()).toEqual([]);
+  expect(document.querySelector('[role="alert"]')).toBeTruthy();
+  replies["learning/progress"] = { ...progress, revision: 2 };
+  await click(button("刷新进度"));
+  expect(rows()).toEqual([]);
+  replies["learning/get"] = { ...policy, revision: 2 };
+  await click(button("刷新进度"));
+  expect(rows()).toHaveLength(3);
+  replies["learning/progress"] = { revision: 2, sources: [] };
+  await click(button("刷新进度"));
+  expect(rows()).toEqual([]);
+});
+
+it("keeps a late progress response out of another space with the same policy revision", async () => {
+  replies["learning/get"] = policy;
+  replies["learning/progress"] = progress;
+  await show("a");
+  expect(rows()).toHaveLength(3);
+  const late = deferred<typeof progress>();
+  replies["learning/progress"] = late.promise;
+  await click(button("刷新进度"));
+  replies["learning/progress"] = { revision: 1, sources: [progress.sources[1]] };
+  await show("b");
+  expect(rows()).toEqual([["知识文档", "2", "3", "0"]]);
+  late.resolve(progress);
+  await settle();
+  expect(rows()).toEqual([["知识文档", "2", "3", "0"]]);
+  expect(progressCalls().map((call) => call.space)).toEqual(["a", "a", "b"]);
+});
+
+it("reads a new revision while an older request is still pending and hides rows on pause", async () => {
+  const late = deferred<typeof progress>();
+  replies["learning/get"] = policy;
+  replies["learning/progress"] = late.promise;
+  await show();
+  expect(progressCalls()).toHaveLength(1);
+  replies["learning/progress"] = { revision: 2, sources: [progress.sources[0]] };
+  const key = spaceQueries(null, "a").learning.get.queryKey();
+  await act(async () =>
+    client.setQueryData(key, (current) => (current ? { ...current, revision: 2 } : current)),
+  );
+  await settle();
+  expect(rows()).toEqual([["工作会话", "0", "14", "7"]]);
+  late.resolve(progress);
+  await settle();
+  expect(rows()).toEqual([["工作会话", "0", "14", "7"]]);
+  await act(async () =>
+    client.setQueryData(key, (current) =>
+      current ? { ...current, revision: 3, enabled: false } : current,
+    ),
+  );
+  await settle();
+  expect(rows()).toEqual([]);
+  expect(progressCalls()).toHaveLength(2);
 });

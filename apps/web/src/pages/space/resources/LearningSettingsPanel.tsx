@@ -1,7 +1,18 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { EnableLearning, LearningSelection } from "@rakazo/contracts";
 import { organizationOfSpace } from "@rakazo/core";
-import { Button, Input, OptionSelect, Spinner } from "@rakazo/ui-web";
+import {
+  Button,
+  Input,
+  OptionSelect,
+  Spinner,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { Notice } from "../../../components/Notice";
@@ -144,7 +155,93 @@ function LearningAccess() {
         clearWarning={() => setWarning("")}
         refresh={refresh}
       />
+      {policy.data?.enabled && !models.isFetching && !policy.isFetching ? (
+        <LearningProgress revision={policy.data.revision} reloadPolicy={refresh} />
+      ) : null}
     </div>
+  );
+}
+
+function LearningProgress({
+  revision,
+  reloadPolicy,
+}: {
+  revision: number;
+  reloadPolicy: () => void;
+}) {
+  const { t, i18n } = useLingui();
+  const queries = useSpaceQueries();
+  const options = queries.learning.progress.queryOptions();
+  // The RPC takes no input. Keep a late reply for an older policy out of the new revision's cache.
+  const progress = useQuery({
+    ...options,
+    queryKey: [...options.queryKey, revision],
+    refetchOnMount: "always",
+  });
+  const labels = { conversation: t`工作会话`, document: t`知识文档`, memory: t`共享记忆` };
+  const mismatch = progress.data != null && progress.data.revision !== revision;
+  const sources = progress.data?.sources;
+  return (
+    <SettingsGroup
+      title={t`采集进度`}
+      action={
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={progress.isFetching}
+          onClick={() => {
+            if (progress.data && progress.data.revision > revision) reloadPolicy();
+            else void progress.refetch();
+          }}
+        >
+          {progress.isFetching ? t`正在刷新…` : t`刷新进度`}
+        </Button>
+      }
+    >
+      {progress.isPending ? (
+        <SettingsRow label={t`正在读取采集进度…`} />
+      ) : progress.isError ? (
+        <Notice tone="error">
+          <Trans>未能读取采集进度，请刷新重试。</Trans>
+        </Notice>
+      ) : mismatch ? (
+        <SettingsRow label={t`采集进度与当前授权版本不一致，请刷新进度。`} />
+      ) : !sources?.length ? (
+        <SettingsRow label={t`当前授权暂无采集进度。`} />
+      ) : (
+        <Table aria-label={t`采集进度`} className="text-body-sm tabular-nums">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-4">
+                <Trans>来源</Trans>
+              </TableHead>
+              <TableHead className="text-right">
+                <Trans>等待处理</Trans>
+              </TableHead>
+              <TableHead className="text-right">
+                <Trans>已处理</Trans>
+              </TableHead>
+              <TableHead className="pr-4 text-right">
+                <Trans>有效片段</Trans>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sources.map((source) => (
+              <TableRow key={source.kind}>
+                <TableHead scope="row" className="pl-4 font-normal">
+                  {labels[source.kind]}
+                </TableHead>
+                <TableCell className="text-right">{i18n.number(source.pending)}</TableCell>
+                <TableCell className="text-right">{i18n.number(source.processed)}</TableCell>
+                <TableCell className="pr-4 text-right">{i18n.number(source.fragments)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </SettingsGroup>
   );
 }
 
@@ -278,7 +375,7 @@ function LearningForm({
       >
         <SettingsRow
           label={policy?.enabled ? t`授权已启用` : policy ? t`授权已暂停` : t`尚未授权`}
-          description={t`这里只保存本空间的提炼授权，暂不自动提炼。`}
+          description={t`授权仅适用于当前空间。采集到有效片段不代表已发布能力。`}
         />
         <SettingsRow
           label={t`接收数据的组织模型`}
