@@ -10,6 +10,7 @@ import type { RpcClient } from "../../../lib/query/rpc";
 import { errorText } from "../../../lib/query/user-error";
 import type { ExecutionProps } from "./CoordinationExecution";
 import { CoordinationExecution, capabilityName } from "./CoordinationExecution";
+import { CoordinationFacts } from "./CoordinationFacts";
 
 type Coordination = RpcClient["coordination"];
 export type PlanDraft = Awaited<ReturnType<Coordination["get"]>>;
@@ -229,6 +230,7 @@ export function CoordinationReview({ onBack, ...props }: ExecutionProps & { onBa
         {...props}
         invalid={validation.pending || Boolean(issues?.length || validation.error)}
       />
+      <CoordinationFacts {...props} />
       <PlanNodes {...draft} />
       <SettingsGroup title={t`交付要求`}>
         {plan.deliverables.map((item) => (
@@ -249,7 +251,7 @@ export function CoordinationReview({ onBack, ...props }: ExecutionProps & { onBa
         {plan.facts.map((fact) => (
           <p key={fact.key}>
             <span className="mr-2 text-muted-foreground">{scrubMonitoringText(fact.source)}</span>{" "}
-            {fact.value === null ? t`待确认` : String(fact.value)}{" "}
+            {fact.value === null ? t`待确认` : scrubMonitoringText(String(fact.value))}{" "}
             {typeof fact.unit === "string" ? scrubMonitoringText(fact.unit) : null}
           </p>
         ))}
