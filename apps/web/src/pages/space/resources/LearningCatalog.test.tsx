@@ -199,7 +199,30 @@ it("hides unapproved, withdrawn and expired results and never interprets a misma
     ],
     nextCursor: null,
   };
+  // Exercise stale or malformed responses outside the current output contract.
+  reply.items.push(
+    Object.assign(entry("未审核"), { decision: "reject" }),
+    Object.assign(entry("已撤回"), { withdrawnAt: "2025-02-01T00:00:00Z" }),
+  );
   await show();
-  expect(host.textContent).not.toMatch(/已过期|未生效|错配/);
+  expect(host.textContent).not.toMatch(/已过期|未生效|错配|未审核|已撤回/);
   expect(button("内容不可用")?.disabled).toBe(true);
+});
+
+it("closes an open edition at expiry without a polling request", async () => {
+  const deadline = Date.now() + 60_000;
+  reply = {
+    items: [{ ...entry("即将到期"), validUntil: new Date(deadline).toISOString() }],
+    nextCursor: null,
+  };
+  await show();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(deadline - 500);
+  await act(async () => button("预览")!.click());
+  expect(host.textContent).toContain("扣除冻结量");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(host.textContent).not.toMatch(/即将到期|扣除冻结量/);
+  expect(calls).toHaveLength(1);
 });
