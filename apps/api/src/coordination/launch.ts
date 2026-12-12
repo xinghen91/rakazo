@@ -13,6 +13,7 @@ import { dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { Command, Progress, Scope } from "./execution.js";
 import { readProgress, rootStatus, transition } from "./execution.js";
+import { inspectAssignments, recordReview } from "./review.js";
 
 async function cancelQueued(tx: Prisma.TransactionClient, scope: Scope, log: Progress) {
   const rows = await tx.run.updateManyAndReturn({
@@ -54,7 +55,8 @@ async function releaseReady(
     hasDeployment && deps.env.deploymentModelConfigured
       ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
       : null;
-  const evaluation = evaluateCoordinationPlan(plan);
+  const { nodes } = await inspectAssignments(tx, scope, plan, log, rootTicketId, true);
+  const evaluation = evaluateCoordinationPlan(plan, { nodes });
   const ready = plan.nodes.filter(
     (n) => evaluation.ready.includes(n.key) && !log.assignments.some((a) => a.nodeKey === n.key),
   );
@@ -85,6 +87,15 @@ async function releaseReady(
       continue;
     }
     const round = 1;
+    const needs = new Set(node.needs);
+    if (node.joinChildren)
+      for (const child of plan.nodes)
+        if (child.parent === node.key && child.required !== false) needs.add(child.key);
+    const accepted = log.assignments.filter(
+      (a) => needs.has(a.nodeKey) && evaluation.accepted.includes(a.nodeKey),
+    );
+    const inputVersions = Object.fromEntries(accepted.map((a) => [a.nodeKey, a.review!.version]));
+    const predecessorRunIds = Object.fromEntries(accepted.map((a) => [a.nodeKey, a.runId]));
     const key = [scope.spaceId, rootTicketId, planVersion, node.key, round];
     const idempotencyKey = createHash("sha256").update(JSON.stringify(key)).digest("hex");
     const result = await dispatchInTransaction(
@@ -96,13 +107,15 @@ async function releaseReady(
         planVersion,
         rootTicketId,
         confirmed: true,
+        state: { nodes },
+        predecessorRunIds,
         nodeKey: node.key,
         round,
         botId: candidate.botId,
         idempotencyKey,
       },
     );
-    log.assignments.push({ nodeKey: node.key, round, ...result });
+    log.assignments.push({ nodeKey: node.key, round, inputVersions, ...result });
     if (result.created) wake.push(result.runId);
   }
   return wake;
@@ -112,7 +125,8 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
   const { userId, spaceId } = actor;
   const scope = { userId, spaceId };
   const start = "confirmed" in input;
-  const needsDispatch = start || input.action === "resume" || input.action === "dispatch";
+  const needsDispatch =
+    start || "decision" in input || input.action === "resume" || input.action === "dispatch";
   const access = needsDispatch
     ? await deploymentModelAccess(
         deps,
@@ -157,6 +171,10 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
           const { blocked } = await rootStatus(tx, scope, rootTicketId);
           if (blocked && blocked !== "triage")
             throw new ClientError("CONFLICT", "Check the status and workflow of the root ticket.");
+          if ("decision" in input) {
+            if (blocked) throw new ClientError("CONFLICT", "The root ticket is awaiting triage.");
+            await recordReview(tx, scope, draft.plan, log, rootTicketId, input);
+          }
           log.waiting = [];
           if (!blocked)
             wake.push(

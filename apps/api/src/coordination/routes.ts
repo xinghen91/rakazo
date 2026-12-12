@@ -8,6 +8,10 @@ export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
   const procedures = boardEnabled.coordination;
   return {
     coordination: {
+      review: procedures.review.handler(async ({ context, input }) => {
+        await applyCoordinationCommand(deps, context.actor, input);
+        return drafts.get(context.actor, input.id);
+      }),
       start: procedures.start.handler(async ({ context, input }) => {
         await applyCoordinationCommand(deps, context.actor, input);
         return drafts.get(context.actor, input.id);

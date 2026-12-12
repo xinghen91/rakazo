@@ -328,4 +328,128 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
     ).rejects.toMatchObject({ kind: "CONFLICT" });
     expect(enqueue).toHaveBeenCalledTimes(before);
   });
+
+  it("derives quantitative evidence from completed work, then releases the join exactly once", async () => {
+    const api = client(async () => ({
+      ...plan,
+      rules: [
+        {
+          id: "available",
+          description: "At least 10",
+          source: "Order",
+          test: { op: "gte", args: [{ node: "stock", field: "quantity" }, 10] },
+        },
+      ],
+      nodes: plan.nodes.map((n) =>
+        n.key === "stock"
+          ? { ...n, fields: [{ key: "quantity", type: "number" }], checks: ["available"] }
+          : n,
+      ),
+    }));
+    const draft = await api.propose({
+      requestId: randomUUID(),
+      business: "Schedule order after checks",
+    });
+    const id = draft.id;
+    await runAsTenant(actor, async () => {
+      for (let i = 0; i < 2; i++)
+        await db.prisma.bot.create({
+          data: {
+            id: randomUUID(),
+            spaceId,
+            userId,
+            name: "Capacity",
+            color: "green",
+            maxTaskConcurrency: 1,
+          },
+        });
+    });
+    const start = await api.start({ id, revision: 1, confirmed: true, requestId: randomUUID() });
+    const [stock, load] = start.execution!.assignments;
+    expect([stock?.nodeKey, load?.nodeKey]).toEqual(["stock", "load"]);
+    async function complete(ticketId: string, text: string) {
+      return runAsTenant(actor, async () => {
+        const run = await db.prisma.run.findFirstOrThrow({
+          where: { spaceId, userId, thread: { ticketId } },
+        });
+        const m = await db.prisma.message.create({
+          data: {
+            role: "bot",
+            threadId: run.threadId,
+            runId: run.id,
+            botId: run.botId,
+            seq: 1,
+            blocks: [{ kind: "text", text }],
+          },
+        });
+        await db.prisma.run.update({
+          where: { id: run.id },
+          data: { status: "completed", completedAt: new Date() },
+        });
+        return m.id;
+      });
+    }
+    const message = await complete(stock!.ticketId, JSON.stringify({ quantity: 9 }));
+    await complete(load!.ticketId, "Ready for ten");
+    const first = (await api.get({ id })).execution!;
+    const check = {
+      id,
+      nodeKey: "stock",
+      revision: 1,
+      requestId: randomUUID(),
+      round: 1,
+      version: first.assignments[0]!.evidence!.version,
+      decision: "accepted" as const,
+      reason: "Checked order",
+    };
+    await expect(api.review(check)).rejects.toMatchObject({ code: "COORDINATION_REVIEW_FAILED" });
+    await runAsTenant(actor, () =>
+      db.prisma.message.update({
+        where: { id: message },
+        data: { blocks: [{ kind: "text", text: JSON.stringify({ quantity: 10 }) }] },
+      }),
+    );
+    await expect(api.review(check)).rejects.toMatchObject({ kind: "CONFLICT" });
+    const current = (await api.get({ id })).execution!;
+    const fixed = { ...check, version: current.assignments[0]!.evidence!.version };
+    const one = await api.review(fixed);
+    expect(one.decisions).toMatchObject({
+      stock: { status: "accepted" },
+      final: { reason: "dependencies" },
+    });
+    expect(one.execution?.assignments).toHaveLength(2);
+    const confirm = {
+      ...fixed,
+      nodeKey: "load",
+      revision: 2,
+      version: current.assignments[1]!.evidence!.version,
+      requestId: randomUUID(),
+    };
+    const before = enqueue.mock.calls.length;
+    const [a, b] = await Promise.all([api.review(confirm), api.review(confirm)]);
+    expect(a.execution).toEqual(b.execution);
+    expect(a.execution?.assignments).toHaveLength(3);
+    expect(a.execution?.assignments[2]).toMatchObject({ nodeKey: "final", status: "queued" });
+    expect(enqueue.mock.calls).toHaveLength(before + 1);
+    await expect(api.review({ ...confirm, decision: "rejected" })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    const last = a.execution!.assignments[2]!;
+    await complete(last.ticketId, "Dispatch tomorrow");
+    const final = (await api.get({ id })).execution!;
+    const reject = await api.review({
+      ...confirm,
+      nodeKey: "final",
+      version: final.assignments[2]!.evidence!.version,
+      requestId: randomUUID(),
+      revision: 3,
+      decision: "rejected",
+      reason: "Missing date",
+    });
+    expect(reject.decisions.final?.status).toBe("rejected");
+    await runAsTenant(actor, () => db.prisma.message.delete({ where: { id: message } }));
+    const stale = await api.get({ id });
+    expect(stale.execution?.assignments[0]?.review).toBe("stale");
+    expect(stale.decisions.stock?.status).toBe("waiting");
+  });
 });

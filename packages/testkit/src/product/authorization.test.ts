@@ -871,6 +871,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["security/events"],
       ["audit/events"],
       ["coordination/list"],
+      ["coordination/review"],
       [
         "coordination/start",
         {

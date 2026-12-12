@@ -1,18 +1,28 @@
-import type { Actor, ControlCoordination, StartCoordination } from "@rakazo/contracts";
-import { RunStatus, ticketRef } from "@rakazo/contracts";
-import type { CoordinationPlan, CoordinationState } from "@rakazo/core";
+import type {
+  Actor,
+  ControlCoordination,
+  ReviewCoordination,
+  StartCoordination,
+} from "@rakazo/contracts";
+import { ticketRef } from "@rakazo/contracts";
+import type { CoordinationPlan } from "@rakazo/core";
 import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
 import type { Prisma, CoordinationDraft as Row } from "@rakazo/db";
 import { resolveTicketWorkflow } from "@rakazo/db";
 import { z } from "zod";
+import { inspectAssignments } from "./review.js";
 
-export type Command = ControlCoordination | StartCoordination;
+export type Command = ControlCoordination | StartCoordination | ReviewCoordination;
 export type Scope = Pick<Actor, "spaceId" | "userId">;
 
 const phase = z.enum(["active", "paused", "canceled"]);
 const historyItem = z.object({
   requestId: z.string(),
-  action: z.enum(["start", "pause", "resume", "cancel", "dispatch"]),
+  action: z.enum(["start", "pause", "resume", "cancel", "dispatch", "review"]),
+  nodeKey: z.string().optional(),
+  round: z.number().optional(),
+  version: z.string().optional(),
+  decision: z.enum(["accepted", "rejected"]).optional(),
   revision: z.number(),
   reason: z.string(),
   at: z.string(),
@@ -32,6 +42,10 @@ const progress = z.object({
       runId: z.string(),
       taskId: z.string(),
       threadId: z.string(),
+      inputVersions: z.record(z.string(), z.string()).optional(),
+      review: z
+        .object({ version: z.string(), decision: z.enum(["accepted", "rejected"]) })
+        .optional(),
     }),
   ),
 });
@@ -43,13 +57,18 @@ export function readProgress(row: Row): Progress {
 }
 
 export function transition(row: Row, log: Progress, input: Command) {
-  const action = "action" in input ? input.action : "start";
+  const review = "decision" in input ? input : undefined;
+  const action = "action" in input ? input.action : review ? "review" : "start";
   const reason = "reason" in input ? input.reason : "";
   const prior = log.history.find((entry) => entry.requestId === input.requestId);
   if (
     prior &&
     prior.action === action &&
     prior.reason === reason &&
+    prior.nodeKey === review?.nodeKey &&
+    prior.round === review?.round &&
+    prior.version === review?.version &&
+    prior.decision === review?.decision &&
     input.revision === prior.revision
   )
     return null;
@@ -71,6 +90,14 @@ export function transition(row: Row, log: Progress, input: Command) {
     );
   log.history.push({
     action,
+    ...(review
+      ? {
+          nodeKey: review.nodeKey,
+          round: review.round,
+          version: review.version,
+          decision: review.decision,
+        }
+      : {}),
     requestId: input.requestId,
     revision: input.revision,
     reason,
@@ -124,54 +151,13 @@ export async function executionView(
   const { spaceId, userId, rootTicketId } = row;
   const log = readProgress(row);
   const root = await rootStatus(tx, { spaceId, userId }, rootTicketId);
-  const runs = await tx.run.findMany({
-    where: {
-      spaceId,
-      userId,
-      id: { in: log.assignments.map((item) => item.runId) },
-      trigger: "tickets",
-    },
-    select: {
-      id: true,
-      status: true,
-      taskId: true,
-      threadId: true,
-      botId: true,
-      bot: { select: { name: true } },
-      thread: { select: { ticketId: true } },
-    },
-  });
-  const nodes: NonNullable<CoordinationState["nodes"]> = {};
-  const assignments = log.assignments.map((item) => {
-    const run = runs.find(
-      (r) =>
-        r.id === item.runId &&
-        r.threadId === item.threadId &&
-        r.taskId === item.taskId &&
-        r.botId === item.botId &&
-        r.thread.ticketId === item.ticketId,
-    );
-    const status = run ? RunStatus.parse(run.status) : null;
-    nodes[item.nodeKey] = {
-      status: !status
-        ? "blocked"
-        : status === "completed"
-          ? "review"
-          : status === "cancelled"
-            ? "canceled"
-            : status === "failed"
-              ? "failed"
-              : "running",
-    };
-    return {
-      nodeKey: item.nodeKey,
-      round: item.round,
-      ticketId: item.ticketId,
-      ref: item.ref,
-      botName: run?.bot.name ?? null,
-      status,
-    };
-  });
+  const { nodes, assignments } = await inspectAssignments(
+    tx,
+    { spaceId, userId },
+    plan,
+    log,
+    rootTicketId,
+  );
   return {
     decisions: evaluateCoordinationPlan(plan, { nodes }).decisions,
     execution: {
@@ -181,7 +167,12 @@ export async function executionView(
       revision: row.controlRevision,
       assignments,
       waiting: log.waiting,
-      history: log.history.map(({ action, reason, at }) => ({ action, reason, at })),
+      history: log.history.map(({ action, reason, at, nodeKey }) => ({
+        action,
+        reason,
+        at,
+        nodeKey,
+      })),
     },
   };
 }

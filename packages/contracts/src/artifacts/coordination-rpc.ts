@@ -23,6 +23,14 @@ export const ControlCoordination = command.extend({
   reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
 });
 export type ControlCoordination = z.infer<typeof ControlCoordination>;
+export const ReviewCoordination = command.extend({
+  nodeKey: Id,
+  round: z.number().int().positive(),
+  version: z.string().regex(/^[a-f0-9]{64}$/),
+  decision: z.enum(["accepted", "rejected"]),
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+});
+export type ReviewCoordination = z.infer<typeof ReviewCoordination>;
 const execution = z.object({
   rootTicketId: Id.nullable(),
   ref: z.string().nullable(),
@@ -37,6 +45,8 @@ const execution = z.object({
       ref: z.string(),
       botName: z.string().nullable(),
       status: RunStatus.nullable(),
+      evidence: z.object({ version: z.string(), text: z.string() }).optional(),
+      review: z.enum(["accepted", "rejected", "stale"]).optional(),
     }),
   ),
   waiting: z.array(
@@ -44,7 +54,8 @@ const execution = z.object({
   ),
   history: z.array(
     z.object({
-      action: z.enum(["start", "pause", "resume", "cancel", "dispatch"]),
+      action: z.enum(["start", "pause", "resume", "cancel", "dispatch", "review"]),
+      nodeKey: Id.optional(),
       reason: z.string(),
       at: IsoDate,
     }),
@@ -106,6 +117,7 @@ const draft = summary.extend({
 });
 export const coordinationRpc = {
   coordination: {
+    review: oc.input(ReviewCoordination).output(draft),
     start: oc.input(StartCoordination).output(draft),
     control: oc.input(ControlCoordination).output(draft),
     propose: oc.input(ProposeCoordination).output(draft),

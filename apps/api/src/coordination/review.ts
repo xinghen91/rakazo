@@ -1,0 +1,257 @@
+import { createHash } from "node:crypto";
+import type { ReviewCoordination } from "@rakazo/contracts";
+import { MessageBlock, RunStatus } from "@rakazo/contracts";
+import type {
+  CoordinationEvidence,
+  CoordinationNode,
+  CoordinationPlan,
+  CoordinationState,
+  CoordinationValue,
+} from "@rakazo/core";
+import { ClientError, evaluateCoordinationPlan, validateCoordinationEvidence } from "@rakazo/core";
+import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import type { Prisma } from "@rakazo/db";
+import { readMessageBlocks } from "@rakazo/db";
+import type { Progress, Scope } from "./execution.js";
+
+type Assignment = Progress["assignments"][number];
+type Source = { id: string; blocks: unknown };
+function messageEvidence(row: Source, runId: string) {
+  const { intact, blocks } = readMessageBlocks(row);
+  if (!intact || !blocks.every((block) => MessageBlock.safeParse(block).success)) return;
+  const text = blocks
+    .flatMap((block) => (block.kind === "text" && !block.peerInline ? [block.text] : []))
+    .join("\n")
+    .trim();
+  if (!text || text.length > 64000) return;
+  const version = createHash("sha256")
+    .update(stableJsonValue([runId, row.id, row.blocks]))
+    .digest("hex");
+  return { version, text };
+}
+
+// Quantitative checks consume only the actual output. A reviewer cannot supply a different value.
+function fieldsOf(node: CoordinationNode, text: string) {
+  if (!node.fields?.length) return;
+  const json = text.match(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i)?.[1] ?? text;
+  let record: unknown;
+  try {
+    record = JSON.parse(json);
+  } catch {
+    return;
+  }
+  if (!record || typeof record !== "object" || Array.isArray(record)) return;
+  const entries = new Map(Object.entries(record));
+  const fields: Record<string, CoordinationValue> = {};
+  for (const { key, type } of node.fields) {
+    const value = entries.get(key);
+    if (
+      typeof value === type &&
+      (typeof value === "number" || typeof value === "string" || typeof value === "boolean")
+    )
+      fields[key] = value;
+  }
+  return fields;
+}
+
+function verifiedEvidence(
+  node: CoordinationNode,
+  item: Assignment,
+  userId: string,
+  source: Source,
+  evidence: { version: string; text: string },
+) {
+  return {
+    output: node.output,
+    ref: `message:${source.id}`,
+    version: evidence.version,
+    fields: fieldsOf(node, evidence.text),
+    authorId: item.botId,
+    review: { reviewerId: userId, decision: "accepted", version: evidence.version },
+  } satisfies CoordinationEvidence;
+}
+
+export async function inspectAssignments(
+  tx: Prisma.TransactionClient,
+  scope: Scope,
+  plan: CoordinationPlan,
+  log: Progress,
+  rootTicketId: string | null,
+  lock = false,
+) {
+  const runIds = log.assignments.map((a) => a.runId);
+  const ticketIds = log.assignments.map((a) => a.ticketId);
+  if (lock && runIds.length) {
+    await tx.$queryRaw`SELECT id FROM tickets WHERE "spaceId"=${scope.spaceId} AND id=ANY(${ticketIds}::text[]) ORDER BY id FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM runs WHERE "spaceId"=${scope.spaceId} AND "userId"=${scope.userId}
+       AND id=ANY(${runIds}::text[]) ORDER BY id FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM messages WHERE "runId"=ANY(${runIds}::text[]) AND role='bot' ORDER BY id FOR SHARE`;
+  }
+  const runs = await tx.run.findMany({
+    where: {
+      ...scope,
+      id: { in: runIds },
+      trigger: "tickets",
+      thread: { ...scope, memberUserId: null, groupId: null },
+    },
+    select: {
+      id: true,
+      status: true,
+      taskId: true,
+      threadId: true,
+      botId: true,
+      bot: { select: { name: true } },
+      thread: {
+        select: {
+          ticketId: true,
+          ticket: {
+            select: {
+              spaceId: true,
+              assigneeBotId: true,
+              archivedAt: true,
+              triagePending: true,
+              status: true,
+              statusRow: { select: { category: true, archivedAt: true } },
+              triageSnoozedUntil: true,
+              outgoingLinks: { where: { kind: "parent" }, select: { toTicketId: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const messages = await tx.message.findMany({
+    where: {
+      runId: { in: runs.filter((r) => r.status === "completed").map((r) => r.id) },
+      role: "bot",
+      authorUserId: null,
+      thread: { ...scope, memberUserId: null, groupId: null },
+    },
+    orderBy: [{ seq: "desc" }, { id: "desc" }],
+    select: { id: true, threadId: true, botId: true, runId: true, blocks: true },
+  });
+  const nodes: NonNullable<CoordinationState["nodes"]> = {};
+  const evidenceByNode = new Map<string, CoordinationEvidence>();
+  const assignments = log.assignments.map((item) => {
+    const { nodeKey, round, ticketId, ref } = item;
+    const run = runs.find(
+      (r) =>
+        r.id === item.runId &&
+        r.threadId === item.threadId &&
+        r.taskId === item.taskId &&
+        r.botId === item.botId &&
+        r.thread.ticketId === ticketId,
+    );
+    const status = run ? RunStatus.parse(run.status) : null;
+    const node = plan.nodes.find((n) => n.key === nodeKey);
+    const source =
+      status === "completed" &&
+      run?.thread.ticket?.spaceId === scope.spaceId &&
+      run.thread.ticket.assigneeBotId === item.botId &&
+      !run.thread.ticket.archivedAt &&
+      !run.thread.ticket.triagePending &&
+      (!run.thread.ticket.triageSnoozedUntil ||
+        run.thread.ticket.triageSnoozedUntil <= new Date()) &&
+      (!run.thread.ticket.statusRow ||
+        (!run.thread.ticket.statusRow.archivedAt &&
+          ["backlog", "unstarted", "started", "completed"].includes(
+            run.thread.ticket.statusRow.category,
+          ))) &&
+      run.thread.ticket.outgoingLinks.some((edge) => edge.toTicketId === rootTicketId) &&
+      ["todo", "doing", "done"].includes(run.thread.ticket.status) &&
+      messages.find(
+        (m) => m.runId === item.runId && m.threadId === item.threadId && m.botId === item.botId,
+      );
+    const evidence = source && node ? messageEvidence(source, item.runId) : undefined;
+    const verified =
+      source && node && evidence
+        ? verifiedEvidence(node, item, scope.userId, source, evidence)
+        : undefined;
+    if (verified) evidenceByNode.set(nodeKey, verified);
+    const review =
+      item.review &&
+      (verified?.version === item.review.version ? item.review.decision : ("stale" as const));
+    nodes[nodeKey] = {
+      status:
+        review === "stale"
+          ? "blocked"
+          : (review ??
+            (!status
+              ? "blocked"
+              : status === "completed"
+                ? "review"
+                : status === "cancelled"
+                  ? "canceled"
+                  : status === "failed"
+                    ? "failed"
+                    : "running")),
+      inputVersions: item.inputVersions,
+      ...(review === "accepted" && verified
+        ? {
+            evidence: verified,
+            expectedVersion: item.review?.version,
+          }
+        : {}),
+    };
+    return {
+      nodeKey,
+      round,
+      ticketId,
+      ref,
+      botName: run?.bot.name ?? null,
+      status,
+      evidence,
+      review,
+    };
+  });
+  return { nodes, assignments, evidenceByNode };
+}
+
+export async function recordReview(
+  tx: Prisma.TransactionClient,
+  scope: Scope,
+  plan: CoordinationPlan,
+  log: Progress,
+  rootTicketId: string,
+  input: ReviewCoordination,
+) {
+  const item = log.assignments.findLast((a) => a.nodeKey === input.nodeKey);
+  const { nodes, evidenceByNode } = await inspectAssignments(
+    tx,
+    scope,
+    plan,
+    log,
+    rootTicketId,
+    true,
+  );
+  const evidence = evidenceByNode.get(input.nodeKey);
+  if (
+    !item ||
+    item.review ||
+    item.round !== input.round ||
+    !evidence ||
+    evidence.version !== input.version ||
+    nodes[input.nodeKey]?.status !== "review"
+  )
+    throw new ClientError("CONFLICT", "Reload the current completed output before reviewing it.");
+  if (input.decision === "accepted") {
+    const issues = validateCoordinationEvidence(plan, input.nodeKey, evidence, { nodes });
+    if (issues.length)
+      throw new ClientError(
+        "UNPROCESSABLE_CONTENT",
+        issues[0]!.message,
+        "COORDINATION_REVIEW_FAILED",
+        { details: { issues } },
+      );
+    const updated = {
+      ...nodes,
+      [input.nodeKey]: { ...nodes[input.nodeKey], status: "accepted" as const, evidence },
+    };
+    if (
+      evaluateCoordinationPlan(plan, { nodes: updated }).decisions[input.nodeKey]?.status !==
+      "accepted"
+    )
+      throw new ClientError("CONFLICT", "Review the current dependencies first.");
+  }
+  item.review = { decision: input.decision, version: input.version };
+}

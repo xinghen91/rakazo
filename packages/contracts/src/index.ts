@@ -16,6 +16,7 @@ export * from "./artifacts/collections.js";
 export type {
   ControlCoordination,
   ProposeCoordination,
+  ReviewCoordination,
   StartCoordination,
 } from "./artifacts/coordination-rpc.js";
 export * from "./artifacts/document-library.js";
