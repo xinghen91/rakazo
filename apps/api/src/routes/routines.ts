@@ -36,7 +36,6 @@ import {
 import {
   ACTIVE_RUN_STATUSES,
   ClientError,
-  expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
 } from "@rakazo/core";
@@ -62,6 +61,7 @@ import {
   routineNextRunAt,
   routineRowData,
   routineRunNowTarget,
+  routineTestPrompts,
   routineTestRunNonce,
   routineView,
   routineViews,
@@ -95,7 +95,7 @@ async function readMcpEvents<T>(read: () => Promise<T>): Promise<T> {
 }
 
 export function routinesRoutes(ctx: RouterContext) {
-  const { deps, repos, announceRoutine, codexCatalog, agentSkills, authed } = ctx;
+  const { deps, repos, announceRoutine, codexCatalog, authed } = ctx;
 
   async function validateWatch(
     watch: RoutineWatch,
@@ -709,8 +709,7 @@ export function routinesRoutes(ctx: RouterContext) {
         });
         const existing = await findExisting();
         if (existing) return runResult(existing);
-        const skillRecords = await agentSkills.listWithContent(context.actor);
-        const prompt = expandSkillReferencesInPrompt(target.routine.prompt, skillRecords);
+        const prompt = await routineTestPrompts(deps.prisma, context.actor)(target);
         let run: { id: string; thread: { groupId: string | null } };
         try {
           // Task + run must commit together so a nonce collision cannot leave an orphan queued Task.

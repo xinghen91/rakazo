@@ -11,6 +11,7 @@ import {
   routineComputerFingerprint,
   routineGroupThreadId,
   routineRunModelPin,
+  skillReadDisabled,
 } from "@rakazo/adapters";
 import type { Actor, CreateRoutineInput, Routine } from "@rakazo/contracts";
 import {
@@ -21,6 +22,7 @@ import {
 import {
   ClientError,
   displayName,
+  expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
   nextCronDateAcrossStrict,
@@ -386,7 +388,32 @@ export async function routineTestTarget(
   // A private routine runs only in its member's own chat with a private bot.
   if (routine.memberUserId && !isPrivateBot(bot)) throw new IsolationError();
   if (!bot.thread) throw new IsolationError();
-  return { routine, botId: bot.id, threadId: bot.thread.id, privateBot: isPrivateBot(bot) };
+  return {
+    routine,
+    botId: bot.id,
+    threadId: bot.thread.id,
+    privateBot: isPrivateBot(bot),
+    skillReadDisabled: skillReadDisabled(bot),
+  };
+}
+
+/** Manual runs execute as the caller. Share a catalog only within this submission and Bot. */
+export function routineTestPrompts(prisma: PrismaClient, actor: Actor) {
+  const catalogs = new Map<string, ReturnType<typeof listAgentSkillRecords>>();
+  return async (target: Awaited<ReturnType<typeof routineTestTarget>>) => {
+    const { botId, routine } = target;
+    if (target.skillReadDisabled) return routine.prompt;
+    let skills = catalogs.get(botId);
+    if (!skills) {
+      skills = listAgentSkillRecords(prisma, {
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        botId,
+      });
+      catalogs.set(botId, skills);
+    }
+    return expandSkillReferencesInPrompt(routine.prompt, await skills);
+  };
 }
 
 /**
