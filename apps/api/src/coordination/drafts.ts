@@ -4,6 +4,7 @@ import { ClientError, evaluateCoordinationPlan, parseCoordinationPlan } from "@r
 import type { PrismaClient } from "@rakazo/db";
 import { assertLeaseHeld, IsolationError, LeaseHeldError, withLease } from "@rakazo/db";
 import { z } from "zod";
+import { executionView } from "./execution.js";
 import type { CoordinationPlanner } from "./planner.js";
 
 const saved = z.object({
@@ -17,7 +18,7 @@ function owner({ spaceId, userId }: Actor) {
   return { spaceId, userId };
 }
 
-function unpack(row: DraftRow) {
+export function unpack(row: DraftRow) {
   const { business, rules, plan: raw } = saved.parse(JSON.parse(row.content));
   const plan = parseCoordinationPlan(raw);
   return {
@@ -53,7 +54,8 @@ export function coordinationDrafts(prisma: PrismaClient, planner?: CoordinationP
         where: { id, ...owner(actor), state: "draft" },
       });
       if (!row) throw new IsolationError();
-      return unpack(row);
+      const draft = unpack(row);
+      return { ...draft, ...(row.phase ? await executionView(prisma, row, draft.plan) : {}) };
     },
     async propose(actor: Actor, input: ProposeCoordination, signal?: AbortSignal) {
       const scope = owner(actor);
@@ -88,7 +90,13 @@ export function coordinationDrafts(prisma: PrismaClient, planner?: CoordinationP
                 data: { ...key, state: "planning", inputHash, content: JSON.stringify(brief) },
               });
             });
-            if (claim.state === "draft") return unpack(claim);
+            if (claim.state === "draft") {
+              const draft = unpack(claim);
+              return {
+                ...draft,
+                ...(claim.phase ? await executionView(prisma, claim, draft.plan) : {}),
+              };
+            }
             const where = { id: claim.id, ...scope, revision: claim.revision, state: "planning" };
             try {
               if (!planner)

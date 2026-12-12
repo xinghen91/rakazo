@@ -3767,8 +3767,13 @@ model SharedBoardView {
   @@map("shared_board_views")
 }
 
-/// Private, reviewable planning requests. A draft cannot dispatch work.
+/// Private proposal. Only explicit confirmation binds a root ticket and activates execution.
 model CoordinationDraft {
+  rootTicketId    String? @unique
+  rootTicket      Ticket? @relation(fields: [rootTicketId], references: [id], onDelete: SetNull)
+  startRequestId  String?
+  phase           String?
+  controlRevision Int     @default(0)
   id         String   @id @default(cuid())
   spaceId    String
   userId     String
@@ -3783,6 +3788,7 @@ model CoordinationDraft {
 
   @@unique([spaceId, userId, requestId])
   @@index([spaceId, userId, updatedAt])
+  @@unique([spaceId, userId, startRequestId])
   @@map("coordination_drafts")
 }
 
@@ -3949,6 +3955,7 @@ model TaskLinkType {
 }
 
 model Ticket {
+  coordinationDraft CoordinationDraft?
   id              String    @id @default(cuid())
   boardId         String
   board           Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)

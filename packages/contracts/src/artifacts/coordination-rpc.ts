@@ -1,6 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
-import { hasNoNulByte, Id, IsoDate } from "../ids.js";
+import { hasNoNulByte, Id, IsoDate, RunStatus } from "../ids.js";
 
 const business = z.string().trim().min(1).max(24000).refine(hasNoNulByte);
 const rules = z.string().trim().max(24000).refine(hasNoNulByte);
@@ -10,6 +10,46 @@ export const ProposeCoordination = z.strictObject({
   rules: rules.optional(),
 });
 export type ProposeCoordination = z.infer<typeof ProposeCoordination>;
+
+const command = z.strictObject({
+  id: Id,
+  requestId: z.string().uuid(),
+  revision: z.number().int().positive(),
+});
+export const StartCoordination = command.extend({ confirmed: z.literal(true) });
+export type StartCoordination = z.infer<typeof StartCoordination>;
+export const ControlCoordination = command.extend({
+  action: z.enum(["pause", "resume", "cancel", "dispatch"]),
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+});
+export type ControlCoordination = z.infer<typeof ControlCoordination>;
+const execution = z.object({
+  rootTicketId: Id.nullable(),
+  ref: z.string().nullable(),
+  phase: z.enum(["active", "paused", "canceled"]),
+  revision: z.number().int().positive(),
+  blocked: z.enum(["missing", "triage", "closed", "workflow"]).nullable(),
+  assignments: z.array(
+    z.object({
+      nodeKey: z.string(),
+      round: z.number().int().positive(),
+      ticketId: Id,
+      ref: z.string(),
+      botName: z.string().nullable(),
+      status: RunStatus.nullable(),
+    }),
+  ),
+  waiting: z.array(
+    z.object({ nodeKey: z.string(), reason: z.string(), missing: z.array(z.string()) }),
+  ),
+  history: z.array(
+    z.object({
+      action: z.enum(["start", "pause", "resume", "cancel", "dispatch"]),
+      reason: z.string(),
+      at: IsoDate,
+    }),
+  ),
+});
 
 const issue = z.object({
   code: z.string(),
@@ -24,6 +64,7 @@ const summary = z.object({
   title: z.string(),
 });
 const draft = summary.extend({
+  execution: execution.optional(),
   business,
   rules: rules.optional(),
   plan: z.looseObject({
@@ -65,6 +106,8 @@ const draft = summary.extend({
 });
 export const coordinationRpc = {
   coordination: {
+    start: oc.input(StartCoordination).output(draft),
+    control: oc.input(ControlCoordination).output(draft),
     propose: oc.input(ProposeCoordination).output(draft),
     get: oc.input(z.strictObject({ id: Id })).output(draft),
     list: oc.output(z.array(summary)),

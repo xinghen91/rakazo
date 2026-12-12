@@ -42,11 +42,20 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
     email: `${userId}@rakazo.test`,
     isDeploymentOwner: false,
   };
+  const notify = vi.fn(async (_spaceId: string) => {});
+  const enqueue = vi.fn(async (_job: unknown) => {});
   const client = (coordinationPlanner: CoordinationPlanner, caller = actor) =>
     createRouterClient(
       createRouter({
         prisma: db.prisma,
-        env: { deploymentLabs: ["board"] },
+        env: {
+          deploymentLabs: ["board"],
+          deploymentModelConfigured: true,
+          defaultProvider: "openai",
+          defaultModel: "test",
+        },
+        jobs: { enqueue },
+        boardEvents: { notify },
         coordinationPlanner,
       } as unknown as RouterDeps),
       { context: { actor: caller } },
@@ -147,5 +156,176 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
     const replay = await client(async () => plan).propose(input);
     expect(replay.revision).toBe(2);
     expect((await api.list()).filter((row) => row.id === replay.id)).toHaveLength(1);
+  });
+
+  it("confirms one encrypted snapshot, issues only eligible work once and records controls", async () => {
+    const api = client(async () => plan);
+    const brief = { requestId: randomUUID(), business: "Internal demand assumptions" };
+    const draft = await api.propose(brief);
+    const id = draft.id;
+    const request = {
+      id,
+      requestId: randomUUID(),
+      revision: draft.revision,
+      confirmed: true as const,
+    };
+    const botIds = [randomUUID(), randomUUID()];
+    await runAsTenant(actor, async () => {
+      for (const [position, botId] of botIds.entries())
+        await db.prisma.bot.create({
+          data: {
+            id: botId,
+            spaceId,
+            userId,
+            name: `Planner ${position}`,
+            color: "blue",
+            position,
+            maxTaskConcurrency: 1,
+          },
+        });
+    });
+    for (const caller of [
+      { ...actor, spaceId: otherSpace },
+      { ...actor, userId: peer, email: `${peer}@rakazo.test` },
+    ])
+      await expect(client(async () => plan, caller).start(request)).rejects.toThrow();
+    await expect(api.start({ ...request, revision: 2 })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    await expect(
+      api.start({
+        ...request,
+        state: { nodes: { stock: { status: "accepted" } } },
+      } as typeof request),
+    ).rejects.toThrow();
+    expect(enqueue).not.toHaveBeenCalled();
+    const [a, b] = await Promise.all([api.start(request), api.start(request)]);
+    const execution = a.execution!;
+    expect(execution.rootTicketId).toBeTruthy();
+    expect(b.execution).toEqual(execution);
+    expect(execution.assignments.map((item) => [item.nodeKey, item.botName, item.status])).toEqual([
+      ["stock", "Planner 0", "queued"],
+      ["load", "Planner 1", "queued"],
+    ]);
+    expect(a.decisions).toMatchObject({
+      stock: { reason: "running" },
+      final: { reason: "dependencies" },
+    });
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect((await api.propose(brief)).execution).toEqual(execution);
+    await expect(api.start({ ...request, requestId: randomUUID() })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    const other = await api.propose({ ...brief, requestId: randomUUID() });
+    await expect(api.start({ ...request, id: other.id })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    expect((await api.get({ id: other.id })).execution).toBeUndefined();
+    const pause = {
+      id,
+      action: "pause" as const,
+      revision: 1,
+      reason: "Internal inventory audit",
+      requestId: randomUUID(),
+    };
+    expect((await api.control(pause)).execution).toMatchObject({ phase: "paused", revision: 2 });
+    await expect(api.control({ ...pause, reason: "different" })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    await expect(
+      api.control({ ...pause, requestId: randomUUID(), action: "resume" }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
+    await expect(
+      api.control({ ...pause, requestId: randomUUID(), revision: 2, action: "dispatch" }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
+    expect(
+      (await api.control({ ...pause, action: "resume", revision: 2, requestId: randomUUID() }))
+        .execution,
+    ).toMatchObject({ phase: "active", revision: 3 });
+    expect((await api.control(pause)).execution?.phase).toBe("active");
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    await runAsTenant(actor, async () => {
+      const [raw] = await db.prisma.$queryRaw<
+        { content: string }[]
+      >`SELECT content FROM coordination_drafts WHERE id=${id}`;
+      expect(raw?.content).not.toContain(pause.reason);
+      const tickets = await db.prisma.ticket.findMany({ where: { spaceId } });
+      expect(tickets).toHaveLength(3);
+      expect(JSON.stringify(tickets)).not.toContain(brief.business);
+      expect(JSON.stringify(tickets)).not.toContain(pause.reason);
+      const run = await db.prisma.run.findFirstOrThrow({ where: { spaceId, botId: botIds[0] } });
+      await db.prisma.run.update({
+        where: { id: run.id },
+        data: { status: "completed", completedAt: new Date() },
+      });
+    });
+    expect((await api.get({ id })).decisions).toMatchObject({
+      stock: { reason: "review" },
+      final: { reason: "dependencies" },
+    });
+    const cancelled = await api.control({
+      ...pause,
+      requestId: randomUUID(),
+      action: "cancel",
+      revision: 3,
+    });
+    expect(cancelled.execution?.assignments.map((row) => row.status)).toEqual([
+      "completed",
+      "cancelled",
+    ]);
+    expect(cancelled.execution?.history.map((h) => h.action)).toEqual([
+      "start",
+      "pause",
+      "resume",
+      "cancel",
+    ]);
+    expect((await api.start(request)).execution?.phase).toBe("canceled");
+    await expect(
+      api.control({ ...pause, requestId: randomUUID(), action: "resume", revision: 4 }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
+    expect(enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves a blocked plan and never recreates a removed root on retry", async () => {
+    const api = client(async () => ({
+      ...plan,
+      nodes: plan.nodes.map((n) => ({ ...n, capabilities: ["skill:Not installed"] })),
+    }));
+    const draft = await api.propose({
+      business: "Dispatch when available",
+      requestId: randomUUID(),
+    });
+    const request = {
+      id: draft.id,
+      revision: 1,
+      requestId: randomUUID(),
+      confirmed: true as const,
+    };
+    const before = enqueue.mock.calls.length;
+    const started = await api.start(request);
+    expect(started.execution?.assignments).toHaveLength(0);
+    expect(started.execution?.waiting.map((w) => w.nodeKey)).toEqual(["stock", "load"]);
+    const rootId = started.execution!.rootTicketId!;
+    await runAsTenant(actor, () =>
+      db.prisma.ticket.update({ where: { id: rootId }, data: { triagePending: true } }),
+    );
+    const action = {
+      id: draft.id,
+      action: "dispatch" as const,
+      requestId: randomUUID(),
+      reason: "retry",
+      revision: 1,
+    };
+    expect((await api.control(action)).execution?.blocked).toBe("triage");
+    await runAsTenant(actor, () => db.prisma.ticket.delete({ where: { id: rootId } }));
+    expect((await api.start(request)).execution).toMatchObject({
+      rootTicketId: null,
+      blocked: "missing",
+    });
+    await expect(
+      api.control({ ...action, revision: 2, requestId: randomUUID() }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
+    expect(enqueue).toHaveBeenCalledTimes(before);
   });
 });

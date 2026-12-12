@@ -1,12 +1,21 @@
 import { validateCoordinationPlan } from "@rakazo/core";
 import type { RouterContext } from "../routes/context.js";
 import { coordinationDrafts } from "./drafts.js";
+import { applyCoordinationCommand } from "./launch.js";
 
 export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
   const drafts = coordinationDrafts(deps.prisma, deps.coordinationPlanner);
   const procedures = boardEnabled.coordination;
   return {
     coordination: {
+      start: procedures.start.handler(async ({ context, input }) => {
+        await applyCoordinationCommand(deps, context.actor, input);
+        return drafts.get(context.actor, input.id);
+      }),
+      control: procedures.control.handler(async ({ context, input }) => {
+        await applyCoordinationCommand(deps, context.actor, input);
+        return drafts.get(context.actor, input.id);
+      }),
       propose: procedures.propose.handler(({ context, input, signal }) =>
         drafts.propose(context.actor, input, signal),
       ),

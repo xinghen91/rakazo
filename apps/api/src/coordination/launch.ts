@@ -1,0 +1,200 @@
+import { createHash } from "node:crypto";
+import { createTicket, wakeRun } from "@rakazo/adapters";
+import type { Actor } from "@rakazo/contracts";
+import type { CoordinationPlan } from "@rakazo/core";
+import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
+import type { Prisma, PrismaClient } from "@rakazo/db";
+import { IsolationError, lockSpaceForContentCreation, withTransactionRetry } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
+import type { RouterDeps } from "../router.js";
+import { deploymentModelAccess } from "../routes/shared.js";
+import { matchCoordinationCapabilities } from "./capabilities.js";
+import { dispatchInTransaction } from "./dispatch.js";
+import { unpack } from "./drafts.js";
+import type { Command, Progress, Scope } from "./execution.js";
+import { readProgress, rootStatus, transition } from "./execution.js";
+
+async function cancelQueued(tx: Prisma.TransactionClient, scope: Scope, log: Progress) {
+  const rows = await tx.run.updateManyAndReturn({
+    where: {
+      ...scope,
+      trigger: "tickets",
+      status: "queued",
+      startedAt: null,
+      id: { in: log.assignments.map((a) => a.runId) },
+    },
+    data: { status: "cancelled", completedAt: new Date() },
+    select: { taskId: true },
+  });
+  if (rows.length)
+    await tx.task.updateMany({
+      where: { ...scope, id: { in: rows.map((r) => r.taskId) }, status: "queued" },
+      data: { status: "cancelled" },
+    });
+}
+
+async function releaseReady(
+  tx: Prisma.TransactionClient,
+  deps: RouterDeps,
+  scope: Scope,
+  plan: CoordinationPlan,
+  planVersion: number,
+  rootTicketId: string,
+  log: Progress,
+  hasDeployment: boolean,
+) {
+  const wake: string[] = [];
+  const prisma = tx as PrismaClient;
+  const deploymentLabs = deps.env.deploymentLabs;
+  const billingEnabled = deps.billing?.modelCreditsEnabled === true;
+  const settings = hasDeployment
+    ? await tx.deploymentSettings.findUnique({ where: { id: "default" } })
+    : null;
+  const deployment =
+    hasDeployment && deps.env.deploymentModelConfigured
+      ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
+      : null;
+  const evaluation = evaluateCoordinationPlan(plan);
+  const ready = plan.nodes.filter(
+    (n) => evaluation.ready.includes(n.key) && !log.assignments.some((a) => a.nodeKey === n.key),
+  );
+  for (const node of ready) {
+    // A previous branch may have occupied the last slot on an agent in this transaction.
+    const [match] = await matchCoordinationCapabilities(
+      {
+        prisma,
+        organizationModelPrisma: deps.prisma,
+        deploymentLabs,
+        billingEnabled,
+        defaults: { settings, deployment },
+        hostedProvider: billingEnabled ? deps.env.defaultProvider : undefined,
+      },
+      scope,
+      { nodes: [node] },
+    );
+    const candidate = match?.candidates[0];
+    if (!candidate) {
+      log.waiting.push({
+        nodeKey: node.key,
+        reason:
+          match?.excluded.find((e) => e.reason === "capabilities")?.reason ??
+          match?.excluded[0]?.reason ??
+          "agent",
+        missing: match?.missingCapabilities ?? [],
+      });
+      continue;
+    }
+    const round = 1;
+    const key = [scope.spaceId, rootTicketId, planVersion, node.key, round];
+    const idempotencyKey = createHash("sha256").update(JSON.stringify(key)).digest("hex");
+    const result = await dispatchInTransaction(
+      tx,
+      { prisma, jobs: deps.jobs, boardEvents: deps.boardEvents, deploymentLabs },
+      scope,
+      {
+        plan,
+        planVersion,
+        rootTicketId,
+        confirmed: true,
+        nodeKey: node.key,
+        round,
+        botId: candidate.botId,
+        idempotencyKey,
+      },
+    );
+    log.assignments.push({ nodeKey: node.key, round, ...result });
+    if (result.created) wake.push(result.runId);
+  }
+  return wake;
+}
+
+export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, input: Command) {
+  const { userId, spaceId } = actor;
+  const scope = { userId, spaceId };
+  const start = "confirmed" in input;
+  const needsDispatch = start || input.action === "resume" || input.action === "dispatch";
+  const access = needsDispatch
+    ? await deploymentModelAccess(
+        deps,
+        actor,
+        await deps.prisma.deploymentSettings.findUnique({ where: { id: "default" } }),
+      )
+    : null;
+  const result = await withTransactionRetry(() =>
+    deps.prisma.$transaction(
+      async (tx) => {
+        await lockSpaceForContentCreation(tx, scope);
+        await tx.$queryRaw`SELECT id FROM coordination_drafts WHERE id = ${input.id}
+      AND "spaceId"=${spaceId} AND "userId"=${userId} FOR UPDATE`;
+        const row = await tx.coordinationDraft.findFirst({
+          where: { ...scope, id: input.id, state: "draft" },
+        });
+        if (!row) throw new IsolationError();
+        const draft = unpack(row);
+        const log = readProgress(row);
+        const phase = transition(row, log, input);
+        if (!phase) return null;
+        let rootTicketId = row.rootTicketId;
+        if (start) {
+          const prior = await tx.coordinationDraft.findFirst({
+            where: { ...scope, startRequestId: input.requestId },
+            select: { id: true },
+          });
+          if (prior)
+            throw new ClientError("CONFLICT", "This request already belongs to another plan.");
+          const created = await createTicket(
+            { prisma: tx as PrismaClient },
+            { ...scope, title: draft.title },
+          );
+          if (!created.ticket) throw new ClientError("BAD_REQUEST", created.error);
+          rootTicketId = created.ticket.id;
+        }
+        if (phase === "canceled") await cancelQueued(tx, scope, log);
+        const wake: string[] = [];
+        if (phase === "active") {
+          if (!rootTicketId) throw new ClientError("CONFLICT", "The root ticket is unavailable.");
+          await tx.$queryRaw`SELECT id FROM tickets WHERE id=${rootTicketId} AND "spaceId"=${spaceId} FOR UPDATE`;
+          const { blocked } = await rootStatus(tx, scope, rootTicketId);
+          if (blocked && blocked !== "triage")
+            throw new ClientError("CONFLICT", "Check the status and workflow of the root ticket.");
+          log.waiting = [];
+          if (!blocked)
+            wake.push(
+              ...(await releaseReady(
+                tx,
+                deps,
+                scope,
+                draft.plan,
+                draft.revision,
+                rootTicketId,
+                log,
+                access?.hasDeployment === true,
+              )),
+            );
+        }
+        await tx.coordinationDraft.update({
+          where: {
+            ...scope,
+            id: row.id,
+            controlRevision: row.controlRevision,
+            revision: row.revision,
+          },
+          data: {
+            phase,
+            rootTicketId,
+            controlRevision: { increment: 1 },
+            ...(start ? { startRequestId: input.requestId } : {}),
+            content: JSON.stringify({ ...JSON.parse(row.content), progress: log }),
+          },
+          select: { id: true },
+        });
+        return wake;
+      },
+      { timeout: 20000 },
+    ),
+  );
+  if (result) {
+    await Promise.all(result.map((id) => wakeRun(deps.jobs, id)));
+    await bestEffort("notify coordination board", deps.boardEvents.notify(spaceId));
+  }
+}
