@@ -1,6 +1,41 @@
+import { RUN_TURN_CHECKPOINT_KIND } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
 import type { Progress } from "./execution.js";
-import { assessRework, currentAssignments, isCurrentAssignment } from "./rework.js";
+import {
+  assessRework,
+  assessReworkEffects,
+  currentAssignments,
+  isCurrentAssignment,
+} from "./rework.js";
+
+describe("external actions in a previous round", () => {
+  const local = [
+    { kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND },
+    { kind: "ticket_get", status: "completed" },
+    { kind: "ticket_comment", status: "completed" },
+  ];
+  it("permits a checkpoint and local ticket evidence", () => {
+    expect(assessReworkEffects(local)).toBeNull();
+  });
+
+  it.each([
+    ["intended", "blocked", "approval"],
+    ["approved", "blocked", "approval"],
+    ["denied", "blocked", "approval_rejected"],
+    ["executing", "manual", "verify_effects"],
+    ["uncertain", "manual", "verify_effects"],
+    ["completed", "manual", "verify_effects"],
+    ["needs_confirmation", "manual", "verify_effects"],
+  ])(
+    "does not treat a correction as permission to repeat an %s send",
+    (status, outcome, reason) => {
+      expect(assessReworkEffects([...local, { kind: "send_email", status }])).toMatchObject({
+        status: outcome,
+        reason,
+      });
+    },
+  );
+});
 
 describe("coordination business rounds", () => {
   const item = {

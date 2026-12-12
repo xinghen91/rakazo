@@ -373,7 +373,13 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
         requestId: randomUUID(),
         business: "Schedule the order",
       });
-      const command = { id, revision, requestId: randomUUID(), confirmed: true as const };
+      const command = {
+        id,
+        revision,
+        requestId: randomUUID(),
+        confirmed: true as const,
+        retryPolicy: { maxRetries: 1, minutes: 30, allowReassignment: true },
+      };
       const [start, retry] = await Promise.all([client().start(command), client().start(command)]);
       expect(start.execution!.rootTicketId).toBe(retry.execution!.rootTicketId);
       await jobs.awaitIdle();
@@ -388,7 +394,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       expect(turns).toHaveBeenCalledTimes(2);
       expect(changes).toContain("board");
       expect(changes).toContain("runs");
-      const review = async (nodeKey: string) => {
+      const review = async (nodeKey: string, decision: "accepted" | "rejected" = "accepted") => {
         const snapshot = (await read()).execution!;
         const item = snapshot.assignments.find((a) => a.nodeKey === nodeKey)!;
         expect([112, 130]).toContain(JSON.parse(item.evidence!.text).quantity);
@@ -398,7 +404,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
           revision: snapshot.revision,
           requestId: randomUUID(),
           round: item.round,
-          decision: "accepted" as const,
+          decision,
           version: item.evidence!.version,
           reason: "Verified the executor output",
         };
@@ -455,6 +461,31 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
         status: "blocked",
         versions: [],
       });
+      await review("join", "rejected");
+      const rejected = (await read()).execution!;
+      const prior = rejected.assignments.find((a) => a.nodeKey === "join")!;
+      const nextBot = prior.botId === second ? botId : second;
+      const retryCommand = {
+        id,
+        revision: rejected.revision,
+        planVersion: revision,
+        requestId: randomUUID(),
+        nodeKey: "join",
+        round: prior.round,
+        runId: prior.runId!,
+        version: prior.evidence!.version,
+        confirmed: true as const,
+        action: "reassign" as const,
+        botId: nextBot,
+        reason: "Review the two calculations independently",
+        cause: "rejected" as const,
+      };
+      await Promise.all([client().rework(retryCommand), client().rework(retryCommand)]);
+      await jobs.awaitIdle();
+      const rerun = (await read()).execution!.assignments.find((a) => a.nodeKey === "join")!;
+      expect(rerun).toMatchObject({ round: 2, status: "completed", botId: nextBot });
+      expect(rerun.runId).not.toBe(prior.runId);
+      expect(rerun.evidence!.version).not.toBe(prior.evidence!.version);
       await review("join");
       const final = await read();
       expect(Object.values(final.decisions).map((d) => d.status)).toEqual([
@@ -463,7 +494,7 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
         "accepted",
       ]);
       expect(final.execution!.assignments).toHaveLength(3);
-      expect(turns).toHaveBeenCalledTimes(3);
+      expect(turns).toHaveBeenCalledTimes(4);
       expect(jobs.failureCounts()).toEqual([]);
       const preview = await client().delivery({ id });
       expect(preview).toMatchObject({

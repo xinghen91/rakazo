@@ -3,7 +3,12 @@ import { ReworkCoordination as ReworkRequest } from "@rakazo/contracts";
 import type { CoordinationPlan, CoordinationState } from "@rakazo/core";
 import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import { currentDbContext, IsolationError, lockSpaceForContentCreation } from "@rakazo/db";
+import {
+  currentDbContext,
+  IsolationError,
+  lockSpaceForContentCreation,
+  RUN_TURN_CHECKPOINT_KIND,
+} from "@rakazo/db";
 import { matchCoordinationCapabilities } from "./capabilities.js";
 import { coordinationDiscovery } from "./discovery.js";
 import type { CoordinationDispatch, dispatchInTransaction } from "./dispatch.js";
@@ -178,7 +183,20 @@ type ReworkDeps = Omit<Matcher, "organizationModelPrisma" | "discoveries"> & {
   artifacts: Parameters<typeof inspectAssignments>[5];
 };
 
-/** The failed run may still have an unresolved approval or an unconfirmed external write. */
+/** Confirming a correction never authorizes replaying an external action. Only the
+ * internal checkpoint and completed ticket reads/reports are local to the old round. */
+export function assessReworkEffects(effects: readonly { kind: string; status: string }[]) {
+  if (effects.some(({ status }) => status === "intended" || status === "approved"))
+    return blocked("approval");
+  if (effects.some(({ status }) => status === "denied")) return blocked("approval_rejected");
+  for (const { kind, status } of effects) {
+    if (kind === RUN_TURN_CHECKPOINT_KIND && status === RUN_TURN_CHECKPOINT_KIND) continue;
+    if (status === "completed" && (kind === "ticket_get" || kind === "ticket_comment")) continue;
+    return { status: "manual", reason: "verify_effects" } as const;
+  }
+  return null;
+}
+
 async function checkPrevious(
   tx: Prisma.TransactionClient,
   scope: Scope,
@@ -212,21 +230,12 @@ async function checkPrevious(
   const run = await tx.run.findFirst({
     where: { ...scope, id: item.runId, botId: item.botId, leaseOwner: null, leaseExpiresAt: null },
     select: {
-      effects: { select: { status: true } },
+      effects: { select: { kind: true, status: true } },
       attempts: { where: { status: "running" }, select: { id: true }, take: 1 },
     },
   });
   if (!run || run.attempts.length) return blocked("running");
-  if (run.effects.some(({ status }) => status === "intended" || status === "approved"))
-    return blocked("approval");
-  if (run.effects.some(({ status }) => status === "denied")) return blocked("approval_rejected");
-  if (
-    run.effects.some(
-      ({ status }) => !["completed", "media_completed", "media_failed"].includes(status),
-    )
-  )
-    return { status: "manual", reason: "verify_effects" } as const;
-  return null;
+  return assessReworkEffects(run.effects);
 }
 
 /**
@@ -331,6 +340,7 @@ export async function planReworkInTransaction(
       )
         throw new ClientError("CONFLICT", "Expected a new assignment for this round.");
       return {
+        ...log,
         assignments: [...log.assignments, { nodeKey, round, inputVersions, ...receipt }],
         history: [
           ...log.history,
