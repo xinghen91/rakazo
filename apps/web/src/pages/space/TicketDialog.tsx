@@ -125,6 +125,7 @@ function TicketEditor({
   const statuses = useTicketStatusLabels();
   const priorities = useTicketPriorityLabels();
   const [titleDraft, setTitle] = useState<TextDraft | null>(null);
+  const viewer = useQueryUserId();
   const [descriptionDraft, setDescription] = useState<TextDraft | null>(null);
   const [newOwner, setOwner] = useState<string | null>(null);
   const [newCrew, setCrew] = useState<string | null>(null);
@@ -586,6 +587,24 @@ function TicketEditor({
             <DialogTitle className="min-w-0 flex-1 truncate">
               {ticket?.title ?? t`New ticket`}
             </DialogTitle>
+            {ticket &&
+            viewer &&
+            ticket.createdByUserId === viewer &&
+            !ticket.archivedAt &&
+            !isTicketCompletedStatus(ticket.status) ? (
+              busy || unsavedInput ? (
+                <Button type="button" variant="secondary" size="sm" disabled>
+                  <Trans>保存后发起协同</Trans>
+                </Button>
+              ) : (
+                <Link
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                  to={`/app/board/settings/coordination?${new URLSearchParams({ spaceId: ticket.spaceId, ticketId: ticket.id })}`}
+                >
+                  <Trans>交给小队</Trans>
+                </Link>
+              )
+            ) : null}
           </div>
           {ticket?.sourceRef ? (
             <p className="text-label text-muted-foreground">

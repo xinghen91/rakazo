@@ -16,6 +16,7 @@ import type { PlanDraft } from "./CoordinationReview";
 export function CoordinationExecutionDialog({
   intent,
   plan,
+  ticketRef,
   spaceName,
   title,
   pending,
@@ -26,6 +27,7 @@ export function CoordinationExecutionDialog({
 }: {
   intent: Intent;
   plan: PlanDraft["plan"];
+  ticketRef?: string;
   spaceName: string;
   title: string;
   pending: boolean;
@@ -103,7 +105,9 @@ export function CoordinationExecutionDialog({
     ? node.criteria.filter((value): value is string => typeof value === "string")
     : [];
   const description = {
-    start: t`将在空间“${spaceName}”的共享看板创建主工单，并为符合条件的节点派工。子工单会向有权查看的成员展示节点要求、必要输入、相关规则和前置依赖。请确认这些内容可以共享。`,
+    start: ticketRef
+      ? t`将沿用空间“${spaceName}”的工单 ${ticketRef}，待分拣时不会派工。子工单会向有权查看的成员展示节点要求、必要输入、相关规则和前置依赖。请确认这些内容可以共享。`
+      : t`将在空间“${spaceName}”的共享看板创建主工单，并为符合条件的节点派工。子工单会向有权查看的成员展示节点要求、必要输入、相关规则和前置依赖。请确认这些内容可以共享。`,
     pause: t`暂停后不再启动新派工，已派发的工作不会被强制停止。`,
     resume: t`恢复后将重新检查可用资源，并为符合条件的未分配节点派工。`,
     cancel: t`取消后不再派工，仅终止尚未开始的排队运行。已开始的工作不会被强制停止，取消后不能恢复调度。`,

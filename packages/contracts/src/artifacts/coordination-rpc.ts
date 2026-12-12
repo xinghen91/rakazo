@@ -4,8 +4,11 @@ import { hasNoNulByte, Id, IsoDate, RunStatus } from "../ids.js";
 
 const business = z.string().trim().min(1).max(24000).refine(hasNoNulByte);
 const rules = z.string().trim().max(24000).refine(hasNoNulByte);
+const ticketVersion = z.strictObject({ id: Id, updatedAt: IsoDate });
+const ticketSource = ticketVersion.extend({ ref: z.string() });
 export const ProposeCoordination = z.strictObject({
   requestId: z.string().uuid(),
+  ticket: ticketVersion.optional(),
   business,
   rules: rules.optional(),
 });
@@ -141,6 +144,7 @@ const summary = z.object({
   title: z.string(),
 });
 const draft = summary.extend({
+  ticket: ticketSource.optional(),
   execution: execution.optional(),
   business,
   rules: rules.optional(),
@@ -228,6 +232,14 @@ export const coordinationRpc = {
     start: oc.input(StartCoordination).output(draft),
     control: oc.input(ControlCoordination).output(draft),
     propose: oc.input(ProposeCoordination).output(draft),
+    ticket: oc.input(z.strictObject({ id: Id })).output(
+      ticketSource.extend({
+        title: z.string(),
+        description: z.string().nullable(),
+        planId: Id.nullable(),
+        triage: z.boolean(),
+      }),
+    ),
     get: oc.input(z.strictObject({ id: Id })).output(draft),
     list: oc.output(z.array(summary)),
     validate: oc.input(z.strictObject({ plan: z.string().max(1048576) })).output(z.array(issue)),

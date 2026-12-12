@@ -16,6 +16,7 @@ import { unpack } from "./drafts.js";
 import type { Command, Progress, Scope } from "./execution.js";
 import { readProgress, rootStatus, transition } from "./execution.js";
 import { inspectAssignments, recordReview } from "./review.js";
+import { verifyPlanningTicket } from "./ticket-source.js";
 
 async function cancelQueued(tx: Prisma.TransactionClient, scope: Scope, log: Progress) {
   const rows = await tx.run.updateManyAndReturn({
@@ -179,12 +180,16 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
           });
           if (prior)
             throw new ClientError("CONFLICT", "This request already belongs to another plan.");
-          const created = await createTicket(
-            { prisma: tx as PrismaClient },
-            { ...scope, title: draft.title },
-          );
-          if (!created.ticket) throw new ClientError("BAD_REQUEST", created.error);
-          rootTicketId = created.ticket.id;
+          if (draft.ticket) {
+            rootTicketId = (await verifyPlanningTicket(tx, scope, draft.ticket)).id;
+          } else {
+            const created = await createTicket(
+              { prisma: tx as PrismaClient },
+              { ...scope, title: draft.title },
+            );
+            if (!created.ticket) throw new ClientError("BAD_REQUEST", created.error);
+            rootTicketId = created.ticket.id;
+          }
         }
         if (phase === "canceled") await cancelQueued(tx, scope, log);
         let wake: Awaited<ReturnType<typeof releaseReady>> = [];

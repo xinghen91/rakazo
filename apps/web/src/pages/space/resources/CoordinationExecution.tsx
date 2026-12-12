@@ -332,6 +332,7 @@ function ExecutionControls({
         <CoordinationExecutionDialog
           intent={intent}
           plan={plan}
+          ticketRef={draft.ticket?.ref}
           spaceName={spaceName}
           title={labels.action[intent.action]}
           pending={command.pending}

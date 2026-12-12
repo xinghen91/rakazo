@@ -5,6 +5,7 @@ import { coordinationDrafts } from "./drafts.js";
 import { applyFactAmendment } from "./fact-amendment.js";
 import { applyCoordinationCommand } from "./launch.js";
 import { applyRework } from "./rework-command.js";
+import { planningTicket } from "./ticket-source.js";
 
 export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
   const drafts = coordinationDrafts(deps.prisma, deps.artifacts, deps.coordinationPlanner);
@@ -41,6 +42,9 @@ export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
         drafts.propose(context.actor, input, signal),
       ),
       get: procedures.get.handler(({ context, input }) => drafts.get(context.actor, input.id)),
+      ticket: procedures.ticket.handler(({ context, input }) =>
+        planningTicket(deps.prisma, context.actor, input.id),
+      ),
       list: procedures.list.handler(({ context }) => drafts.list(context.actor)),
       validate: procedures.validate.handler(({ input }) => validateCoordinationPlan(input.plan)),
     },

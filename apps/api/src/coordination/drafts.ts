@@ -7,8 +7,12 @@ import { assertLeaseHeld, IsolationError, LeaseHeldError, withLease } from "@rak
 import { z } from "zod";
 import { executionView } from "./execution.js";
 import type { CoordinationPlanner } from "./planner.js";
+import { verifyPlanningTicket } from "./ticket-source.js";
 
 const saved = z.object({
+  ticket: z
+    .object({ id: z.string().min(1), updatedAt: z.string().datetime(), ref: z.string() })
+    .optional(),
   business: z.string(),
   rules: z.string().optional(),
   plan: z.object({}).passthrough(),
@@ -20,13 +24,14 @@ function owner({ spaceId, userId }: Actor) {
 }
 
 export function unpack(row: DraftRow) {
-  const { business, rules, plan: raw } = saved.parse(JSON.parse(row.content));
+  const { business, rules, ticket, plan: raw } = saved.parse(JSON.parse(row.content));
   const plan = parseCoordinationPlan(raw);
   return {
     id: row.id,
     revision: row.revision,
     updatedAt: row.updatedAt.toISOString(),
     title: plan.title,
+    ...(ticket ? { ticket } : {}),
     business,
     rules,
     plan,
@@ -69,7 +74,9 @@ export function coordinationDrafts(
       const scope = owner(actor);
       const key = { ...scope, requestId: input.requestId };
       const brief = { business: input.business, rules: input.rules || undefined };
-      const inputHash = createHash("sha256").update(JSON.stringify(brief)).digest("hex");
+      const inputHash = createHash("sha256")
+        .update(JSON.stringify({ ...brief, ticket: input.ticket }))
+        .digest("hex");
       const digest = createHash("sha256").update(JSON.stringify(key)).digest("hex");
       try {
         return await withLease(
@@ -89,13 +96,19 @@ export function coordinationDrafts(
                   "The request already belongs to a different brief.",
                 );
               if (prior?.state === "draft") return prior;
+              if (input.ticket) await verifyPlanningTicket(tx, scope, input.ticket);
               if (prior)
                 return tx.coordinationDraft.update({
                   where: { id: prior.id, ...scope, revision: prior.revision },
                   data: { state: "planning", revision: { increment: 1 } },
                 });
               return tx.coordinationDraft.create({
-                data: { ...key, state: "planning", inputHash, content: JSON.stringify(brief) },
+                data: {
+                  ...key,
+                  state: "planning",
+                  inputHash,
+                  content: JSON.stringify({ ...brief, ticket: input.ticket }),
+                },
               });
             });
             if (claim.state === "draft") {
@@ -116,9 +129,12 @@ export function coordinationDrafts(
               lease.signal.throwIfAborted();
               const row = await prisma.$transaction(async (tx) => {
                 await assertLeaseHeld(tx, lease);
+                const ticket = input.ticket
+                  ? await verifyPlanningTicket(tx, scope, input.ticket)
+                  : undefined;
                 return tx.coordinationDraft.update({
                   where,
-                  data: { state: "draft", content: JSON.stringify({ ...brief, plan }) },
+                  data: { state: "draft", content: JSON.stringify({ ...brief, ticket, plan }) },
                 });
               });
               return unpack(row);

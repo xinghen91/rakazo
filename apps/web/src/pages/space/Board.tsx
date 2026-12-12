@@ -330,6 +330,20 @@ export function BoardPage() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              <Link
+                to={
+                  workspaceId
+                    ? `/app/board/settings/coordination?${new URLSearchParams({ spaceId: workspaceId })}`
+                    : "/app/board/settings/coordination"
+                }
+                className={buttonVariants({
+                  variant: "secondary",
+                  size: "sm",
+                  className: "app-no-drag",
+                })}
+              >
+                <Trans>发起协同</Trans>
+              </Link>
               <Button
                 size="sm"
                 className="app-no-drag max-w-full whitespace-normal"

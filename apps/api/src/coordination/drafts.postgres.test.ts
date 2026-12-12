@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createRouterClient } from "@orpc/server";
-import { mcpToolName } from "@rakazo/adapters";
+import { createTicket, mcpToolName } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type { CoordinationPlan } from "@rakazo/core";
 import { ClientError } from "@rakazo/core";
@@ -723,5 +723,157 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
     await runAsTenant(actor, () => prisma.botMcpServer.deleteMany({ where: { botId, serverId } }));
     expect((await start()).execution?.assignments).toEqual([]);
     expect(probe).toHaveBeenCalledTimes(1);
+  });
+  async function linkedTicket() {
+    await runAsTenant(actor, () =>
+      db.prisma.spaceTaskSettings.upsert({
+        where: { spaceId },
+        create: { spaceId, triageEnabled: true },
+        update: { triageEnabled: true },
+      }),
+    );
+    const created = await runAsTenant(actor, () =>
+      createTicket(
+        { prisma: db.prisma },
+        {
+          spaceId,
+          userId,
+          title: "Cabinet quote",
+          description: "Do not promise delivery",
+          triagePending: true,
+        },
+      ),
+    );
+    if (!created.ticket) throw new Error(created.error);
+    const id = created.ticket.id;
+    const source = await client(async () => plan).ticket({ id });
+    expect(source).toMatchObject({ id, planId: null, triage: true, title: "Cabinet quote" });
+    return { id, updatedAt: source.updatedAt };
+  }
+
+  it("keeps a proposal private and binds one existing triage ticket across competing starts", async () => {
+    const ticket = await linkedTicket();
+    const generate = vi.fn(async () => plan);
+    const api = client(generate);
+    const brief = { ticket, business: "Check chair stock", requestId: randomUUID() };
+    for (const caller of [
+      { ...actor, spaceId: otherSpace },
+      { ...actor, userId: peer, email: `${peer}@rakazo.test` },
+    ]) {
+      const outsider = client(generate, caller);
+      await expect(outsider.ticket({ id: ticket.id })).rejects.toThrow();
+      await expect(outsider.propose(brief)).rejects.toThrow();
+    }
+    expect(generate).not.toHaveBeenCalled();
+    const a = await api.propose(brief);
+    expect(a.ticket).toMatchObject(ticket);
+    expect(a.execution).toBeUndefined();
+    await expect(api.propose({ ...brief, ticket: undefined })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    const b = await api.propose({ ...brief, requestId: randomUUID() });
+    const count = () => runAsTenant(actor, () => db.prisma.ticket.count({ where: { spaceId } }));
+    const before = await count();
+    const requests = [a, b].map(({ id, revision }) => ({
+      id,
+      revision,
+      confirmed: true as const,
+      requestId: randomUUID(),
+    }));
+    const results = await Promise.allSettled(requests.map((request) => api.start(request)));
+    expect(results.filter((item) => item.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((item) => item.status === "rejected")?.reason).toMatchObject({
+      kind: "CONFLICT",
+    });
+    const winner = requests[results.findIndex((item) => item.status === "fulfilled")]!;
+    const replay = await api.start(winner);
+    expect(replay.execution).toMatchObject({
+      rootTicketId: ticket.id,
+      blocked: "triage",
+      assignments: [],
+    });
+    expect(await api.ticket({ id: ticket.id })).toMatchObject({ planId: winner.id });
+    expect(await count()).toBe(before);
+    await expect(api.propose({ ...brief, requestId: randomUUID() })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses to attach an obsolete or deleted ticket instead of silently creating another root", async () => {
+    const ticket = await linkedTicket();
+    const api = client(async () => plan);
+    const input = { ticket, business: "Inventory", requestId: randomUUID() };
+    const draft = await api.propose(input);
+    const edit = client(async () => {
+      await runAsTenant(actor, () =>
+        db.prisma.ticket.update({
+          where: { id: ticket.id },
+          data: { title: "Revised", updatedAt: new Date(Date.now() + 1000) },
+        }),
+      );
+      return plan;
+    });
+    await expect(edit.propose({ ...input, requestId: randomUUID() })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    const request = {
+      id: draft.id,
+      revision: draft.revision,
+      confirmed: true as const,
+      requestId: randomUUID(),
+    };
+    await expect(api.start(request)).rejects.toMatchObject({ kind: "CONFLICT" });
+    await runAsTenant(actor, () => db.prisma.ticket.delete({ where: { id: ticket.id } }));
+    await expect(api.start(request)).rejects.toThrow();
+    expect((await api.get({ id: draft.id })).execution).toBeUndefined();
+  });
+
+  it("links the real child to the selected ticket without replacing its title or description", async () => {
+    const { id } = await linkedTicket();
+    const prisma = db.prisma;
+    await runAsTenant(actor, async () => {
+      await prisma.spaceTaskSettings.update({ where: { spaceId }, data: { triageEnabled: false } });
+      await prisma.ticket.update({ where: { id }, data: { triagePending: false } });
+      await prisma.bot.create({
+        data: { userId, spaceId, name: "Materials coordinator", color: "blue" },
+      });
+    });
+    const api = client(async () => ({
+      ...plan,
+      nodes: [plan.nodes[0]!],
+      deliverables: ["inventory"],
+    }));
+    const source = await api.ticket({ id });
+    const draft = await api.propose({
+      ticket: { id, updatedAt: source.updatedAt },
+      business: "Private draft context",
+      requestId: randomUUID(),
+    });
+    const request = {
+      id: draft.id,
+      revision: 1,
+      confirmed: true as const,
+      requestId: randomUUID(),
+    };
+    const [a, b] = await Promise.all([api.start(request), api.start(request)]);
+    expect(a.execution?.rootTicketId).toBe(id);
+    expect(a.execution?.assignments).toHaveLength(1);
+    expect(b.execution).toEqual(a.execution);
+    const child = a.execution!.assignments[0]!.ticketId;
+    await runAsTenant(actor, async () => {
+      const root = await prisma.ticket.findUniqueOrThrow({ where: { id } });
+      expect(root).toMatchObject({
+        title: "Cabinet quote",
+        description: "Do not promise delivery",
+      });
+      expect(
+        await prisma.ticketLink.findMany({
+          where: { kind: "parent", toTicketId: id },
+          select: { fromTicketId: true },
+        }),
+      ).toEqual([{ fromTicketId: child }]);
+    });
+    await expect(api.ticket({ id: child })).rejects.toThrow();
   });
 });

@@ -901,6 +901,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["security/events"],
       ["audit/events"],
       ["coordination/list"],
+      ["coordination/ticket", { id: "missing-ticket" }],
       ["coordination/delivery", { id: "missing" }],
       [
         "coordination/confirmDelivery",
