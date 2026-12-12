@@ -3,6 +3,8 @@ export { compileLearningAssets } from "./asset-store.js";
 export { backfillLearning, captureLearningChanges, checkLearningLinks } from "./capture.js";
 export type { Partition } from "./capture-fragments.js";
 export { loadCompilationBatch } from "./compilation-batch.js";
+export type { LearningCompilationClaim } from "./compilation-queue.js";
+export { configureLearningCompilation, withLearningCompilationClaim } from "./compilation-queue.js";
 export { compileAuthorizedLearning } from "./compile.js";
 export { createLearningModelExecution, learningPreviewModel } from "./model-execution.js";
 export { authorizeLearningEvents, learningPolicies } from "./policy.js";

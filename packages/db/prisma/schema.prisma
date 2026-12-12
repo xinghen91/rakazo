@@ -1237,9 +1237,29 @@ model LearningCursor {
   historyFailures    Int      @default(0)
   policy         LearningPolicy @relation(fields: [spaceId, organizationId], references: [spaceId, organizationId], onDelete: Cascade)
   changes        LearningChange[]
+  compilationQueue LearningCompilationQueue?
 
   @@id([spaceId, organizationId, policyRevision, kind])
   @@map("learning_cursors")
+}
+
+/// Consent and contiguous progress only. A new grant invalidates in-flight results
+/// even when the same administrator re-enables the same policy revision.
+model LearningCompilationQueue {
+  spaceId         String
+  organizationId  String
+  policyRevision  Int
+  kind            String
+  enabled         Boolean   @default(false)
+  enabledByUserId String?
+  enabledAt       DateTime? @db.Timestamptz(3)
+  completed       BigInt    @default(0)
+  consentVersion  BigInt    @default(0)
+  cursor          LearningCursor @relation(fields: [spaceId, organizationId, policyRevision, kind], references: [spaceId, organizationId, policyRevision, kind], onDelete: Cascade, onUpdate: NoAction, map: "learning_compilation_cursor_fk")
+
+  @@id([spaceId, organizationId, policyRevision, kind])
+  @@index([enabled, spaceId], map: "learning_compilation_enabled")
+  @@map("learning_compilation_queue")
 }
 
 /// An original business transaction records only a reference. Superseded versions stay invalid.

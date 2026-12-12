@@ -217,6 +217,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "SpacePolicy",
   "LearningPolicy",
   "LearningCursor",
+  "LearningCompilationQueue",
   "LearningChange",
   "LearningSource",
   "LearningAsset",
