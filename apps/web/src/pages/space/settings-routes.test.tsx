@@ -38,6 +38,12 @@ beforeEach(() => {
     "bots/list": [],
     "bots/listArchived": [],
     "models/list": [],
+    "models/organizationConnections/available": {
+      canManage: true,
+      connections: [],
+      selectedId: null,
+    },
+    "learning/get": null,
     "spacePolicy/get": null,
     "agentSkills/list": [],
     "capabilities/list": [],
@@ -120,6 +126,7 @@ const resources = [
   ["agents", "bots/listArchived"],
   ["skills", "agentSkills/list"],
   ["mcp", "mcp/servers/list"],
+  ["learning", "learning/get"],
 ] as const;
 
 it.each(resources)(

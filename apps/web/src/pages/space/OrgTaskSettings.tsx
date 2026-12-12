@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   Blocks,
+  BookOpenCheck,
   Bot,
   ChevronLeft,
   CircleDot,
@@ -81,12 +82,15 @@ const SkillManagementPage = lazyComponent(() =>
 const McpManagementPage = lazyComponent(() =>
   import("./resources/McpManagementPage").then((module) => module.McpManagementPage),
 );
+const LearningSettingsPanel = lazyComponent(() =>
+  import("./resources/LearningSettingsPanel").then((module) => module.LearningSettingsPanel),
+);
 const CoordinationPage = lazyComponent(() =>
   import("./resources/CoordinationPage").then((module) => module.CoordinationPage),
 );
 const SETTINGS_ROOT = "/app/board/settings";
 
-const resourcePaths = ["agents", "skills", "mcp", "coordination"];
+const resourcePaths = ["agents", "skills", "mcp", "coordination", "learning"];
 
 function SettingsNavigation({
   spaces,
@@ -111,6 +115,7 @@ function SettingsNavigation({
         { id: "spaces", label: t`空间`, icon: Blocks },
         { id: "people", label: t`成员`, icon: Users },
         { id: "models", label: t`模型与连接`, icon: Cpu },
+        { id: "learning", label: t`能力提炼授权`, icon: BookOpenCheck },
       ],
     },
     {
@@ -279,6 +284,7 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
                   />
                   <Route path="spaces" element={<SpaceDirectory />} />
                   <Route path="models" element={<ModelsSettingsSection />} />
+                  <Route path="learning" element={<LearningSettingsPanel />} />
                   <Route path="agents" element={<AgentManagementPage />} />
                   <Route
                     path="crews"
