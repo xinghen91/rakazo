@@ -91,6 +91,7 @@ export * from "./integrations/mcp-server-update.js";
 export * from "./integrations/mcp-source-presets.js";
 export * from "./integrations/plugin-catalog.js";
 export * from "./integrations/vault.js";
+export * from "./learning/index.js";
 export * from "./locale/device-timezone.js";
 export * from "./locale/text-direction.js";
 export * from "./locale/translate.js";
