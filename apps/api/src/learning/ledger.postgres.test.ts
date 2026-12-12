@@ -1,26 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { createJobReconciler, InMemoryJobQueue } from "@rakazo/adapters";
-import type { Partition } from "@rakazo/adapters/learning";
+import type { learningPolicies, Partition } from "@rakazo/adapters/learning";
 import {
   backfillLearning,
   captureLearningChanges,
   checkLearningLinks,
   learningCaptureSweep,
-  learningPolicies,
 } from "@rakazo/adapters/learning";
-import type { LearningSelection } from "@rakazo/contracts";
-import type { PrismaClient, ProvisionedMessagingIdentity } from "@rakazo/db";
-import {
-  asSystem,
-  createDb,
-  createThreadMessage,
-  IsolationError,
-  provisionMessagingIdentity,
-  runAsSystem,
-  runAsTenant,
-} from "@rakazo/db";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { PrismaClient } from "@rakazo/db";
+import { IsolationError, runAsSystem, runAsTenant } from "@rakazo/db";
+import { beforeAll, describe, expect, it } from "vitest";
 import { loadCompilationBatch } from "./compilation-batch.js";
+import { learningFixture } from "./learning-fixture.test-support.js";
 import { createLearningModelExecution } from "./model-execution.js";
 import { previewLearningCompilation } from "./preview-compilation.js";
 
@@ -28,76 +19,14 @@ const databaseUrl = process.env.DATABASE_URL;
 describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
   "conversation learning ledger (PostgreSQL)",
   () => {
-    let db: ReturnType<typeof createDb>;
+    const fixture = learningFixture(databaseUrl!);
+    const { provision } = fixture;
     let prisma: PrismaClient;
     let system: PrismaClient;
     let policies: ReturnType<typeof learningPolicies>;
-    const fixtures: ProvisionedMessagingIdentity[] = [];
-
     beforeAll(() => {
-      db = createDb(databaseUrl!);
-      prisma = db.prisma;
-      system = asSystem(prisma);
-      policies = learningPolicies(prisma, randomUUID());
+      ({ prisma, system, policies } = fixture);
     });
-    afterEach(async () => {
-      for (const { spaceId, userId } of fixtures.splice(0)) {
-        await system.messagingIdentity.deleteMany({ where: { userId } });
-        await system.organization.deleteMany({ where: { id: spaceId } });
-        await system.user.deleteMany({ where: { id: userId } });
-      }
-    });
-    afterAll(async () => {
-      await prisma.$disconnect();
-      await db.pool.end();
-    });
-
-    async function provision() {
-      const actor = await runAsSystem("learning ledger fixture", () =>
-        provisionMessagingIdentity(prisma, { provider: "test", address: `ledger-${randomUUID()}` }),
-      );
-      fixtures.push(actor);
-      const { spaceId, userId, threadId } = actor;
-      const { organizationId } = await system.space.findUniqueOrThrow({ where: { id: spaceId } });
-      const connection = await system.organizationModelConnection.create({
-        data: {
-          organizationId,
-          label: "Ledger fixture",
-          provider: "fixture",
-          modelId: "synthetic",
-          secretId: randomUUID(),
-          ciphertext: "unused",
-        },
-      });
-      const selection: LearningSelection = {
-        conversations: true,
-        documents: false,
-        memories: false,
-        retentionDays: 30,
-        purpose: "learning",
-        connectionId: connection.id,
-        startsAt: "2020-01-01T00:00:00.000Z",
-      };
-      async function enable(): Promise<Partition> {
-        const { revision, previewKey } = await policies.preview(actor, selection);
-        const { policy } = await policies.enable(actor, {
-          ...selection,
-          expectedRevision: revision,
-          previewKey,
-        });
-        return { kind: "conversation", revision: policy.revision, connectionId: connection.id };
-      }
-      function send(text: string, replyToMessageId?: string) {
-        return createThreadMessage(prisma, {
-          threadId,
-          authorUserId: userId,
-          role: "user",
-          blocks: [{ kind: "text", text }],
-          replyToMessageId,
-        });
-      }
-      return { actor, enable, send };
-    }
 
     function check(scope: Partition, ids: string[]) {
       return prisma.$transaction((tx) => checkLearningLinks(tx, scope, ids));

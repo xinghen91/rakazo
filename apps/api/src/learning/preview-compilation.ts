@@ -3,13 +3,13 @@ import type { Partition } from "@rakazo/adapters/learning";
 import { checkLearningLinks } from "@rakazo/adapters/learning";
 import { LearningCompilationPreview } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { PrismaClient } from "@rakazo/db";
-import { IsolationError } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
+import { IsolationError, withTransactionRetry } from "@rakazo/db";
 import type { createLearningModelExecution } from "./model-execution.js";
 
 type Execute = ReturnType<typeof createLearningModelExecution>;
-type Checked = Awaited<ReturnType<typeof checkLearningLinks>>;
-type Dependencies = {
+export type Checked = Awaited<ReturnType<typeof checkLearningLinks>>;
+export type CompilationDependencies = {
   prisma: Pick<PrismaClient, "$transaction">;
   /** Server-bound execution only. Preview has no default runtime, persistence or fallback. */
   execute: Execute;
@@ -33,21 +33,49 @@ function summarize(batch: Checked, result: Awaited<ReturnType<Execute>>) {
 }
 
 /** Preview one captured partition as the current tenant. Never hold a transaction over execution. */
-export async function previewLearningCompilation(
-  { prisma, execute }: Dependencies,
-  { kind, revision, connectionId }: Partition,
+export function previewLearningCompilation(
+  deps: CompilationDependencies,
+  partition: Partition,
   linkIds: readonly string[],
   signal?: AbortSignal,
+) {
+  return checkedCompilation(
+    deps,
+    partition,
+    linkIds,
+    signal,
+    async () => null,
+    async (_tx, _batch, _context, _result, summary) => summary,
+  );
+}
+
+/** Only the final, re-authorized database transaction can commit a compilation.
+ * Retrying serialization conflicts never invokes the model a second time. */
+export async function checkedCompilation<Context, Result>(
+  { prisma, execute }: CompilationDependencies,
+  { kind, revision, connectionId }: Partition,
+  linkIds: readonly string[],
+  signal: AbortSignal | undefined,
+  prepare: (tx: Prisma.TransactionClient, batch: Checked) => Promise<Context>,
+  finish: (
+    tx: Prisma.TransactionClient,
+    batch: Checked,
+    context: Context,
+    result: Awaited<ReturnType<Execute>>,
+    summary: ReturnType<typeof summarize>,
+  ) => Promise<Result>,
 ) {
   try {
     const partition = { kind, revision, connectionId };
     const ids = [...linkIds];
-    const read = () =>
-      prisma.$transaction((tx) => checkLearningLinks(tx, partition, ids), {
-        isolationLevel: "RepeatableRead",
-      });
     signal?.throwIfAborted();
-    const snapshot = structuredClone(await read());
+    const { snapshot, context } = await prisma.$transaction(
+      async (tx) => {
+        const snapshot = structuredClone(await checkLearningLinks(tx, partition, ids));
+        return { snapshot, context: await prepare(tx, snapshot) };
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
     const verify = (current: Checked) => {
       if (!isDeepStrictEqual(current, snapshot)) throw new IsolationError();
     };
@@ -68,12 +96,24 @@ export async function previewLearningCompilation(
       },
       signal,
     );
-    verify(await read());
+
     signal?.throwIfAborted();
     // A checked selection cannot be empty. The executor may have lost visibility
     // even if access was restored by the time of the final check.
     if (result.status === "no_sources") throw new IsolationError();
-    return summarize(snapshot, result);
+    const summary = summarize(snapshot, result);
+    return await withTransactionRetry(() =>
+      prisma.$transaction(
+        async (tx) => {
+          signal?.throwIfAborted();
+          verify(await checkLearningLinks(tx, partition, ids));
+          const receipt = await finish(tx, snapshot, context, result, summary);
+          signal?.throwIfAborted();
+          return receipt;
+        },
+        { isolationLevel: "RepeatableRead" },
+      ),
+    );
   } catch (error) {
     if (
       error instanceof IsolationError ||
@@ -81,6 +121,8 @@ export async function previewLearningCompilation(
         ["FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND"].includes(error.kind))
     )
       throw new IsolationError();
+    if (error instanceof ClientError && error.kind === "CONFLICT")
+      throw new ClientError("CONFLICT", "The learning revision changed.");
     if (error instanceof ClientError && error.kind === "BAD_REQUEST")
       throw new ClientError("BAD_REQUEST", "Invalid learning preview request.");
     throw new ClientError(
