@@ -604,9 +604,14 @@ function SessionApp() {
                       <Route path="/app/calendar" element={<CalendarPage />} />
                     </Route>
                   ) : null}
+                  <Route element={<CallLayout />}>
+                    <Route
+                      path="/app/board/settings/*"
+                      element={<OrgTaskSettingsPage boardEnabled={boardEnabled} />}
+                    />
+                  </Route>
                   {boardEnabled ? (
                     <Route element={<CallLayout />}>
-                      <Route path="/app/board/settings/*" element={<OrgTaskSettingsPage />} />
                       <Route element={<WorkspaceShellLayout />}>
                         <Route path="/app/board" element={<BoardPage />} />
                         <Route path="/app/board/mine" element={<MyTicketsPage />} />

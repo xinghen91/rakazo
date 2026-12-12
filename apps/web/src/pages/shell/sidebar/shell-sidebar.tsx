@@ -527,6 +527,11 @@ function ShellSidebarFooter({
           closeMobileSidebar();
           navigate("/app/artifacts");
         }}
+        onAllSettings={() => {
+          setMenuOpen(false);
+          closeMobileSidebar();
+          navigate("/app/board/settings/general");
+        }}
         onSettings={() => {
           setMenuOpen(false);
           openSettings("general");

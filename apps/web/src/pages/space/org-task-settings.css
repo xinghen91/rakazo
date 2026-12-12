@@ -149,7 +149,21 @@
   padding: 24px;
 }
 
+@media (min-width: 901px) {
+  .org-settings-topbar .org-settings-menu-toggle {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
+  .org-settings-sidebar[data-open="false"] {
+    display: none;
+  }
+
+  .org-settings-topbar {
+    padding: 8px 12px;
+  }
+
   .org-settings-shell {
     flex-direction: column;
   }

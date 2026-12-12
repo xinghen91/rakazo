@@ -271,6 +271,8 @@ vi.mock("../../lib/spaces/organizations", () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { OrgTaskSettingsPage } from "./OrgTaskSettings";
+import { SkillsAndConnectorsPage } from "./SkillsAndConnectorsPage";
+import { SpaceAgentsPage } from "./SpaceAgentsPage";
 
 async function settle() {
   await act(flush);
@@ -287,7 +289,9 @@ function render(path: string) {
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path="/app/board/settings/*" element={<OrgTaskSettingsPage />} />
+            <Route path="/app/board/settings/*" element={<OrgTaskSettingsPage boardEnabled />} />
+            <Route path="/app/board/agents" element={<SpaceAgentsPage />} />
+            <Route path="/app/board/skills" element={<SkillsAndConnectorsPage />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -392,7 +396,17 @@ it("groups the settings sections the way HiFox does", async () => {
   const groupLabels = [...view.host.querySelectorAll(".org-settings-group-label")].map(
     (node) => node.textContent,
   );
-  expect(groupLabels).toEqual(["管理", "Agent 和资源", "全局默认设置", "我的设置"]);
+  expect(groupLabels).toEqual([
+    "管理",
+    "Agent 和资源",
+    "我的空间",
+    "全局默认设置",
+    "我的设置",
+    "其他",
+  ]);
+  for (const entry of ["agents", "skills", "mcp", "about"]) {
+    expect(view.host.querySelector(`nav a[href="/app/board/settings/${entry}"]`)).toBeTruthy();
+  }
   const links = [...view.host.querySelectorAll("nav a")].map((node) => node.textContent?.trim());
   expect(links).toContain("任务状态");
   expect(links).toContain("自定义字段");
@@ -436,6 +450,10 @@ it("lists every Space on the Spaces section", async () => {
 });
 
 it("opens a Space's task settings from its route", async () => {
+  api.spaces.list.mockResolvedValue({
+    spaces: [{ id: "s1", name: "Marketing", isDefault: false }],
+    current: { id: "s1", name: "Marketing" },
+  });
   const view = render("/app/board/settings/spaces/s1/general");
   await settle();
   expect(view.host.textContent).toContain("Identifier");
@@ -556,7 +574,7 @@ it("renders the Space Agents directory with pinned items and tabs", async () => 
       computerMode: "team",
     },
   ]);
-  const view = render("/app/board/settings/agents");
+  const view = render("/app/board/agents");
   await settle();
   expect(view.host.textContent).toContain("Chief");
   expect(view.host.textContent).toContain("Pinned");
@@ -588,7 +606,7 @@ it("renders Skills and Connectors with dual tabs", async () => {
       health: { status: "ok" },
     },
   ]);
-  const view = render("/app/board/settings/skills");
+  const view = render("/app/board/skills");
   await settle();
   expect(view.host.textContent).toContain("release-check");
   const connectorsBtn = [...view.host.querySelectorAll("button")].find((btn) =>

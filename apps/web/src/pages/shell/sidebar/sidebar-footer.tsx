@@ -34,6 +34,7 @@ import {
   ScrollText,
   Server,
   Settings,
+  Settings2,
   Smartphone,
   SquareKanban,
   Table2,
@@ -63,6 +64,7 @@ type Props = {
   onArtifacts: () => void;
   onSharedPages?: () => void;
   onSettings: () => void;
+  onAllSettings?: () => void;
   /** How much of the member's allowance is used; the Usage row shows only with one. */
   usage?: string | null;
   onUsage?: () => void;
@@ -108,6 +110,7 @@ export function SidebarFooter({
   onArtifacts,
   onSharedPages,
   onSettings,
+  onAllSettings,
   usage,
   onUsage,
   onInvite,
@@ -232,6 +235,17 @@ export function SidebarFooter({
               <Settings className="text-muted-foreground" strokeWidth={1.75} />
               <Trans>Settings</Trans>
             </Button>
+            {onAllSettings ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full justify-start gap-2.5 font-normal"
+                onClick={onAllSettings}
+              >
+                <Settings2 className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>全部设置</Trans>
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="lg"

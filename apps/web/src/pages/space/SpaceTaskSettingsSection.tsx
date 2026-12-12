@@ -10,48 +10,24 @@ import {
   Spinner,
   Switch,
 } from "@rakazo/ui-web";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
-import { useParams } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
-
-const ESTIMATE_UNITS = [
-  { value: "week", label: "Week" },
-  { value: "day", label: "Day" },
-  { value: "hour", label: "Hour" },
-  { value: "minute", label: "Minute" },
-] as const;
-
-const WEEKDAYS = [
-  { value: "0", label: "Sunday" },
-  { value: "1", label: "Monday" },
-  { value: "2", label: "Tuesday" },
-  { value: "3", label: "Wednesday" },
-  { value: "4", label: "Thursday" },
-  { value: "5", label: "Friday" },
-  { value: "6", label: "Saturday" },
-] as const;
 
 /**
  * A Space's task configuration, as HiFox's Space settings page shows it: the identifier and
  * access, triage, estimates and sprint cadence.
  */
-export function SpaceTaskSettingsSection() {
-  const { spaceId } = useParams();
+export function SpaceTaskSettingsSection({ spaceId }: { spaceId: string }) {
   const queries = useSpaceQueries();
   const query = useQuery(
     queries.spaceTaskSettings.get.queryOptions({
-      input: spaceId ? { spaceId } : undefined,
+      input: { spaceId },
     }),
   );
-  const membersQuery = useQuery({
-    ...queries.spaces.members.list.queryOptions({
-      input: spaceId ? { spaceId } : skipToken,
-    }),
-    enabled: Boolean(spaceId),
-  });
+  const membersQuery = useQuery(queries.spaces.members.list.queryOptions({ input: { spaceId } }));
   if (query.isPending) {
     return (
       <div className="flex items-center gap-2 py-10 text-body-sm text-muted-foreground">
@@ -62,11 +38,15 @@ export function SpaceTaskSettingsSection() {
   }
   if (query.error) return <Notice tone="error">{errorText(query.error)}</Notice>;
   return (
-    <SpaceTaskSettingsForm
-      spaceId={spaceId}
-      initial={query.data}
-      members={membersQuery.data?.members ?? []}
-    />
+    <>
+      {membersQuery.error ? <Notice tone="error">{errorText(membersQuery.error)}</Notice> : null}
+      <SpaceTaskSettingsForm
+        key={spaceId}
+        spaceId={spaceId}
+        initial={query.data}
+        members={membersQuery.data?.members ?? []}
+      />
+    </>
   );
 }
 
@@ -75,7 +55,7 @@ function SpaceTaskSettingsForm({
   initial,
   members,
 }: {
-  spaceId?: string;
+  spaceId: string;
   initial: SaveSpaceTaskSettings & { canManage: boolean };
   members: ReadonlyArray<{ userId: string; name: string; email: string }>;
 }) {
@@ -87,9 +67,8 @@ function SpaceTaskSettingsForm({
     setDraft(stripManage(initial));
   }, [initial]);
   const save = useSave({
-    save: (input: SaveSpaceTaskSettings, rpc) =>
-      rpc.spaceTaskSettings.save({ ...input, ...(spaceId ? { spaceId } : {}) }),
-    stale: [queries.spaceTaskSettings.get.key()],
+    save: (input: SaveSpaceTaskSettings, rpc) => rpc.spaceTaskSettings.save({ ...input, spaceId }),
+    stale: [queries.spaceTaskSettings.get.key(), queries.spaces.list.key()],
     failed: t`Could not save space settings`,
   });
   const dirty = JSON.stringify(draft) !== JSON.stringify(stripManage(initial));
@@ -101,7 +80,7 @@ function SpaceTaskSettingsForm({
       data-testid="space-task-settings"
       onSubmit={(event) => {
         event.preventDefault();
-        void save.run(draft);
+        if (!locked && dirty) save.run(draft);
       }}
     >
       <section className="space-y-4">
@@ -205,17 +184,19 @@ function SpaceTaskSettingsForm({
           </FieldLabel>
         </Field>
         <Field>
-          <FieldLabel>
+          <FieldLabel htmlFor={`${id}-estimate`}>
             <Trans>Estimate unit</Trans>
           </FieldLabel>
           <OptionSelect
             id={`${id}-estimate`}
             value={draft.estimateUnit}
             disabled={locked}
-            options={ESTIMATE_UNITS.map((unit) => ({
-              value: unit.value,
-              label: unit.label,
-            }))}
+            options={[
+              { value: "week", label: t`Week` },
+              { value: "day", label: t`Day` },
+              { value: "hour", label: t`Hour` },
+              { value: "minute", label: t`Minute` },
+            ]}
             onValueChange={(estimateUnit) => setDraft({ ...draft, estimateUnit })}
           />
         </Field>
@@ -234,7 +215,7 @@ function SpaceTaskSettingsForm({
           {draft.sprintEnabled ? (
             <>
               <Field>
-                <FieldLabel>
+                <FieldLabel htmlFor={`${id}-sprint-mode`}>
                   <Trans>Sprint mode</Trans>
                 </FieldLabel>
                 <OptionSelect
@@ -298,14 +279,22 @@ function SpaceTaskSettingsForm({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>
+                  <FieldLabel htmlFor={`${id}-sprint-weekday`}>
                     <Trans>Sprints start on</Trans>
                   </FieldLabel>
                   <OptionSelect
                     id={`${id}-sprint-weekday`}
                     value={String(draft.sprintStartWeekday)}
                     disabled={locked}
-                    options={WEEKDAYS.map((day) => ({ value: day.value, label: day.label }))}
+                    options={[
+                      t`Sunday`,
+                      t`Monday`,
+                      t`Tuesday`,
+                      t`Wednesday`,
+                      t`Thursday`,
+                      t`Friday`,
+                      t`Saturday`,
+                    ].map((label, index) => ({ value: String(index), label }))}
                     onValueChange={(sprintStartWeekday) =>
                       setDraft({ ...draft, sprintStartWeekday: Number(sprintStartWeekday) })
                     }
@@ -358,7 +347,6 @@ function SpaceTaskSettingsForm({
         </div>
       </section>
 
-      {save.error ? <Notice tone="error">{errorText(save.error)}</Notice> : null}
       {initial.canManage ? (
         <div className="flex items-center gap-2">
           <Button type="submit" disabled={save.pending || !dirty}>
