@@ -764,6 +764,7 @@ model Organization {
 }
 
 model OrganizationModelConnection {
+  learningPolicies LearningPolicy[]
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -776,6 +777,7 @@ model OrganizationModelConnection {
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, createdAt])
+  @@unique([id, organizationId])
   @@map("organization_model_connections")
 }
 
@@ -1045,6 +1047,7 @@ model Space {
   actionAutoReviewPreferences ActionAutoReviewPreference[]
   memoryConfig                SpaceMemoryConfig?
   policy                      SpacePolicy?
+  learningPolicy              LearningPolicy?
   taskSettings                SpaceTaskSettings?
   secrets                     Secret[]
   chatGroups                  ChatGroup[]
@@ -1189,6 +1192,28 @@ model UserWorkspaceSettings {
   updatedAt                DateTime @updatedAt
 
   @@map("user_workspace_settings")
+}
+
+/// No learning is permitted until an organization administrator opts this space in.
+model LearningPolicy {
+  spaceId        String   @id
+  organizationId String
+  space          Space    @relation(fields: [spaceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  connectionId   String?
+  recipientOrgId String?
+  connection     OrganizationModelConnection? @relation(fields: [connectionId, recipientOrgId], references: [id, organizationId], onDelete: SetNull)
+  enabled        Boolean
+  revision       Int      @default(1)
+  conversations  Boolean
+  documents      Boolean
+  memories       Boolean
+  startsAt       DateTime
+  retentionDays  Int
+  updatedAt      DateTime @updatedAt
+
+  @@unique([spaceId, organizationId])
+  @@index([connectionId, recipientOrgId])
+  @@map("learning_policies")
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.

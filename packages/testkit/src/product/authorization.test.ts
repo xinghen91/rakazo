@@ -1025,6 +1025,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["spaceSettings/setOverride"],
       ["spacePolicy/get"],
       ["spacePolicy/save"],
+      ["learning/get"],
+      ["learning/preview"],
+      ["learning/enable"],
+      ["learning/pause", { expectedRevision: 1 }],
       ["links/favicon"],
       ["runs/list"],
       ["paymentWallet/status"],
@@ -1071,6 +1075,52 @@ describeWithDatabase("API authorization and resource isolation", () => {
     for (const { procedure, response } of results) {
       expect(response.status, procedure).toBe(401);
     }
+  });
+
+  it("binds learning preview and activation to the signed-in space and selected model", async () => {
+    const cookie = await signup(app, `learning-${stamp}@rakazo.test`, "Learning Owner");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const { organizationId } = await db.space.findUniqueOrThrow({ where: { id: actor.spaceId } });
+    const connection = await db.organizationModelConnection.create({
+      data: {
+        organizationId,
+        label: "Synthetic",
+        provider: "test",
+        modelId: "fixture",
+        secretId: randomUUID(),
+        ciphertext: "unused",
+      },
+    });
+    const call = <T>(path: string, input = {}) => rpc<T>(app, cookie, path, input, actor.spaceId);
+    expect(await call("learning/get")).toBeNull();
+    const selection = {
+      purpose: "learning",
+      conversations: true,
+      documents: true,
+      memories: false,
+      startsAt: null,
+      retentionDays: 14,
+      connectionId: connection.id,
+    };
+    const preview = await call<RpcOutput<"learning/preview">>("learning/preview", selection);
+    expect(preview).toMatchObject({ revision: 0, conversations: 0, documents: 0 });
+    const request = { ...selection, expectedRevision: 0, previewKey: preview.previewKey };
+    const invalid = await raw(
+      app,
+      cookie,
+      "learning/enable",
+      { ...request, userId: actor.userId },
+      actor.spaceId,
+    );
+    expect(invalid.status).toBe(400);
+    expect(await call("learning/enable", request)).toMatchObject({ revision: 1, enabled: true });
+    expect(await call("learning/get")).toMatchObject({ revision: 1, enabled: true });
+    expect(await call("learning/pause", { expectedRevision: 1 })).toMatchObject({
+      revision: 2,
+      enabled: false,
+    });
+    const stale = await raw(app, cookie, "learning/enable", request, actor.spaceId);
+    expect(stale.status).toBe(409);
   });
 
   it("prevents one user from reading or mutating another user's resources", async () => {

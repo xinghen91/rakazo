@@ -60,6 +60,7 @@ import type { VoiceDeps } from "./calls/voice.js";
 import type { CoordinationPlanner } from "./coordination/planner.js";
 import { coordinationRoutes } from "./coordination/routes.js";
 import type { AppEnv } from "./env.js";
+import { learningRoutes } from "./learning/routes.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
 import type { createMeetingAnswers } from "./meetings/meeting-answers.js";
 import { meetingRoutes } from "./meetings/meeting-routes.js";
@@ -224,6 +225,7 @@ export interface RouterDeps {
     screenProxySecret: string;
     /** Keys the hash that names an invited address in the security log, so it can't be guessed. */
     invitationRecipientKey: string;
+    learningPreviewKey?: string;
     sandboxProvider: string;
     gitSha?: string;
     updaterUrl?: string;
@@ -263,6 +265,7 @@ export function createRouter(deps: RouterDeps) {
     ...memoryRoutes(ctx),
     ...routinesRoutes(ctx),
     ...coordinationRoutes(ctx),
+    ...learningRoutes(ctx),
     ...boardsRoutes(ctx),
     ...capabilitiesRoutes(ctx),
     ...mcpRoutes(ctx),
@@ -310,6 +313,9 @@ export function routerEnv(env: AppEnv): RouterDeps["env"] {
     webOrigin: env.webOrigin,
     privacyPolicyUrl: env.privacyPolicyUrl,
     screenProxySecret: env.screenProxySecret,
+    learningPreviewKey: createHmac("sha256", env.authSecret)
+      .update("learning-scope-preview")
+      .digest("hex"),
     invitationRecipientKey: createHmac("sha256", env.authSecret)
       .update("organization-invitation-recipient")
       .digest("hex"),

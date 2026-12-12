@@ -215,6 +215,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "ActionApprovalRule",
   "SpaceModelRoleChoice",
   "SpacePolicy",
+  "LearningPolicy",
   "SpaceSettingOverride",
   "LabelGroup",
   "TaskLabel",

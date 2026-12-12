@@ -108,6 +108,7 @@ export * from "./settings-scope.js";
 export * from "./skills/agent-skills.js";
 export * from "./skills/taught-skills.js";
 export * from "./spaces/groups.js";
+export type { EnableLearning, LearningSelection } from "./spaces/learning-rpc.js";
 export * from "./spaces/organization.js";
 export * from "./spaces/space.js";
 export * from "./spaces/space-policy.js";
