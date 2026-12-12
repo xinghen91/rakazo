@@ -395,7 +395,8 @@ it("starts from scoped Skill settings and requires a review and explicit add bef
     pinnedSource: `https://github.com/example/analysis@${"a".repeat(40)}`,
   };
   replies["capabilities/pluginPreview"] = preview;
-  replies["capabilities/install"] = new Response(null, { status: 409 });
+  replies.me = { spaceId: other.id, userId: "reviewer" };
+  replies["capabilities/installSkills"] = new Response(null, { status: 409 });
   await mount("/app/board/settings/skills?spaceId=b", true);
   const nav = document.querySelector<HTMLAnchorElement>('nav a[href^="/app/board/marketplace"]')!;
   const entry = document.querySelector<HTMLAnchorElement>(
@@ -411,15 +412,24 @@ it("starts from scoped Skill settings and requires a review and explicit add bef
   expect(calls.filter((call) => call.path === "capabilities/pluginPreview")).toEqual([
     { path: "capabilities/pluginPreview", space: "b", input: { source: pack.source } },
   ]);
-  expect(calls.some((call) => call.path === "capabilities/install")).toBe(false);
+  const writes = () => calls.filter((call) => call.path.startsWith("capabilities/install"));
+  expect(writes()).toEqual([]);
   await click("Add");
-  expect(calls.filter((call) => call.path === "capabilities/install")).toMatchObject([
+  expect(writes()).toEqual([]);
+  const review = document.querySelector('[role="alertdialog"]')?.textContent;
+  expect(review).toContain("Beta");
+  expect(review).toContain("无人获权");
+  await click("确认安装");
+  expect(writes()).toEqual([
     {
+      path: "capabilities/installSkills",
       space: "b",
       input: {
+        name: preview.name,
         source: preview.pinnedSource,
         pluginDigest: preview.digest,
-        pluginParts: ["skills"],
+        botIds: [],
+        requestId: expect.any(String),
       },
     },
   ]);
