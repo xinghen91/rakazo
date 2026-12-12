@@ -207,6 +207,7 @@ describe("learning assets contract", () => {
       expect(list.outputSchema!.safeParse(page(leaked)).success).toBe(false);
     }
     expect(list.inputSchema!.parse({})).toEqual({});
+    expect(list.inputSchema!.parse({ botId: "agent-1" })).toEqual({ botId: "agent-1" });
     for (const input of [{ limit: 101 }, { limit: 0 }, { cursor: "" }, { botId: null }]) {
       expect(list.inputSchema!.safeParse(input).success).toBe(false);
     }

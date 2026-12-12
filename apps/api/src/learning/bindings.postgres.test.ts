@@ -163,11 +163,11 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
             prisma.$executeRaw`UPDATE public.learning_asset_bindings SET version = version + 1 WHERE id = ${row.id}`,
           () => prisma.$executeRaw`DELETE FROM public.learning_asset_bindings WHERE id = ${row.id}`,
         ]) {
-          try {
-            expect(await mutate()).toBe(0);
-          } catch (error) {
+          const changed = await mutate().catch((error: unknown) => {
             expect(String(error)).toMatch(/permission denied|42501/i);
-          }
+            return 0;
+          });
+          expect(changed).toBe(0);
         }
         const rollback = new Error("Discard removal");
         await expect(
@@ -240,8 +240,20 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
     });
 
     it("serializes duplicate targets, preserves used request keys and allows only owner unbinding", async () => {
-      const { publish, data, bind, read, unbind, receipt, count, reader, peer, otherOrg, bot } =
-        await setup();
+      const {
+        publish,
+        data,
+        bind,
+        read,
+        unbind,
+        receipt,
+        count,
+        reader,
+        reviewer,
+        peer,
+        otherOrg,
+        bot,
+      } = await setup();
       const { pin } = await publish("experience");
       const request = data(pin);
       const insert = () =>
@@ -258,7 +270,8 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
       await expect(bind(data(pin))).rejects.toMatchObject({ code: "P2002" });
       await expect(bind({ ...request, botId: bot.id })).rejects.toMatchObject({ code: "P2002" });
       expect(await count(pin)).toBe(1);
-      for (const actor of [peer, otherOrg]) {
+      const sameUserInSource = { ...reader, spaceId: reviewer.spaceId };
+      for (const actor of [peer, sameUserInSource, otherOrg]) {
         expect(await read(row.id, actor)).toBeNull();
         await unbind(row.id, actor);
       }
@@ -304,9 +317,9 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
       // The deferred dependency constraint still protects a single pinned target.
       await expect(
         fixture.system.learningAssetRevision.delete({ where: { id: root.pin.revisionId } }),
-      ).rejects.toThrow(/learning_dependency_target_fk|foreign key/i);
+      ).rejects.toThrow(/learning_dependency_target_fk|ForeignKeyConstraintViolation|foreign key/i);
       const result = await root.withdraw();
-      expect(result.affectedBindings).toBe(3);
+      expect(result.publicationId).toBe(root.pin.publicationId);
       expect(result.affectedBindings).toBe(3);
       expect(await dependencies(child.pin)).toBeNull();
       expect(await root.withdraw()).toEqual(result);

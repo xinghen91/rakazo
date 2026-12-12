@@ -172,11 +172,11 @@ export function learningReferences(
   function token(actor: User, details: Awaited<ReturnType<typeof preview>>, expires: number) {
     return `${String(expires)}.${sign(key, "reference-v1", actor, details, expires)}`;
   }
-  function cursor(actor: User, time: number, id: string) {
+  function cursor(actor: User, time: number, id: string, botId?: string) {
     return [
       time,
       Buffer.from(id).toString("base64url"),
-      sign(key, "references-v1", actor, time, id),
+      sign(key, "references-v1", actor, time, id, botId),
     ].join(".");
   }
   return {
@@ -223,16 +223,25 @@ export function learningReferences(
     },
     references(user: User, input: RpcInput<"assets/references">) {
       return run(user, async (tx, actor) => {
-        const { limit = 20, cursor: offset } = assets.references["~orpc"].inputSchema!.parse(input);
+        const {
+          limit = 20,
+          cursor: offset,
+          botId,
+        } = assets.references["~orpc"].inputSchema!.parse(input);
         const where: Prisma.LearningAssetBindingWhereInput = {
           ...actor,
+          ...(botId ? { botId } : {}),
           mode: { in: ["reference", "subscribe"] },
         };
         if (offset) {
           const [stamp, encoded] = offset.split(".");
           const time = Number(stamp);
           const id = Buffer.from(encoded ?? "", "base64url").toString();
-          if (!Number.isSafeInteger(time) || !id || !matches(cursor(actor, time, id), offset))
+          if (
+            !Number.isSafeInteger(time) ||
+            !id ||
+            !matches(cursor(actor, time, id, botId), offset)
+          )
             invalid();
           const createdAt = new Date(time);
           where.OR = [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }];
@@ -256,7 +265,9 @@ export function learningReferences(
         return {
           items,
           nextCursor:
-            rows.length > limit && last ? cursor(actor, last.createdAt.getTime(), last.id) : null,
+            rows.length > limit && last
+              ? cursor(actor, last.createdAt.getTime(), last.id, botId)
+              : null,
         };
       });
     },

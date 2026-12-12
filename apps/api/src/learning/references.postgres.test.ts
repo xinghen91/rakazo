@@ -60,7 +60,7 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
           prepare,
           confirm,
           bind: async (input: Target) => confirm(await prepare(input)),
-          list: (input: { cursor?: string; limit?: number } = {}) =>
+          list: (input: { cursor?: string; limit?: number; botId?: string } = {}) =>
             runAsTenant(actor, () => refs.references(actor, input)),
           unbind: (bindingId: string) =>
             runAsTenant(actor, () => refs.unbind(actor, { bindingId, confirmed: true })),
@@ -106,6 +106,11 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
         expect(appContract.assets.reference["~orpc"].outputSchema!.parse(receipt)).toEqual(receipt);
       }
       expect((await destination.list()).items).toEqual(expect.arrayContaining([saved, subscribed]));
+      expect(await destination.list({ botId: bot.id })).toEqual({
+        items: [subscribed],
+        nextCursor: null,
+      });
+      expect(await destination.list({ botId: randomUUID() })).toEqual(empty);
       expect(await source.list()).toEqual(empty);
     });
 
@@ -231,6 +236,7 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !url)(
       expect(first.items).toEqual(all.items.slice(0, 1));
       expect(first.nextCursor).toEqual(expect.any(String));
       const cursor = first.nextCursor!;
+      await refused(destination.list({ cursor, botId: bot.id }));
       await refused(as(peer).list({ cursor }));
       await refused(source.list({ cursor }));
       await destination.unbind(first.items[0]!.bindingId);

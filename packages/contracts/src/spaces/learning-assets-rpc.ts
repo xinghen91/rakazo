@@ -208,7 +208,9 @@ export const learningAssetsRpc = {
         }),
       )
       .output(referenceReceipt),
-    references: oc.input(z.strictObject(pagination)).output(page(referenceReceipt)),
+    references: oc
+      .input(z.strictObject({ ...pagination, botId: id.optional() }))
+      .output(page(referenceReceipt)),
     unbind: oc
       .input(z.strictObject({ bindingId: id, confirmed: z.literal(true) }))
       .output(z.strictObject({ removed: z.literal(true) })),
