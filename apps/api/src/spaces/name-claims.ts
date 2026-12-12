@@ -145,6 +145,20 @@ async function placeAsSystem(
       await applyToServer(tx, actor, row, home, availability);
     return availability;
   }
+  // A targeted pack has grants only in its original space. Moving it or
+  // exposing it elsewhere would make a missing policy mean inherited access.
+  if (
+    (availability.allSpaces || home !== item.spaceId || availability.spaceIds.length !== 1) &&
+    (await tx.skillInstallReceipt.findFirst({
+      where: { userId: actor.userId, installId: item.id },
+      select: { requestId: true },
+    }))
+  ) {
+    throw new ClientError(
+      "BAD_REQUEST",
+      "This skill pack is assigned to agents in its original space.",
+    );
+  }
   const [skills, servers] = await Promise.all([
     tx.agentSkill.findMany({ where: { installId: item.id, userId: actor.userId } }),
     tx.mcpServer.findMany({ where: { installId: item.id, userId: actor.userId } }),
@@ -263,9 +277,19 @@ async function ownItems(
 }
 
 export async function listOwnItems(prisma: PrismaClient, actor: Actor): Promise<AccountItem[]> {
-  const items = await runAsSystem("owner's items across their spaces", () =>
-    ownItems(prisma, actor),
-  );
+  const items = await runAsSystem("owner's items across their spaces", async () => {
+    const owned = await ownItems(prisma, actor);
+    const installs = owned.filter((item) => item.kind === "install").map((item) => item.id);
+    if (!installs.length) return owned;
+    // Only offer movable items while setting up a new space. Keep the write
+    // check in placeAsSystem for stale clients and direct requests.
+    const receipts = await prisma.skillInstallReceipt.findMany({
+      where: { userId: actor.userId, installId: { in: installs } },
+      select: { installId: true },
+    });
+    const fixed = new Set(receipts.map((receipt) => receipt.installId));
+    return owned.filter((item) => item.kind !== "install" || !fixed.has(item.id));
+  });
   return items.map(({ row: _row, ...item }) => item);
 }
 

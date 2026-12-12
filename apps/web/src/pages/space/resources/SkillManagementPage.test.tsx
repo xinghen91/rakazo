@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import type { AgentSkill, AgentSkillCatalogEntry } from "@rakazo/contracts";
+import type {
+  AgentSkill,
+  AgentSkillCatalogEntry,
+  CapabilityInstall,
+  PluginMarketplaceEntry,
+  PluginPreview,
+} from "@rakazo/contracts";
 import { buildSkillMd } from "@rakazo/core";
 import { deferred, flush } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,7 +15,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { spaceQueries } from "../../../lib/query/query";
+import { QueryUserProvider, spaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider } from "../../../lib/query/space-rpc";
 import { SkillManagementPage } from "./SkillManagementPage";
 import type { SkillAssignment } from "./SkillManagementPageAssignment";
@@ -96,15 +102,17 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function show(spaceId?: string) {
+async function show(spaceId?: string, userId: string | null = null) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <SpaceRpcProvider spaceId={spaceId}>
-          <MemoryRouter>
-            <SkillManagementPage />
-          </MemoryRouter>
-        </SpaceRpcProvider>
+        <QueryUserProvider value={userId}>
+          <SpaceRpcProvider spaceId={spaceId}>
+            <MemoryRouter>
+              <SkillManagementPage />
+            </MemoryRouter>
+          </SpaceRpcProvider>
+        </QueryUserProvider>
       </QueryClientProvider>,
     ),
   );
@@ -170,8 +178,8 @@ const dialog = () =>
   document.querySelector<HTMLElement>('[role="dialog"][data-testid="skill-assignment"]');
 const writes = () => calls.filter(({ path }) => path === "agentSkills/assign");
 
-function agentCheckbox(name: string) {
-  const label = [...dialog()!.querySelectorAll("label")].find((item) => item.textContent === name);
+function agentCheckbox(name: string, scope = dialog()!) {
+  const label = [...scope.querySelectorAll("label")].find((item) => item.textContent === name);
   const control = label
     ?.closest('[data-slot="field"]')
     ?.querySelector<HTMLElement>('[role="checkbox"]');
@@ -447,7 +455,7 @@ it("keeps directory search opt-in and does not install on search", async () => {
   expect(calls.find(({ path }) => path === "marketplace/skillDirectorySearch")?.input).toEqual({
     query: "review",
   });
-  expect(calls.some(({ path }) => path === "capabilities/install")).toBe(false);
+  expect(calls.filter(({ path }) => path.startsWith("capabilities/install"))).toEqual([]);
 });
 
 it("imports only the selected skill document and rejects ambiguous folders", async () => {
@@ -458,4 +466,229 @@ it("imports only the selected skill document and rejects ambiguous folders", asy
     frontmatter: { version: "2" },
   });
   expect(await readSkillDocument([document, sibling, document])).toBeNull();
+});
+
+const owner = "skill-owner";
+const secondSpace = { id: "other", name: "Second space" };
+const repo = "https://github.com/example/analysis";
+const pack = {
+  id: `Registry:${repo}`,
+  name: "analysis",
+  displayName: "Analysis",
+  description: "Reports",
+  keywords: [],
+  registry: "Registry",
+  source: repo,
+  installedSource: repo,
+  domains: [],
+  hasConnector: false,
+  skillCount: 1,
+  category: null,
+  logo: null,
+  homepage: null,
+} satisfies PluginMarketplaceEntry;
+
+const resolvedSha = "a".repeat(40);
+const preview = {
+  format: "agent-plugins",
+  name: "Analysis Pack",
+  version: "1.2.0",
+  description: pack.description,
+  keywords: [],
+  author: null,
+  homepage: null,
+  repository: repo,
+  license: null,
+  resolvedSha,
+  installedSource: repo,
+  pinnedSource: `${repo}@${resolvedSha}`,
+  digest: `sha256:${"b".repeat(64)}`,
+  skills: [{ name: "Reports", description: "Metrics" }],
+  mcpServers: [],
+  skipped: [],
+} satisfies PluginPreview;
+
+function installedPack(spaceId: string): CapabilityInstall {
+  return {
+    id: "analysis-install",
+    kind: "plugin",
+    source: repo,
+    name: preview.name,
+    version: preview.version,
+    digest: preview.digest,
+    config: { ...preview, parts: ["skills"] },
+    organization: false,
+    secretConfigured: false,
+    availability: { allSpaces: false, spaceIds: [spaceId] },
+    createdAt: skill.createdAt,
+  };
+}
+
+const installPath = "capabilities/installSkills";
+const installs = () => calls.filter(({ path }) => path.startsWith("capabilities/install"));
+
+function marketReplies() {
+  replies["spaces/list"] = { current, spaces: [current, secondSpace] };
+  replies["organizations/list"] = { organizations: [], activeOrganizationId: null };
+  const agent = { ownerId: owner, spaceId: current.id, archivedAt: null };
+  replies["bots/list"] = [
+    ...assignment.agents.map((item) => ({ ...agent, ...item })),
+    { ...agent, id: "third", name: "Editor", spaceId: secondSpace.id },
+    { ...agent, id: "foreign", name: "Colleague", ownerId: "another" },
+    { ...agent, id: "archived", name: "Retired", archivedAt: skill.createdAt },
+  ];
+  replies["marketplace/catalog"] = {
+    entries: [pack],
+    unavailableRegistries: [],
+    skippedEntries: 0,
+  };
+  replies["capabilities/pluginPreview"] = preview;
+  replies[installPath] = installedPack(current.id);
+}
+
+async function openPack(spaceId = current.id) {
+  await show(spaceId, owner);
+  await click("管理技能包");
+  await click("Add Analysis");
+  await act(flush);
+  expect(calls.findLast(({ path }) => path === "capabilities/pluginPreview")).toEqual({
+    path: "capabilities/pluginPreview",
+    space: spaceId,
+    input: { source: repo },
+  });
+}
+
+function expectInstall(space: string, botIds: string[]) {
+  expect(installs()).toEqual([
+    {
+      path: installPath,
+      space,
+      input: {
+        name: preview.name,
+        source: preview.pinnedSource,
+        pluginDigest: preview.digest,
+        botIds,
+        requestId: expect.stringMatching(/^\S{1,128}$/),
+      },
+    },
+  ]);
+  expect(writes()).toEqual([]);
+}
+
+function marketDialog() {
+  return document.querySelector<HTMLElement>('[data-testid="skill-market"]')!;
+}
+
+const recipient = (name: string) => agentCheckbox(name, marketDialog());
+
+it("installs only for explicitly checked personal agents in the preview space", async () => {
+  marketReplies();
+  await openPack();
+  expect(recipient("Reviewer").getAttribute("aria-checked")).toBe("false");
+  expect(recipient("Author").getAttribute("aria-checked")).toBe("false");
+  expect(marketDialog().textContent).not.toMatch(/Editor|Colleague|Retired/);
+  await act(async () => recipient("Reviewer").click());
+  expect(recipient("Reviewer").getAttribute("aria-checked")).toBe("true");
+  expect(installs()).toEqual([]);
+  await click("Add");
+  const review = document.querySelector('[role="alertdialog"]')?.textContent;
+  expect(review).toContain(current.name);
+  expect(review).toContain("Reviewer");
+  expect(review).not.toContain("Author");
+  expect(installs()).toEqual([]);
+  await click("确认安装");
+  expectInstall(current.id, ["first"]);
+});
+
+it("sends an explicit empty grant list when installing without any recipients", async () => {
+  marketReplies();
+  await openPack();
+  await click("Add");
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("无人获权");
+  expect(installs()).toEqual([]);
+  await click("确认安装");
+  expectInstall(current.id, []);
+});
+
+it("reuses the exact pinned request after a failed install without falling back", async () => {
+  marketReplies();
+  replies[installPath] = new Response(null, { status: 503 });
+  await openPack();
+  await act(async () => recipient("Author").click());
+  await click("Add");
+  await click("确认安装");
+  expectInstall(current.id, ["second"]);
+  const first = installs()[0]!;
+  expect(marketDialog().querySelector('[role="alert"]')).toBeTruthy();
+  expect(recipient("Author").getAttribute("aria-checked")).toBe("true");
+  replies[installPath] = installedPack(current.id);
+  await click("重试安装");
+  await click("确认安装");
+  expect(installs()).toEqual([first, first]);
+  expect(marketDialog().textContent).toContain("技能包已安装");
+  expect(writes()).toEqual([]);
+});
+
+it("keeps the install blocked when an older server lacks scoped installation", async () => {
+  marketReplies();
+  replies[installPath] = Response.json(
+    { json: { defined: false, code: "NOT_FOUND", status: 404, message: "Not found" } },
+    { status: 404 },
+  );
+  await openPack();
+  await click("Add");
+  await click("确认安装");
+  await act(flush);
+  expectInstall(current.id, []);
+  expect(marketDialog().querySelector('[role="alert"]')).toBeTruthy();
+});
+
+it("drops a market draft when switching spaces even for the same pack", async () => {
+  marketReplies();
+  await openPack();
+  await act(async () => recipient("Reviewer").click());
+  expect(recipient("Reviewer").getAttribute("aria-checked")).toBe("true");
+  await click("Add");
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Reviewer");
+  replies[installPath] = installedPack(secondSpace.id);
+  await openPack(secondSpace.id);
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(calls.findLast(({ path }) => path === "bots/list")?.space).toBe(secondSpace.id);
+  expect(marketDialog().textContent).not.toContain("Reviewer");
+  expect(recipient("Editor").getAttribute("aria-checked")).toBe("false");
+  await act(async () => recipient("Editor").click());
+  await click("Add");
+  await click("确认安装");
+  expectInstall(secondSpace.id, ["third"]);
+});
+
+it("blocks installation if the preview does not pin the source", async () => {
+  marketReplies();
+  replies["capabilities/pluginPreview"] = { ...preview, pinnedSource: undefined };
+  await openPack();
+  expect(marketDialog().textContent).toContain("无法锁定预览版本");
+  expect(marketDialog().querySelector('[data-testid="skill-pack-install"]')).toBeNull();
+  expect(installs()).toEqual([]);
+});
+
+it("starts a new request if the user changes recipients after failure", async () => {
+  marketReplies();
+  replies[installPath] = new Response(null, { status: 503 });
+  await openPack();
+  await click("Add");
+  await click("确认安装");
+  expectInstall(current.id, []);
+  const first = installs()[0]!;
+  await act(async () => recipient("Reviewer").click());
+  replies[installPath] = installedPack(current.id);
+  await click("Add");
+  await click("确认安装");
+  expect(installs()).toEqual([
+    first,
+    {
+      ...first,
+      input: { ...first.input, botIds: ["first"], requestId: expect.any(String) },
+    },
+  ]);
+  expect(installs()[1]!.input.requestId).not.toBe(first.input.requestId);
 });

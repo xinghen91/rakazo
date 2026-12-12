@@ -29,6 +29,7 @@ const fetcher = async () => ({
       path: "skills/example/SKILL.md",
       content: "---\nname: plugin-test-skill\ndescription: Example\n---\n\nFollow these steps.\n",
     },
+    { path: "skills/example/notes.txt", content: "Inventory notes" },
     {
       path: ".mcp.json",
       content: JSON.stringify({
@@ -61,6 +62,7 @@ describe.skipIf(!enabled)("plugin install lifecycle (PostgreSQL, offline provide
   const secrets = new EncryptedSecretStore("fake-plugin-test-encryption-key");
   const endpoint = vi.fn().mockResolvedValue(undefined);
   const deps = () => ({ prisma, secrets, fetcher, assertEndpoint: endpoint });
+  const publishSpaceChange = vi.fn(async () => undefined);
   const client = (asActor = actor) =>
     createRouterClient(
       createRouter({
@@ -77,7 +79,7 @@ describe.skipIf(!enabled)("plugin install lifecycle (PostgreSQL, offline provide
         remoteConnectors: {
           resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
         },
-        events: { notify: vi.fn() },
+        events: { notify: vi.fn(), publishSpaceChange },
         env: {
           webOrigin: "http://localhost:5173",
           defaultProvider: "fake",
@@ -652,6 +654,126 @@ describe.skipIf(!enabled)("plugin install lifecycle (PostgreSQL, offline provide
       expect(await prisma.capabilityInstall.findUnique({ where: { id: install.id } })).toBeNull();
       expect(await prisma.mcpServer.count({ where: { installId: install.id } })).toBe(0);
       expect(await prisma.secret.findUnique({ where: { id: server.secretId! } })).toBeNull();
+    }),
+  );
+  it(
+    "installs only skills for selected agents, keeps scope on retry and refuses a late replay after removal",
+    asActor(async () => {
+      const rpc = client();
+      const a = randomUUID(),
+        b = randomUUID(),
+        other = randomUUID(),
+        archived = randomUUID();
+      await runAsSystem("create skill installation targets", async () => {
+        await prisma.spaceMember.upsert({
+          where: { spaceId_userId: { spaceId: teammateSpaceId, userId: actor.userId } },
+          create: {
+            id: randomUUID(),
+            organizationId,
+            userId: actor.userId,
+            spaceId: teammateSpaceId,
+            createdAt: new Date(),
+          },
+          update: {},
+        });
+        await prisma.bot.createMany({
+          data: [a, b, other, archived].map((id) => ({
+            id,
+            name: id,
+            color: "blue",
+            userId: actor.userId,
+            spaceId: id === other ? teammateSpaceId : actor.spaceId,
+            archivedAt: id === archived ? new Date() : null,
+          })),
+        });
+      });
+      const preview = await rpc.capabilities.pluginPreview({ source });
+      const request = {
+        name: "Warehouse",
+        source: preview.pinnedSource!,
+        pluginDigest: preview.digest,
+        requestId: randomUUID(),
+        botIds: [a, a],
+      };
+      const submit = rpc.capabilities.installSkills;
+      publishSpaceChange.mockClear();
+      for (const invalid of [other, archived, randomUUID()]) {
+        await expect(submit({ ...request, botIds: [a, invalid] })).rejects.toMatchObject({
+          code: "FORBIDDEN",
+        });
+      }
+      expect(await prisma.skillInstallReceipt.count({ where: actorScope(actor) })).toBe(0);
+      expect(
+        await prisma.agentSkill.count({ where: { ...actorScope(actor), source: "plugin" } }),
+      ).toBe(0);
+      const [install, retry] = await Promise.all([
+        submit(request),
+        submit({ ...request, botIds: [a] }),
+      ]);
+      expect(retry.id).toBe(install.id);
+      expect(install.availability).toEqual({ allSpaces: false, spaceIds: [actor.spaceId] });
+      expect(install.config).toMatchObject({ parts: ["skills"] });
+      expect((await rpc.availability.items()).map((item) => item.id)).not.toContain(install.id);
+      expect(publishSpaceChange).toHaveBeenCalledExactlyOnceWith(actor.spaceId, "capabilities");
+      const where = { installId: install.id };
+      expect(await prisma.mcpServer.count({ where })).toBe(0);
+      const skill = await prisma.agentSkill.findFirstOrThrow({ where });
+      const skillId = skill.id;
+      const read = (botId: string, file?: string) =>
+        skillReadFromTool(prisma, { ...actor, botId }, { skillId, file });
+      const denied = { error: "Skill not found." };
+      expect(await read(a)).toMatchObject({ name: "plugin-test-skill" });
+      expect(await read(a, "notes.txt")).toMatchObject({ content: "Inventory notes" });
+      expect(await read(b)).toEqual(denied);
+      expect(await read(b, "notes.txt")).toEqual(denied);
+      expect(await rpc.agentSkills.assignment({ skillId })).toMatchObject({
+        mode: "selected",
+        revision: 1,
+        botIds: [a],
+      });
+      await expect(submit({ ...request, botIds: [b] })).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(
+        rpc.availability.set({
+          kind: "install",
+          id: install.id,
+          allSpaces: true,
+          spaceIds: [actor.spaceId],
+        }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(
+        rpc.availability.chooseForSpace({
+          spaceId: teammateSpaceId,
+          items: [{ kind: "install", id: install.id }],
+        }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(
+        rpc.capabilities.pluginParts({ id: install.id, parts: ["connector"] }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      const outside = { ...actor, spaceId: teammateSpaceId, botId: other };
+      expect(
+        await runAsTenant(outside, () => skillReadFromTool(prisma, outside, { skillId })),
+      ).toEqual(denied);
+      await rpc.agentSkills.assign({ skillId, expectedRevision: 1, mode: "selected", botIds: [] });
+      expect((await submit(request)).id).toBe(install.id);
+      expect(await read(a)).toEqual(denied);
+      expect(await rpc.agentSkills.assignment({ skillId })).toMatchObject({
+        mode: "selected",
+        revision: 2,
+        botIds: [],
+      });
+      await rpc.capabilities.remove({ id: install.id });
+      await expect(submit(request)).rejects.toMatchObject({ code: "CONFLICT" });
+      const empty = await submit({ ...request, requestId: randomUUID(), botIds: [] });
+      const fresh = await prisma.agentSkill.findFirstOrThrow({ where: { installId: empty.id } });
+      expect(await rpc.agentSkills.assignment({ skillId: fresh.id })).toMatchObject({
+        mode: "selected",
+        revision: 1,
+        botIds: [],
+      });
+      expect(
+        await skillReadFromTool(prisma, { ...actor, botId: a }, { skillId: fresh.id }),
+      ).toEqual(denied);
+      await rpc.capabilities.remove({ id: empty.id });
     }),
   );
 });

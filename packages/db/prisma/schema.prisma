@@ -1565,6 +1565,7 @@ model SpaceMember {
   assignedTickets  Ticket[] @relation("TicketAssigneeMember")
   boardViews       BoardView[]
   learningAssetBindings LearningAssetBinding[]
+  skillInstallReceipts SkillInstallReceipt[]
 
   @@unique([spaceId, userId])
   @@index([organizationId, userId])
@@ -2822,6 +2823,21 @@ model CapabilityInstall {
   @@index([organizationId])
   @@index([spaceId, userId])
   @@map("capability_installs")
+}
+
+/// A retry after uninstall must still find the original request and install ID.
+model SkillInstallReceipt {
+  spaceId       String
+  userId        String
+  requestId     String
+  requestDigest String
+  installId     String
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  member        SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade, onUpdate: NoAction, map: "skill_install_receipts_member_fk")
+
+  @@id([spaceId, userId, requestId])
+  @@unique([spaceId, userId, installId])
+  @@map("skill_install_receipts")
 }
 
 model MemoryDocument {

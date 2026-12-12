@@ -6,12 +6,13 @@ import {
   buildMcpCredentialBlob,
   isPluginLoadFault,
   MCP_DYNAMIC_REGISTRATION_UNSUPPORTED,
+  parsePluginSource,
   persistPreparedSecret,
   pluginPreviewDto,
   previewPluginInstall,
 } from "@rakazo/adapters";
-import type { Actor, CapabilityInstall, PluginPart } from "@rakazo/contracts";
-import { spaceToolKey } from "@rakazo/contracts";
+import type { Actor, CapabilityInstall, PluginPart, RpcInput } from "@rakazo/contracts";
+import { appContract, spaceToolKey } from "@rakazo/contracts";
 import { ClientError, installedPluginParts } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
@@ -20,9 +21,14 @@ import {
   assertNameFreeWhereAvailable,
   assertOwnsSpacesAllowing,
   assertToolAllowed,
+  availableInSpace,
+  currentDbContext,
+  IsolationError,
   isUniqueViolation,
   JsonObject,
+  LIVE_ORGANIZATION,
   lockOwner,
+  lockSpaceForContentCreation,
   managedOrganizationId,
   NameTakenError,
   personalOrManagedOrganizationItemIn,
@@ -31,6 +37,7 @@ import {
   requireManagedOrganizationId,
   runAsSystemInTransaction,
   spaceAvailability,
+  withTransactionRetry,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { assertNotInOrganization } from "./mcp-servers.js";
@@ -47,6 +54,7 @@ export type PluginInstallDeps = {
   assertEndpoint: (endpoint: string) => Promise<void>;
   inspectOAuth?: (endpoint: string, signal?: AbortSignal) => Promise<PluginInstallOAuthInspection>;
   onOrganizationChange?: (id: string) => Promise<void>;
+  onSkillInstall?: (spaceId: string) => Promise<void>;
 };
 
 type LoadedPlugin = Awaited<ReturnType<typeof previewPluginInstall>>;
@@ -480,6 +488,239 @@ export async function installPlugin(
   });
 }
 
+const MAX_SKILL_BINDINGS = 10_000;
+type SkillInstallInput = RpcInput<"capabilities/installSkills">;
+type SkillOwner = Pick<Actor, "spaceId" | "userId">;
+
+async function checkSkillOwner(db: Pick<Prisma.TransactionClient, "space">, owner: SkillOwner) {
+  const member = await db.space.findFirst({
+    where: {
+      id: owner.spaceId,
+      pausedAt: null,
+      deletingAt: null,
+      organization: LIVE_ORGANIZATION,
+      memberships: { some: { userId: owner.userId, member: { user: { deactivatedAt: null } } } },
+    },
+    select: { id: true },
+  });
+  if (!member) throw new ClientError("FORBIDDEN", "This space is unavailable to you.");
+}
+
+function skillInstallIntent(actor: Actor, input: SkillInstallInput) {
+  const context = currentDbContext();
+  const { spaceId, userId } = actor;
+  if (context?.kind !== "tenant" || context.spaceId !== spaceId || context.userId !== userId)
+    throw new IsolationError();
+  const parsed = appContract.capabilities.installSkills["~orpc"].inputSchema!.safeParse(input);
+  if (!parsed.success)
+    throw new ClientError("BAD_REQUEST", "Check the skill installation request.");
+  const { source, name, pluginDigest, requestId } = parsed.data;
+  const botIds = [...new Set(parsed.data.botIds)].sort();
+  let repo: ReturnType<typeof parsePluginSource>;
+  try {
+    repo = parsePluginSource(source);
+  } catch {
+    throw new ClientError("BAD_REQUEST", "Choose a valid plugin source.");
+  }
+  if (!repo.ref || !/^[a-f0-9]{40}$/.test(repo.ref))
+    throw new ClientError("BAD_REQUEST", "Confirm the pinned version from the plugin preview.");
+  const installedSource = repo.gitUrl + (repo.subdir ? `#${repo.subdir}` : "");
+  const requestDigest = createHash("sha256")
+    .update(
+      JSON.stringify([spaceId, userId, installedSource, repo.ref, pluginDigest, name, botIds]),
+    )
+    .digest("hex");
+  return {
+    owner: { spaceId, userId },
+    requestId,
+    requestDigest,
+    source,
+    installedSource,
+    version: repo.ref,
+    name,
+    pluginDigest,
+    botIds,
+  };
+}
+
+type SkillIntent = ReturnType<typeof skillInstallIntent>;
+
+async function replaySkills(
+  db: Pick<Prisma.TransactionClient, "capabilityInstall" | "skillInstallReceipt">,
+  intent: SkillIntent,
+) {
+  const { owner, requestId, requestDigest } = intent;
+  const receipt = await db.skillInstallReceipt.findUnique({
+    where: { spaceId_userId_requestId: { ...owner, requestId } },
+    select: { installId: true, requestDigest: true },
+  });
+  if (!receipt) return null;
+  if (receipt.requestDigest !== requestDigest)
+    throw new ClientError(
+      "CONFLICT",
+      "This request already confirmed different installation details.",
+    );
+  // The receipt survives removal. Never recreate this installation or reapply a revoked grant.
+  const row = await db.capabilityInstall.findFirst({
+    where: {
+      ...owner,
+      id: receipt.installId,
+      kind: "plugin",
+      organizationId: null,
+      allSpaces: false,
+      availableIn: { none: {} },
+      source: intent.installedSource,
+      version: intent.version,
+      digest: intent.pluginDigest,
+    },
+  });
+  if (!row)
+    throw new ClientError(
+      "CONFLICT",
+      "This installation changed or was removed. Preview it again.",
+    );
+  return installDto(row);
+}
+
+async function commitSkills(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  intent: SkillIntent,
+  plugin: LoadedPlugin,
+) {
+  const { owner, botIds, installedSource: source, requestId, requestDigest } = intent;
+  await lockSpaceForContentCreation(tx, owner);
+  const [member] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM space_members WHERE "spaceId" = ${owner.spaceId} AND "userId" = ${owner.userId}
+    FOR SHARE`;
+  if (!member) throw new IsolationError();
+  await lockPluginInstalls(tx, actor);
+  await checkSkillOwner(tx, owner);
+  const retry = await replaySkills(tx, intent);
+  if (retry) return { install: retry, created: false };
+  if (botIds.length) {
+    const bots = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM bots WHERE "spaceId" = ${owner.spaceId} AND "userId" = ${owner.userId}
+      AND "archivedAt" IS NULL AND id = ANY(${botIds}::text[]) ORDER BY id FOR SHARE`;
+    if (bots.length !== botIds.length)
+      throw new ClientError("FORBIDDEN", "Choose your active agents in this space.");
+  }
+  // Personal installs are visible to their owner across spaces. Keep the existing source lock
+  // and conflict rule, even when an existing install has no skills in this space.
+  const existing = await tx.capabilityInstall.findFirst({
+    where: { userId: owner.userId, kind: "plugin", source },
+    select: { id: true },
+  });
+  if (existing) throw new ClientError("CONFLICT", "This plugin is already installed.");
+  // Claim names under the same owner lock as assertNameFreeWhereAvailable. For this
+  // one-space placement all possible collisions are visible to the current tenant.
+  await lockOwner(tx, owner.userId, "names:skill");
+  const collision = await tx.agentSkill.findFirst({
+    where: {
+      ...availableInSpace(owner),
+      name: { in: plugin.skills.map((skill) => skill.name), mode: "insensitive" },
+    },
+    select: { id: true },
+  });
+  if (collision) throw new ClientError("CONFLICT", "A plugin skill name is already in use.");
+  const install = await tx.capabilityInstall.create({
+    data: {
+      ...owner,
+      allSpaces: false,
+      kind: "plugin",
+      name: intent.name,
+      source,
+      version: plugin.resolvedSha,
+      digest: plugin.digest,
+      config: {
+        ...pluginPreviewDto(plugin),
+        requestedRef: intent.version,
+        subdir: plugin.source.subdir ?? null,
+        parts: ["skills"],
+      } as Prisma.InputJsonValue,
+    },
+  });
+  // These skills have no cross-space placement. Keep all child writes under tenant RLS.
+  const skills = await tx.agentSkill.createManyAndReturn({
+    data: plugin.skills.map((skill) => ({
+      ...skill,
+      ...owner,
+      allSpaces: false,
+      source: "plugin",
+      installId: install.id,
+    })),
+    select: { id: true },
+  });
+  const policies = skills.map(({ id: skillId }) => ({ ...owner, skillId }));
+  await tx.agentSkillPolicy.createMany({
+    data: policies.map((key) => ({ ...key, mode: "selected", revision: 1 })),
+  });
+  if (botIds.length) {
+    const bindings = policies.flatMap((key) => botIds.map((botId) => ({ ...key, botId })));
+    // Keep each statement below the driver's parameter limit even at the pack-wide cap.
+    for (let start = 0; start < bindings.length; start += 1000)
+      await tx.botSkillBinding.createMany({ data: bindings.slice(start, start + 1000) });
+  }
+  await tx.skillInstallReceipt.create({
+    data: { ...owner, requestId, requestDigest, installId: install.id },
+  });
+  return { install: installDto(install), created: true };
+}
+
+/** Confirm one immutable skill pack and its initial selection in the caller's current space. */
+export async function installSkills(
+  deps: PluginInstallDeps,
+  actor: Actor,
+  input: SkillInstallInput,
+  signal?: AbortSignal,
+): Promise<CapabilityInstall> {
+  const intent = skillInstallIntent(actor, input);
+  await checkSkillOwner(deps.prisma, intent.owner);
+  const previous = await replaySkills(deps.prisma, intent);
+  if (previous) return previous;
+  const plugin = await loadPlugin(deps, intent.source, intent.pluginDigest, signal);
+  if (plugin.digest !== intent.pluginDigest || plugin.resolvedSha !== intent.version)
+    throw new ClientError("CONFLICT", "Preview and confirm the current plugin version.");
+  if (!plugin.skills.length)
+    throw new ClientError("BAD_REQUEST", "This plugin has no installable skills.");
+  if (intent.botIds.length * plugin.skills.length > MAX_SKILL_BINDINGS)
+    throw new ClientError("BAD_REQUEST", "Choose fewer agents for this skill pack.");
+  signal?.throwIfAborted();
+  const result = await withTransactionRetry(() =>
+    deps.prisma.$transaction((tx) => commitSkills(tx, actor, intent, plugin), { timeout: 60_000 }),
+  ).catch((error: unknown) => {
+    if (isUniqueViolation(error))
+      throw new ClientError("CONFLICT", "Plugin or skill is already installed.");
+    throw error;
+  });
+  if (result.created) await deps.onSkillInstall?.(intent.owner.spaceId);
+  return result.install;
+}
+
+async function assertPartsMutable(
+  db: Pick<Prisma.TransactionClient, "skillInstallReceipt">,
+  actor: Actor,
+  install: Pick<InstallPlacement, "id" | "spaceId" | "userId" | "allSpaces">,
+) {
+  if (install.spaceId !== actor.spaceId || install.userId !== actor.userId || install.allSpaces)
+    return;
+  const receipt = await db.skillInstallReceipt.findUnique({
+    where: {
+      spaceId_userId_installId: {
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        installId: install.id,
+      },
+    },
+    select: { requestId: true },
+  });
+  if (receipt)
+    throw new ClientError(
+      "BAD_REQUEST",
+      "Remove this assigned skill pack before changing its parts.",
+    );
+}
+
 /** The pinned commit an install was made from, so a later part comes from the same content. */
 function pinnedSource(install: { source: string; version: string | null }): string {
   const [repo, subdir] = install.source.split("#");
@@ -517,6 +758,7 @@ export async function setPluginParts(
   )
     throw new ORPCError("NOT_FOUND", { message: "Plugin is not installed" });
   if (!input.parts.length) return null;
+  await assertPartsMutable(deps.prisma, actor, existing);
   const current = installedPluginParts(installConfig(existing, "reject"));
   const adding = input.parts.filter((part) => !current.includes(part));
   const removing = current.filter((part) => !input.parts.includes(part));
@@ -541,6 +783,7 @@ export async function setPluginParts(
             include: { availableIn: AVAILABILITY_SELECT },
           });
           if (!install) throw new ORPCError("NOT_FOUND", { message: "Plugin is not installed" });
+          await assertPartsMutable(tx, actor, install);
           // A Space that allows the plugin allows its servers, so new ones need each such owner.
           if (servers.length) {
             const key = spaceToolKey("capability", install.id);

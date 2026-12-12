@@ -51,7 +51,9 @@ import type { ErrorDetails } from "../../lib/query/user-error";
 import { errorCode, errorDetails } from "../../lib/query/user-error";
 import { useOrganizations } from "../../lib/spaces/organizations";
 import { ErrorNotice } from "../ErrorNotice";
+import { Notice } from "../Notice";
 import { McpOAuthClientSetup } from "./McpOAuthClientSetup";
+import { SkillPackInstall } from "./SkillPackInstall";
 import { AvailabilityControl, reachesOtherSpaces, useOwnSpaces } from "./space-availability";
 import { useCatalogIconVisibility } from "./use-catalog-icon-visibility";
 
@@ -273,7 +275,7 @@ export function PluginDetail({
   const [editingOAuthId, setEditingOAuthId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const live = useRef(true);
-  const spaceCount = useOwnSpaces().length;
+  const spaces = useOwnSpaces();
   useEffect(() => {
     live.current = true;
     return () => {
@@ -338,7 +340,7 @@ export function PluginDetail({
       key,
       async () => {
         if (install) await client.capabilities.pluginParts({ id: install.id, parts: next });
-        else if (preview)
+        else if (!skillsOnly && preview)
           await client.capabilities.install({
             kind: "plugin",
             name: preview.name,
@@ -436,11 +438,11 @@ export function PluginDetail({
   const skillsOn = parts.includes("skills");
   const busy = Boolean(pending);
   const everywhere =
-    Boolean(install?.organization) || reachesOtherSpaces(install?.availability, spaceCount);
+    Boolean(install?.organization) || reachesOtherSpaces(install?.availability, spaces.length);
   const ready = Boolean(detail) && (Boolean(install) || Boolean(preview));
 
   function headerAction() {
-    if (readOnly) return null;
+    if (readOnly || (skillsOnly && !installed)) return null;
     if (managed)
       return managed.connected ? (
         <Button variant="secondary" disabled={busy} onClick={managed.onManage}>
@@ -553,7 +555,26 @@ export function PluginDetail({
         </p>
       ) : null}
 
-      {!managed && canShare && !selection.installId ? (
+      {skillsOnly && !installed && !previewLoading && preview ? (
+        selection.installId || organizationScope ? (
+          <Notice tone="warning">
+            <Trans>原安装记录不可用，请返回技能列表重新核对。</Trans>
+          </Notice>
+        ) : !preview.skills.length || !preview.pinnedSource?.trim() ? (
+          <Notice tone="warning">
+            <Trans>未找到可安装的技能或无法锁定预览版本，请返回重新预览。</Trans>
+          </Notice>
+        ) : (
+          <SkillPackInstall
+            key={JSON.stringify([boundSpaceId, activeBotId, preview.pinnedSource, preview.digest])}
+            preview={preview}
+            spaces={spaces}
+            suggestedAgent={activeBotId}
+            onChanged={onChanged}
+          />
+        )
+      ) : null}
+      {!skillsOnly && !managed && canShare && !selection.installId ? (
         <Field orientation="horizontal">
           <Checkbox
             id={organizationScopeId}

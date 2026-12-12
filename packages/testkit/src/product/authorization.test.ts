@@ -728,6 +728,16 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["capabilities/confirmMcpRelink"],
       ["capabilities/sourcePresets"],
       ["capabilities/install", capabilityInput("Unauthenticated")],
+      [
+        "capabilities/installSkills",
+        {
+          name: "Unauthenticated",
+          source: `https://github.com/example/skill@${"a".repeat(40)}`,
+          pluginDigest: `sha256:${"b".repeat(64)}`,
+          botIds: [],
+          requestId: "signed-out",
+        },
+      ],
       ["capabilities/remove", { id: "missing-capability" }],
       ["capabilities/catalogSearch"],
       ["capabilities/pluginParts"],

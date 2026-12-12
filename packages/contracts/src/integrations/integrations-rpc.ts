@@ -138,6 +138,19 @@ export const integrationsRpc = {
           results: z.array(IntegrationCatalogResultSchema),
         }),
       ),
+    /** A separate procedure makes an older server reject a scoped request instead
+     * of silently ignoring its assignment and installing for the whole account. */
+    installSkills: oc
+      .input(
+        z.strictObject({
+          name: z.string().trim().min(1).max(120).refine(hasNoNulByte, NO_NUL_MESSAGE),
+          source: z.string().trim().min(1).max(2048).refine(hasNoNulByte, NO_NUL_MESSAGE),
+          pluginDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+          botIds: z.array(Id.max(256)).max(1000),
+          requestId: Id.max(128).refine((value) => value.trim() === value),
+        }),
+      )
+      .output(CapabilityInstallSchema),
     install: oc
       .input(
         z.object({

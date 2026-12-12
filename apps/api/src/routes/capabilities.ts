@@ -40,6 +40,7 @@ import { assertMcpRemoteEndpoint, mayUsePrivateEndpoint } from "../integrations/
 import {
   installConfig,
   installPlugin,
+  installSkills,
   lockPluginInstalls,
   rethrowUnlessPluginSourceFailed,
   setPluginParts,
@@ -204,6 +205,26 @@ export function capabilitiesRoutes(ctx: RouterContext) {
         });
         return { enabled: true, results };
       }),
+      installSkills: authed.capabilities.installSkills.handler(({ context, input }) =>
+        installSkills(
+          {
+            prisma: deps.prisma,
+            secrets: deps.secrets,
+            fetcher: deps.pluginRepoFetcher,
+            assertEndpoint: (endpoint) => assertMcpRemoteEndpoint(endpoint, deps),
+            onSkillInstall: async (spaceId) => {
+              if (deps.events?.publishSpaceChange)
+                await bestEffort(
+                  "signal scoped skill install",
+                  deps.events.publishSpaceChange(spaceId, "capabilities"),
+                );
+            },
+          },
+          context.actor,
+          input,
+          context.signal,
+        ),
+      ),
       install: authed.capabilities.install.handler(async ({ context, input }) => {
         if (input.kind === "plugin") {
           return installPlugin(

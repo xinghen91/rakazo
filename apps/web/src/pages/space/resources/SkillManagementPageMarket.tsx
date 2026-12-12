@@ -60,7 +60,6 @@ export function SkillMarketDialog({
   const queries = useSpaceQueries();
   const client = useQueryClient();
   const field = useId();
-  const addLabel = t`Add`;
   const [view, setView] = useState<MarketView>(installId ? "installed" : "browse");
   const [query, setQuery] = useState(visit?.query ?? "");
   const [review, setReview] = useState(Boolean(visit?.pack || visit?.directory || visit?.install));
@@ -268,9 +267,6 @@ export function SkillMarketDialog({
         )
       ) : selection ? (
         <div className="space-y-6">
-          {visit && !selected ? (
-            <p className="text-body-sm text-muted-foreground">{t`核对下方内容后，点击“${addLabel}”确认安装到 ${space.name}。Agent 授权需另行保存。`}</p>
-          ) : null}
           <PluginDetail
             key={selection.installId ?? selection.installedSource}
             selection={selection}
@@ -278,6 +274,7 @@ export function SkillMarketDialog({
             servers={[]}
             assigned={new Set()}
             skillsOnly
+            activeBotId={visit?.agentId}
             onBack={() => setSelection(null)}
             onChanged={async () => {
               await Promise.all(

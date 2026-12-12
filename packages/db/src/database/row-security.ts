@@ -164,6 +164,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "BotSkillBinding",
   "CapabilityInstall",
   "CapabilityInstallSpace",
+  "SkillInstallReceipt",
   "AgentImport",
   "Bot",
   "Run",
