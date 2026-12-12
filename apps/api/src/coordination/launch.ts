@@ -6,9 +6,11 @@ import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { IsolationError, lockSpaceForContentCreation, withTransactionRetry } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
+import { mcpStdioPolicy } from "../integrations/mcp-servers.js";
 import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
 import { matchCoordinationCapabilities } from "./capabilities.js";
+import { coordinationDiscovery } from "./discovery.js";
 import { dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { Command, Progress, Scope } from "./execution.js";
@@ -66,6 +68,8 @@ async function releaseReady(
       {
         prisma,
         organizationModelPrisma: deps.prisma,
+        discoveries: coordinationDiscovery(deps.prisma).read(scope),
+        stdio: mcpStdioPolicy(deps),
         deploymentLabs,
         billingEnabled,
         defaults: { settings, deployment },

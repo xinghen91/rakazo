@@ -1,11 +1,9 @@
 import { ORPCError } from "@orpc/server";
-import type { McpServerHealthUpdate } from "@rakazo/adapters";
 import {
   McpOAuthClientRequiredError,
   persistPreparedSecret,
   recordMcpServerHealth,
   wakeRun,
-  writeMcpServerHealth,
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { MCP_OAUTH_REDIRECT_MISMATCH, McpServerConfigInput } from "@rakazo/contracts";
@@ -23,7 +21,6 @@ import {
   availableInSpace,
   IsolationError,
   isUniqueViolation,
-  lockManagedOrganization,
   lockOwner,
   managedOrganizationId,
   mcpServerToolKeys,
@@ -52,6 +49,7 @@ import {
   mcpUpdateMoves,
   readMcpSecretMaterial,
 } from "../integrations/mcp-material.js";
+import { checkManagedMcpServer } from "../integrations/mcp-server-check.js";
 import {
   assertMcpOAuthTemplates,
   assertMcpRemoteEndpoint,
@@ -635,63 +633,9 @@ export function mcpRoutes(ctx: RouterContext) {
         save: authed.mcp.servers.save.handler(({ context, input }) =>
           updateMcpServer(context.actor, input, input.access),
         ),
-        test: authed.mcp.servers.test.handler(async ({ context, input }) => {
-          const { actor } = context;
-          const scopeFor = (organizationId: string | null) => ({
-            id: input.id,
-            ...personalOrManagedOrganizationItemIn(actor, organizationId),
-          });
-          const server = await deps.prisma.mcpServer.findFirst({
-            where: scopeFor(await managedOrganizationId(deps.prisma, actor)),
-          });
-          if (!server) throw new IsolationError();
-          await assertMcpServerAllowed(deps.prisma, actor, server.id);
-          const oauth = await mcpOAuth.summaryFor(server, actor);
-          let healthUpdate: McpServerHealthUpdate;
-          if (!deps.mcp) {
-            healthUpdate = {
-              status: "error",
-              message: "This server cannot be checked from here.",
-            };
-          } else if (await mcpAwaitsOAuth(server, actor, oauth)) {
-            healthUpdate = { status: "unknown", message: MCP_OAUTH_PENDING_MESSAGE };
-          } else {
-            healthUpdate = await probeMcpServer(server, actor, { recordHealth: false, oauth });
-          }
-          const observedAt = new Date();
-          // Management access may have changed during the probe. Hold it through the write.
-          const finish = (update?: McpServerHealthUpdate) =>
-            deps.prisma.$transaction(async (tx) => {
-              const organizationId = server.organizationId
-                ? await lockManagedOrganization(tx, actor)
-                : null;
-              const scope = scopeFor(organizationId);
-              if (update) {
-                await writeMcpServerHealth(
-                  tx,
-                  { ...scope, revision: server.revision },
-                  update,
-                  observedAt,
-                );
-              }
-              const row = await tx.mcpServer.findFirst({ where: scope });
-              if (!row) throw new IsolationError();
-              return mcpServerDto(row, oauth, {
-                spaceId: actor.spaceId,
-                managedOrganizationId: organizationId,
-                oauthRedirectUri: mcpOAuthCallbackUri(deps.env.webOrigin),
-              });
-            });
-          try {
-            return await finish(healthUpdate);
-          } catch (error) {
-            if (error instanceof IsolationError) throw error;
-            getLogger().error("mcp server health write failed", error, {
-              "mcp.server.id": server.id,
-            });
-            return finish();
-          }
-        }),
+        test: authed.mcp.servers.test.handler(({ context, input }) =>
+          checkManagedMcpServer(ctx, context.actor, input.id),
+        ),
         tools: authed.mcp.servers.tools.handler(async ({ context, input }) => {
           const { actor } = context;
           const server = await deps.prisma.mcpServer.findFirst({

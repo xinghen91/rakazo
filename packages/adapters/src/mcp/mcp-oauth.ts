@@ -1023,6 +1023,8 @@ function conflictsWithBinding(stored: PreRegisteredClient | undefined, flow: OAu
 
 /** What the settings UI may know about a server's OAuth setup; never a credential. */
 export type McpOAuthSummary = {
+  /** Internal observation only. Unknown expiry cannot authorize unattended scheduling. */
+  accessExpiresAt?: number;
   status: "none" | "connected" | "reconnect";
   clientId: string | null;
   authorizationServer: string | null;
@@ -1054,6 +1056,7 @@ function summarize(
   const status = material.oauth?.tokens ? "connected" : material.oauth ? "reconnect" : "none";
   return {
     status,
+    ...(status === "connected" ? { accessExpiresAt: accessTokenExpiresAt(material.oauth) } : {}),
     clientId: material.oauthClient?.client_id ?? null,
     authorizationServer:
       material.oauthClient?.authorization_server ??

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createRouterClient } from "@orpc/server";
+import { mcpToolName } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type { CoordinationPlan } from "@rakazo/core";
 import { ClientError } from "@rakazo/core";
@@ -451,5 +452,100 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
     const stale = await api.get({ id });
     expect(stale.execution?.assignments[0]?.review).toBe("stale");
     expect(stale.decisions.stock?.status).toBe("waiting");
+  });
+
+  it("dispatches from a committed MCP check only while the exact agent grant is live", async () => {
+    const prisma = db.prisma;
+    const slug = "warehouse";
+    const botId = randomUUID(),
+      serverId = randomUUID();
+    await runAsTenant(actor, async () => {
+      await prisma.bot.create({
+        data: {
+          id: botId,
+          spaceId,
+          userId,
+          name: "Inventory",
+          color: "blue",
+          maxTaskConcurrency: 3,
+        },
+      });
+      await prisma.mcpServer.create({
+        data: {
+          spaceId,
+          userId,
+          id: serverId,
+          slug,
+          name: "Inventory",
+          transport: "streamable_http",
+          endpoint: "https://inventory.example.test/mcp",
+        },
+      });
+      await prisma.botMcpServer.create({
+        data: {
+          spaceId,
+          userId,
+          botId,
+          serverId,
+          allowAllTools: false,
+          allowedTools: ["get_stock"],
+        },
+      });
+    });
+    const probe = vi.fn(async () => ({
+      status: "ok",
+      toolCount: 1,
+      tools: [{ name: "get_stock", approvalKey: mcpToolName(slug, "get_stock"), readOnly: true }],
+    }));
+    const mcp = createRouterClient(
+      createRouter({
+        prisma,
+        events: { notify: vi.fn() },
+        mcp: { probe },
+        mcpOAuth: {
+          summaryFor: async () => ({
+            status: "none",
+            clientId: null,
+            credential: false,
+            defaultClient: false,
+            hasBearerToken: false,
+          }),
+          inspectOAuthRequirements: async () => ({
+            oauthClientRequired: false,
+            authorizationServer: null,
+          }),
+        },
+        env: { webOrigin: "https://example.test", defaultModel: "test", defaultProvider: "openai" },
+      } as unknown as RouterDeps),
+      { context: { actor } },
+    ).mcp;
+    const api = client(async () => ({
+      ...plan,
+      deliverables: ["inventory"],
+      nodes: [{ ...plan.nodes[0]!, capabilities: ["mcp:warehouse:get_stock"] }],
+    }));
+    async function start() {
+      const d = await api.propose({ business: "Look up stock", requestId: randomUUID() });
+      return api.start({ id: d.id, confirmed: true, requestId: randomUUID(), revision: 1 });
+    }
+    const pending = await start();
+    expect(pending.execution?.assignments).toEqual([]);
+    expect(probe).not.toHaveBeenCalled();
+    const checked = await mcp.servers.test({ id: serverId });
+    expect(checked.health.status).toBe("ok");
+    expect(checked).not.toHaveProperty("tools");
+    const released = await api.control({
+      id: pending.id,
+      action: "dispatch",
+      requestId: randomUUID(),
+      revision: 1,
+      reason: "Inventory tool checked",
+    });
+    expect(released.execution?.assignments).toMatchObject([
+      { nodeKey: "stock", botName: "Inventory" },
+    ]);
+    await runAsTenant(actor, () => prisma.botMcpServer.deleteMany({ where: { botId, serverId } }));
+    expect((await start()).execution?.assignments).toEqual([]);
+    expect(probe).toHaveBeenCalledTimes(1);
   });
 });
