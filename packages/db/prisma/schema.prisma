@@ -1074,6 +1074,7 @@ model Space {
   capabilityInstallSpaces     CapabilityInstallSpace[]
   phoneLines                  PhoneLine[]
   phoneCalls                  PhoneCall[]
+  learningAssetBindings LearningAssetBinding[]
 
   @@unique([id, organizationId])
   @@index([organizationId, createdAt])
@@ -1410,6 +1411,8 @@ model LearningAssetEdition {
   content        String
   contentDigest  String
   createdAt      DateTime @default(now())
+  bindings LearningAssetBinding[]
+  @@unique([organizationId, revisionId, id], map: "learning_binding_edition_scope")
 
   @@unique([spaceId, organizationId, revisionId], map: "learning_edition_scope")
   @@index([organizationId, kind, id])
@@ -1456,12 +1459,52 @@ model LearningPublication {
   withdrawnAt       DateTime?
   withdrawnByUserId String?
   withdrawRequestId String?
+  bindings LearningAssetBinding[]
+  @@unique([organizationId, revisionId, id], map: "learning_binding_publication_scope")
 
   @@unique([spaceId, organizationId, revisionId, reviewId], map: "learning_publication_review")
   @@unique([spaceId, publisherUserId, requestId], map: "learning_publish_request")
   @@unique([spaceId, withdrawnByUserId, withdrawRequestId], map: "learning_withdraw_request")
   @@unique([revisionId, audience])
   @@map("learning_publications")
+}
+
+/// Personal target in the current tenant. A null bot never grants all bots access.
+/// Fixed publication, no body or secrets. Use learning_unbind(id) for removal.
+model LearningAssetBinding {
+  id              String   @id @default(cuid())
+  organizationId  String
+  spaceId         String
+  userId          String
+  botId           String?
+  installId       String?
+  publicationId   String
+  revisionId      String
+  editionId       String
+  version         Int
+  kind            String
+  mode            String
+  contentDigest   String
+  requestId       String
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  invalidatedAt   DateTime? @db.Timestamptz(3)
+  invalidationReason String?
+  /// Historical withdrawal receipt, even if its dependency is later deleted.
+  invalidatedByPublicationId String?
+  space           Space @relation(fields: [spaceId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction, map: "learning_binding_space_fk")
+  member          SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade, onUpdate: NoAction, map: "learning_binding_member_fk")
+  bot             Bot? @relation(fields: [spaceId, userId, botId], references: [spaceId, userId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_binding_bot_fk")
+  install         CapabilityInstall? @relation(fields: [spaceId, userId, installId], references: [spaceId, userId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_binding_install_fk")
+  publication     LearningPublication @relation(fields: [organizationId, revisionId, publicationId], references: [organizationId, revisionId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_binding_publication_fk")
+  edition         LearningAssetEdition @relation(fields: [organizationId, revisionId, editionId], references: [organizationId, revisionId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_binding_edition_fk")
+
+  @@unique([spaceId, userId, requestId], map: "learning_binding_request")
+  @@index([spaceId, userId, botId, invalidatedAt], map: "learning_binding_target")
+  @@index([revisionId, invalidatedAt], map: "learning_binding_revision")
+  @@index([publicationId, invalidatedAt], map: "learning_binding_publication")
+  @@index([invalidatedByPublicationId], map: "learning_binding_withdrawal")
+  @@index([installId], map: "learning_binding_install")
+  @@map("learning_asset_bindings")
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.
@@ -1521,6 +1564,7 @@ model SpaceMember {
   threadReads      ThreadRead[]
   assignedTickets  Ticket[] @relation("TicketAssigneeMember")
   boardViews       BoardView[]
+  learningAssetBindings LearningAssetBinding[]
 
   @@unique([spaceId, userId])
   @@index([organizationId, userId])
@@ -1845,6 +1889,8 @@ model Bot {
   emailMessages     BotEmailMessage[]
   emailLabels       EmailLabel[]
   phoneCalls        PhoneCall[]
+  learningAssetBindings LearningAssetBinding[]
+  @@unique([spaceId, userId, id], map: "learning_binding_bot_scope")
 
   @@unique([spaceId, spawnKey])
   @@index([spaceId, userId, archivedAt, pinned, updatedAt])
@@ -2770,6 +2816,8 @@ model CapabilityInstall {
 
   organizationId String?
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  learningAssetBindings LearningAssetBinding[]
+  @@unique([spaceId, userId, id], map: "learning_binding_install_scope")
 
   @@index([organizationId])
   @@index([spaceId, userId])

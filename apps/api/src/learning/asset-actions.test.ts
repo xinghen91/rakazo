@@ -218,6 +218,7 @@ function fixture(audience: "organization" | "space" = "space") {
     },
     $queryRaw: async (sql: TemplateStringsArray | { sql: string }, ...values: unknown[]) => {
       const query = "sql" in sql ? sql.sql : sql.join(" ");
+      if (query.includes("learning_binding_count")) return [{ total: 3 }];
       if (query.includes('FROM "spaces"')) return [{ id: scope.spaceId }];
       if (query.includes("SELECT sm.id")) return state.active ? [{ id: "membership" }] : [];
       if (query.includes("FROM learning_sources")) {
@@ -335,7 +336,7 @@ it("verifies the complete occurrence for a single citation, then explicitly subm
   expect(w).toMatchObject({
     publicationId: p.publicationId,
     reviewId: r.reviewId,
-    affectedBindings: 0,
+    affectedBindings: 3,
   });
   await expect(f.publish()).rejects.toMatchObject({ kind: "CONFLICT" });
   expect(f.tx.learningAssetRevision.update).toHaveBeenCalledOnce();

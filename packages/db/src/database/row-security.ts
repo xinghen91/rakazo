@@ -221,6 +221,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "LearningChange",
   "LearningSource",
   "LearningAsset",
+  "LearningAssetBinding",
   "LearningAssetRevision",
   "LearningAssetEvidence",
   "LearningAssetDependency",

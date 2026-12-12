@@ -545,11 +545,14 @@ async function withdraw(
         data: { withdrawnAt: new Date(), withdrawnByUserId: userId, withdrawRequestId: requestId },
       });
   if (!saved.withdrawnAt) conflict();
-  // No LearningAssetBinding relation exists yet.
+  const [impact] = await tx.$queryRaw<
+    { total: number }[]
+  >`SELECT public.learning_binding_count(${id}) AS total`;
+  if (!impact) throw new IsolationError();
   return {
     ...published(input, saved),
     withdrawnAt: saved.withdrawnAt.toISOString(),
-    affectedBindings: 0,
+    affectedBindings: impact.total,
   };
 }
 

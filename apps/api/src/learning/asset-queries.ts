@@ -351,14 +351,21 @@ async function diff(s: Session, { revisionId, baseRevisionId }: z.infer<typeof c
     redactedEdition = edition.content;
     applicability = z.object({ scope: Id }).parse(JSON.parse(edition.content)).scope;
   }
-  // AssetBinding is not yet persisted. Dependency counts are not installations.
+  // Before publishing an update, show how many bindings still use the previous edition.
+  const publicationId = target.publicationId ?? base?.publicationId;
+  const [impact] = publicationId
+    ? await s.tx.$queryRaw<
+        { total: number }[]
+      >`SELECT public.learning_binding_count(${publicationId}) AS total`
+    : [{ total: 0 }];
+  if (!impact) throw new IsolationError();
   return {
     candidate: target,
     baseRevisionId: base?.revisionId ?? null,
     redactedEdition,
     changes,
     applicability,
-    affectedBindings: 0,
+    affectedBindings: impact.total,
   };
 }
 
