@@ -32,6 +32,21 @@ export type EnableLearning = z.infer<typeof enable>;
 export const learningRpc = {
   learning: {
     get: oc.output(policy.nullable()),
+    progress: oc.output(
+      z
+        .object({
+          revision: z.int32().positive(),
+          sources: z.array(
+            z.object({
+              kind: z.enum(["conversation", "document", "memory"]),
+              pending: z.int().nonnegative(),
+              processed: z.int().nonnegative(),
+              fragments: z.int().nonnegative(),
+            }),
+          ),
+        })
+        .nullable(),
+    ),
     preview: oc.input(preview).output(
       z.object({
         revision: z.int32().nonnegative(),

@@ -7,6 +7,7 @@ export function learningRoutes({ deps, authed }: RouterContext) {
   return {
     learning: {
       get: procedures.get.handler(({ context }) => service.get(context.actor)),
+      progress: procedures.progress.handler(({ context }) => service.progress(context.actor)),
       preview: procedures.preview.handler(({ context, input }) =>
         service.preview(context.actor, input),
       ),

@@ -135,8 +135,17 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
           }
         });
       const count = () => system.learningSource.count({ where: { spaceId: actor.spaceId } });
+      const progress = () => runAsTenant(actor, () => policies.progress(actor));
+      expect(await progress()).toEqual({
+        revision: scope.revision,
+        sources: [{ kind: "conversation", pending: 1, processed: 0, fragments: 0 }],
+      });
       await pass();
       expect(await count()).toBe(2);
+      expect(await progress()).toEqual({
+        revision: scope.revision,
+        sources: [{ kind: "conversation", pending: 0, processed: 2, fragments: 2 }],
+      });
       await pass();
       expect(await count()).toBe(2);
       await runAsTenant(actor, async () => {
@@ -149,6 +158,7 @@ describe.skipIf(process.env.VERIFY_DATABASE !== "1" || !databaseUrl)(
       await runAsTenant(actor, async () => {
         expect(await prisma.learningSource.count({ where: { spaceId: actor.spaceId } })).toBe(0);
       });
+      expect(await progress()).toBeNull();
     });
 
     it("resumes history once and advances past tombstones without losing concurrent sends", async () => {

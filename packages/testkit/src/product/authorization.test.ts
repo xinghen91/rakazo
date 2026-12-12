@@ -1061,6 +1061,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["spacePolicy/get"],
       ["spacePolicy/save"],
       ["learning/get"],
+      ["learning/progress"],
       ["learning/preview"],
       ["learning/enable"],
       ["learning/pause", { expectedRevision: 1 }],
@@ -1214,6 +1215,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
     });
     const call = <T>(path: string, input = {}) => rpc<T>(app, cookie, path, input, actor.spaceId);
     expect(await call("learning/get")).toBeNull();
+    expect(await call("learning/progress")).toBeNull();
     const selection = {
       purpose: "learning",
       conversations: true,
@@ -1236,10 +1238,18 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(invalid.status).toBe(400);
     expect(await call("learning/enable", request)).toMatchObject({ revision: 1, enabled: true });
     expect(await call("learning/get")).toMatchObject({ revision: 1, enabled: true });
+    expect(await call("learning/progress")).toEqual({
+      revision: 1,
+      sources: [
+        { kind: "conversation", pending: 0, processed: 0, fragments: 0 },
+        { kind: "document", pending: 0, processed: 0, fragments: 0 },
+      ],
+    });
     expect(await call("learning/pause", { expectedRevision: 1 })).toMatchObject({
       revision: 2,
       enabled: false,
     });
+    expect(await call("learning/progress")).toBeNull();
     const stale = await raw(app, cookie, "learning/enable", request, actor.spaceId);
     expect(stale.status).toBe(409);
   });

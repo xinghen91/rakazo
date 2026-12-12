@@ -182,6 +182,59 @@ export function learningPolicies(prisma: PrismaClient, signingKey: string | unde
         const row = await tx.learningPolicy.findUnique({ where: { spaceId: actor.spaceId } });
         return row ? view(row) : null;
       }),
+    progress: (actor: Scope) =>
+      prisma.$transaction(
+        async (tx) => {
+          const organizationId = await manager(tx, actor);
+          const { spaceId } = actor;
+          const row = await tx.learningPolicy.findUnique({ where: { spaceId } });
+          if (
+            !row?.enabled ||
+            !row.connectionId ||
+            row.organizationId !== organizationId ||
+            row.recipientOrgId !== organizationId
+          )
+            return null;
+          await recipient(tx, actor, organizationId, row.connectionId);
+          const where = { spaceId, organizationId, policyRevision: row.revision };
+          const cursors = await tx.learningCursor.findMany({
+            where,
+            select: { kind: true, issued: true, completed: true },
+          });
+          const sources = [];
+          const now = new Date();
+          for (const [kind, enabled] of [
+            ["conversation", row.conversations],
+            ["document", row.documents],
+            ["memory", row.memories],
+          ] as const) {
+            if (!enabled) continue;
+            const cursor = cursors.find((item) => item.kind === kind);
+            // The cursor counts every terminal step, including revoked or expired changes.
+            // Only active fragments can contribute to the current evidence count.
+            const fragments = await tx.learningSource.count({
+              where: {
+                ...where,
+                change: {
+                  ...where,
+                  kind,
+                  invalidatedAt: null,
+                  processedAt: { not: null },
+                  expiresAt: { gt: now },
+                },
+              },
+            });
+            sources.push({
+              kind,
+              pending: cursor ? Number(cursor.issued - cursor.completed) : 0,
+              processed: Number(cursor?.completed ?? 0n),
+              fragments,
+            });
+          }
+          return { revision: row.revision, sources };
+        },
+        { isolationLevel: "RepeatableRead" },
+      ),
     preview: (actor: Scope, input: LearningSelection) =>
       prisma.$transaction(
         async (tx) => {
