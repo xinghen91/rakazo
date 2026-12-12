@@ -118,7 +118,7 @@ export function OrgTaskSettingsPage() {
           <span className="org-settings-brand-mark">R</span>
           <span className="org-settings-brand-name">{spaceName ?? t`工作空间`}</span>
         </div>
-        <nav className="org-settings-nav" aria-label={t`Settings sections`}>
+        <nav className="org-settings-nav app-no-drag" aria-label={t`Settings sections`}>
           {GROUPS.map((group) => (
             <div key={group.id} className="org-settings-group">
               <p className="org-settings-group-label">{group.label}</p>
@@ -158,7 +158,7 @@ export function OrgTaskSettingsPage() {
             </div>
           ))}
         </nav>
-        <div className="org-settings-sidebar-footer">
+        <div className="org-settings-sidebar-footer app-no-drag">
           <Link
             to="/app/board"
             className="org-settings-tab org-settings-back"

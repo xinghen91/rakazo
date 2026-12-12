@@ -116,6 +116,25 @@ body,
   user-select: none;
 }
 
+.app-drag :where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary,
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="combobox"],
+  [contenteditable="true"]
+),
 .app-no-drag {
   -webkit-app-region: no-drag;
 }
