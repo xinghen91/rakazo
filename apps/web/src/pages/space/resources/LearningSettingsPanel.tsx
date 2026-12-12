@@ -30,6 +30,8 @@ import { errorCode, errorText } from "../../../lib/query/user-error";
 import { useOrganizations } from "../../../lib/spaces/organizations";
 import { useEventListener } from "../../../lib/use-event-listener";
 
+import { LearningCompilePreview } from "./LearningCompilePreview";
+
 type Learning = RpcClient["learning"];
 type Policy = Awaited<ReturnType<Learning["get"]>>;
 type Preview = Awaited<ReturnType<Learning["preview"]>>;
@@ -155,20 +157,22 @@ function LearningAccess() {
         clearWarning={() => setWarning("")}
         refresh={refresh}
       />
-      {policy.data?.enabled && !models.isFetching && !policy.isFetching ? (
-        <LearningProgress revision={policy.data.revision} reloadPolicy={refresh} />
-      ) : null}
     </div>
   );
 }
 
 function LearningProgress({
-  revision,
+  policy,
+  model,
+  changed,
   reloadPolicy,
 }: {
-  revision: number;
+  policy: NonNullable<Policy>;
+  model: string | undefined;
+  changed: (error?: Error) => void;
   reloadPolicy: () => void;
 }) {
+  const { revision } = policy;
   const { t, i18n } = useLingui();
   const queries = useSpaceQueries();
   const options = queries.learning.progress.queryOptions();
@@ -181,6 +185,14 @@ function LearningProgress({
   const labels = { conversation: t`工作会话`, document: t`知识文档`, memory: t`共享记忆` };
   const mismatch = progress.data != null && progress.data.revision !== revision;
   const sources = progress.data?.sources;
+  const allowed = {
+    conversation: policy.conversations,
+    document: policy.documents,
+    memory: policy.memories,
+  };
+  const eligible = sources
+    ?.filter(({ kind, fragments }) => allowed[kind] && fragments > 0)
+    .map(({ kind }) => ({ value: kind, label: labels[kind] }));
   return (
     <SettingsGroup
       title={t`采集进度`}
@@ -241,6 +253,21 @@ function LearningProgress({
           </TableBody>
         </Table>
       )}
+      {progress.isSuccess && !mismatch && model && eligible?.length ? (
+        <LearningCompilePreview
+          key={JSON.stringify([
+            revision,
+            policy.connectionId,
+            model,
+            eligible.map((item) => item.value),
+          ])}
+          sources={eligible}
+          revision={revision}
+          model={model}
+          refreshing={progress.isFetching}
+          changed={changed}
+        />
+      ) : null}
     </SettingsGroup>
   );
 }
@@ -485,6 +512,18 @@ function LearningForm({
           </Button>
         ) : null}
       </div>
+      {policy?.enabled && available.canManage && !refreshing ? (
+        <LearningProgress
+          policy={policy}
+          model={
+            save.pending
+              ? undefined
+              : available.connections.find((item) => item.id === policy.connectionId)?.label
+          }
+          reloadPolicy={refresh}
+          changed={changed}
+        />
+      ) : null}
     </div>
   );
 }

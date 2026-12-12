@@ -438,3 +438,155 @@ it("reads a new revision while an older request is still pending and hides rows 
   expect(rows()).toEqual([]);
   expect(progressCalls()).toHaveLength(2);
 });
+
+const nextCursor = `4.${"a".repeat(64)}`;
+const compiled = {
+  revision: 1,
+  kind: "conversation",
+  status: "compiled",
+  nextCursor,
+  candidates: [
+    { kind: "experience", status: "needs_evidence", independentCases: 2, requiresReview: true },
+  ],
+  decisions: [{ raw: "private-decision" }],
+  issues: [{ code: "insufficient_evidence" }],
+};
+const compileInput = { kind: "conversation", expectedRevision: 1, confirmed: true };
+function compileCalls() {
+  return calls.filter((call) => call.path === "learning/compile");
+}
+async function ready() {
+  replies["learning/get"] = policy;
+  replies["learning/progress"] = progress;
+  replies["learning/compile"] = compiled;
+  await show();
+}
+async function confirmCompile(label = "预览提炼结果") {
+  await click(button(label));
+  await click(button("确认发送并预览"));
+}
+
+it("uses only saved model and source grants and requires confirmation on every page", async () => {
+  await ready();
+  await choose("Second model");
+  await toggle(2);
+  expect(document.querySelector('[aria-label="提炼来源"]')).toBeNull();
+  await click(button("预览提炼结果"));
+  const dialog = document.querySelector('[role="alertdialog"]');
+  expect(dialog?.textContent).toContain("Review model");
+  expect(dialog?.textContent).not.toContain("Second model");
+  expect(dialog?.textContent).toContain("可能产生费用");
+  expect(dialog?.textContent).toContain("不保存成品");
+  expect(dialog?.textContent).toContain("不发布");
+  await click(button("Cancel"));
+  expect(compileCalls()).toHaveLength(0);
+  await confirmCompile();
+  expect(compileCalls()).toEqual([{ path: "learning/compile", space: "a", input: compileInput }]);
+  expect(document.body.textContent).toContain("需补充证据");
+  expect(document.body.textContent).toContain("独立案例 2 个");
+  expect(document.body.textContent).not.toContain("private-decision");
+  expect(document.body.textContent).not.toContain(nextCursor);
+  await click(button("预览下一页"));
+  expect(compileCalls()).toHaveLength(1);
+  replies["learning/compile"] = failure("INTERNAL_SERVER_ERROR", 500);
+  await click(button("确认发送并预览"));
+  expect(document.body.textContent).not.toContain("独立案例 2 个");
+  expect(document.querySelector('[role="alert"]')).toBeTruthy();
+  replies["learning/compile"] = {
+    ...compiled,
+    status: "empty",
+    candidates: [],
+    issues: [],
+    nextCursor: null,
+  };
+  await confirmCompile("重试预览");
+  expect(
+    compileCalls()
+      .slice(1)
+      .map((call) => call.input),
+  ).toEqual([
+    { ...compileInput, cursor: nextCursor },
+    { ...compileInput, cursor: nextCursor },
+  ]);
+  expect(document.body.textContent).toContain("本页没有可提炼的内容");
+  expect(button("预览下一页")).toBeUndefined();
+});
+
+it("excludes zero fragments and clears results and the server cursor when changing sources", async () => {
+  replies["learning/get"] = { ...policy, documents: true, memories: true };
+  replies["learning/progress"] = progress;
+  replies["learning/compile"] = compiled;
+  await show();
+  await confirmCompile();
+  await click(document.querySelector('[aria-label="提炼来源"]'));
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options.map((item) => item.textContent)).toEqual(["工作会话", "共享记忆"]);
+  await click(options[1]);
+  expect(button("预览下一页")).toBeUndefined();
+  expect(document.body.textContent).not.toContain("独立案例 2 个");
+  replies["learning/compile"] = { ...compiled, kind: "memory", nextCursor: null };
+  await confirmCompile();
+  expect(compileCalls().at(-1)?.input).toEqual({ ...compileInput, kind: "memory" });
+  await click(button("暂停授权"));
+  expect(button("重新预览")).toBeUndefined();
+  expect(document.body.textContent).not.toContain("独立案例 2 个");
+});
+
+it("requires matching progress, fragments and a live authorized model", async () => {
+  replies["learning/get"] = policy;
+  replies["learning/progress"] = { ...progress, revision: 2 };
+  await show();
+  expect(button("预览提炼结果")).toBeUndefined();
+  replies["learning/progress"] = {
+    revision: 1,
+    sources: [{ ...progress.sources[0], fragments: 0 }, progress.sources[2]],
+  };
+  await show("b");
+  expect(button("预览提炼结果")).toBeUndefined();
+  replies["learning/progress"] = progress;
+  replies[available] = { ...models, connections: models.connections.slice(1) };
+  await show("c");
+  expect(button("预览提炼结果")).toBeUndefined();
+  expect(compileCalls()).toHaveLength(0);
+});
+
+it("discards an in-flight preview after switching spaces and when the revision changes", async () => {
+  await ready();
+  const late = deferred<typeof compiled>();
+  replies["learning/compile"] = late.promise;
+  await click(button("预览提炼结果"));
+  const submit = button("确认发送并预览")!;
+  await act(async () => {
+    submit.click();
+    submit.click();
+  });
+  await settle();
+  expect(compileCalls()).toHaveLength(1);
+  await show("b");
+  late.resolve(compiled);
+  await settle();
+  expect(document.body.textContent).not.toContain("独立案例 2 个");
+  replies["learning/compile"] = compiled;
+  await confirmCompile();
+  expect(document.body.textContent).toContain("独立案例 2 个");
+  replies["learning/progress"] = { ...progress, revision: 2 };
+  await act(async () =>
+    client.setQueryData(spaceQueries(null, "b").learning.get.queryKey(), (current) =>
+      current ? { ...current, revision: 2 } : current,
+    ),
+  );
+  await settle();
+  expect(document.body.textContent).not.toContain("独立案例 2 个");
+  expect(button("预览下一页")).toBeUndefined();
+  await confirmCompile();
+  expect(compileCalls().at(-1)?.input).toEqual({ ...compileInput, expectedRevision: 2 });
+  expect(document.body.textContent).not.toContain("独立案例 2 个");
+});
+
+it("removes manual preview and settings when the compile request loses permission", async () => {
+  await ready();
+  replies["learning/compile"] = failure("FORBIDDEN", 403);
+  await confirmCompile();
+  expect(document.querySelector('[role="switch"]')).toBeNull();
+  expect(button("重试预览")).toBeUndefined();
+});
