@@ -16,6 +16,7 @@ interface TableSpec {
   delegate:
     | "message"
     | "event"
+    | "coordinationDraft"
     | "memoryDocument"
     | "memoryRevision"
     | "memberMemoryDocument"
@@ -204,6 +205,18 @@ const TABLES: TableSpec[] = [
       WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
     writePlaintext: (id, row) =>
       Prisma.sql`UPDATE events SET payload = ${JSON.stringify(row.payload)}::jsonb WHERE id = ${id}`,
+  },
+  {
+    model: "CoordinationDraft",
+    delegate: "coordinationDraft",
+    columns: ["content"],
+    json: false,
+    updatedAt: true,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(content) AS values, "spaceId", "userId" AS owner FROM coordination_drafts
+      WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, row) =>
+      Prisma.sql`UPDATE coordination_drafts SET content = ${row.content as string} WHERE id = ${id}`,
   },
   {
     model: "MemoryDocument",

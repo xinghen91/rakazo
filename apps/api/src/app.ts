@@ -124,6 +124,7 @@ import { mountArtifactHttpRoutes } from "./content/artifact-routes.js";
 import { storeInboundAttachment } from "./content/artifacts.js";
 import { mountPageAppRoutes } from "./content/page-app-routes.js";
 import { mountSharedPages } from "./content/shared-pages.js";
+import { createCoordinationPlanner } from "./coordination/planner.js";
 import { appUserDevices } from "./devices/app-user-devices.js";
 import { apiEmail, emailErrorLogger } from "./email/email.js";
 import { mountEmailInboundRoute } from "./email/email-inbound.js";
@@ -668,17 +669,20 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     (error) => getLogger().error("stalled organization deletion failed", error),
   );
   const meetingRuntime = new PiAgentRuntime();
+  const modelAccess = {
+    prisma,
+    resolveModel: executor.resolveModel,
+    billingEnabled: modelCreditsEnabled,
+  };
   const meetingMedia =
     meetingMediaConfig &&
     meetingProvider &&
     (await import("./meetings/media/app-meeting-media.js")).appMeetingMedia({
-      prisma,
+      ...modelAccess,
       secrets,
       env,
       runtime: meetingRuntime,
-      resolveModel: executor.resolveModel,
       config: meetingMediaConfig,
-      billingEnabled: modelCreditsEnabled,
       providerId: meetingProvider.describe().id,
       enabled: (spaceId) => meetings.enabled(spaceId),
     });
@@ -693,23 +697,18 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     pageRevisions,
     meetings,
     meetingCalendar,
+    coordinationPlanner: createCoordinationPlanner({ ...modelAccess, runtime }),
     meetingAnswers: createMeetingAnswers({
-      prisma,
+      ...modelAccess,
       runtime: meetingRuntime,
-      resolveModel: executor.resolveModel,
       offline: meetingProvider?.describe().capabilities.offline === true,
-      billingEnabled: modelCreditsEnabled,
     }),
     speechSummary:
       env.voiceSummaryMinChars === undefined
         ? undefined
         : {
             minChars: env.voiceSummaryMinChars,
-            summarize: createSpeechSummarizer({
-              prisma,
-              runtime,
-              resolveModel: executor.resolveModel,
-            }),
+            summarize: createSpeechSummarizer({ ...modelAccess, runtime }),
           },
     analytics,
     experiments,

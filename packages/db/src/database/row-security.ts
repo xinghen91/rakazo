@@ -186,6 +186,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "DocItem",
   "BoardView",
   "SharedBoardView",
+  "CoordinationDraft",
   "TicketPlan",
   "TicketWorkflow",
   "Ticket",

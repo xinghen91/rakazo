@@ -72,6 +72,7 @@ export * from "./computers/computer-updates.js";
 export * from "./computers/home-versions.js";
 export * from "./computers/page-source-feed.js";
 export * from "./computers/screen-reconnect.js";
+export * from "./coordination/index.js";
 export * from "./deployment/compose-update.js";
 export * from "./deployment/env-flag.js";
 export * from "./deployment/self-update.js";

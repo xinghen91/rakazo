@@ -121,6 +121,12 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "user",
   },
+  CoordinationDraft: {
+    table: "coordination_drafts",
+    fields: { content: {} },
+    space: { column: "spaceId" },
+    ownerRelation: "member",
+  },
   MemoryDocument: {
     table: "memory_documents",
     fields: { content: {} },

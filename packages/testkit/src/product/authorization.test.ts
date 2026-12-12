@@ -870,6 +870,13 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["bootstrap"],
       ["security/events"],
       ["audit/events"],
+      ["coordination/list"],
+      ["coordination/get", { id: "missing" }],
+      ["coordination/validate", { plan: "{}" }],
+      [
+        "coordination/propose",
+        { requestId: "5a5a4037-24d7-4b07-b4e2-880aec4784b7", business: "Review" },
+      ],
       ["boards/list"],
       ["spaceTaskSettings/get"],
       ["spaceTaskSettings/save"],

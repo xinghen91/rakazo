@@ -1226,6 +1226,7 @@ model SpaceKey {
 }
 
 model SpaceMember {
+  coordinationDrafts CoordinationDraft[]
   agentSkillPolicies AgentSkillPolicy[]
   id               String                 @id
   spaceId          String
@@ -3739,6 +3740,25 @@ model SharedBoardView {
 
   @@unique([spaceId, name])
   @@map("shared_board_views")
+}
+
+/// Private, reviewable planning requests. A draft cannot dispatch work.
+model CoordinationDraft {
+  id         String   @id @default(cuid())
+  spaceId    String
+  userId     String
+  member     SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+  requestId  String
+  inputHash  String
+  revision   Int      @default(1)
+  state      String
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([spaceId, userId, requestId])
+  @@index([spaceId, userId, updatedAt])
+  @@map("coordination_drafts")
 }
 
 model TicketPlan {
