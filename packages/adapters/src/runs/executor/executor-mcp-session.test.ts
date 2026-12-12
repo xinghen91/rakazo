@@ -112,6 +112,8 @@ function statefulMcpServer() {
   });
   const install = {
     id: "mcp-stateful",
+    userId: "user-1",
+    mcpServers: [{ id: "stateful-server" }],
     kind: "mcp",
     name: "Stateful MCP",
     source: "https://mcp.example.test/mcp",
@@ -246,6 +248,31 @@ async function executorHarness(server: ReturnType<typeof statefulMcpServer>) {
     capabilityInstall: {
       findMany: vi.fn(async () => [server.install]),
       findFirst: vi.fn(async () => server.install),
+    },
+    botMcpServer: {
+      findFirst: vi.fn(async ({ where }) => {
+        if (
+          where.spaceId !== run.spaceId ||
+          where.userId !== run.userId ||
+          where.botId !== run.botId ||
+          where.serverId !== "stateful-server"
+        )
+          return null;
+        return {
+          allowAllTools: false,
+          allowedTools: ["get_pause", "get_resume"],
+          server: {
+            id: "stateful-server",
+            slug: "stateful",
+            installId: server.install.id,
+            userId: run.userId,
+            enabled: true,
+            transport: "streamable_http",
+            endpoint: server.install.source,
+            secretId: null,
+          },
+        };
+      }),
     },
     externalEffect: {
       findMany: vi.fn(async () => []),

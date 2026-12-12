@@ -4,8 +4,10 @@ import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
+import { blockedRoutineSkill } from "../../routines/routine-skills.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
+import { RunOriginUnauthorizedError } from "../lifecycle/run-origin.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
 import {
   prepareRunComputer,
@@ -24,6 +26,17 @@ import { loadModelFallbacks } from "./run-model-fallbacks.js";
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
   const saved = await loadSavedTurn(services, hold);
   const records = await loadRunRecords(services, hold, { saved });
+  if (
+    hold.run.trigger === "routine" &&
+    (await blockedRoutineSkill(
+      hold.deps.prisma,
+      hold.run,
+      records.task.prompt,
+      records.bot,
+      records.agentSkills,
+    ))
+  )
+    throw new RunOriginUnauthorizedError();
   const connected = await connectRun(services, hold, { records });
   const thread = await readThreadHistory(hold, { records });
   const turnContext = await loadTurnContext(hold, { records, connected, thread });

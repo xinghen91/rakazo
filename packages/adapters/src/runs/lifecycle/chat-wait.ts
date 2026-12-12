@@ -9,6 +9,7 @@ import type { Prisma } from "@rakazo/db";
 import { HOLDS_CHAT, handQueuedRunToWorkingRun } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { dueRoutineHandoverPrompt } from "../../routines/routine-conversation.prompt.js";
+import { blockedRoutineSkill } from "../../routines/routine-skills.js";
 import { ROUTINE_WATCH_NOTE_START } from "../../routines/routine-watch.prompt.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { wakeRun } from "../wakeups/wake-run.js";
@@ -108,7 +109,7 @@ export async function holdRunForChat(deps: ExecutorDeps, run: ChatWaitingRun): P
   // run was loaded.
   const current = await deps.prisma.run.findUnique({
     where: { id: run.id },
-    select: { routine: { select: { inChat: true } } },
+    select: { routineId: true, routine: { select: { inChat: true } } },
   });
   if (current?.routine && !current.routine.inChat) return;
   const now = new Date();
@@ -124,12 +125,25 @@ export async function holdRunForChat(deps: ExecutorDeps, run: ChatWaitingRun): P
   if (run.trigger === "routine" && now >= waitEnds) {
     const task = await deps.prisma.task.findUnique({
       where: { id: run.taskId },
-      select: { prompt: true },
+      select: {
+        userId: true,
+        spaceId: true,
+        botId: true,
+        prompt: true,
+        bot: { select: { disabledBuiltinTools: true } },
+      },
     });
     // A task queued while its routine watched still quotes what the watch read, even once the
     // routine stops watching.
     const handed =
-      task && !task.prompt.includes(ROUTINE_WATCH_NOTE_START)
+      task &&
+      !task.prompt.includes(ROUTINE_WATCH_NOTE_START) &&
+      !(await blockedRoutineSkill(
+        deps.prisma,
+        { ...task, routineId: current?.routineId ?? null },
+        task.prompt,
+        task.bot,
+      ))
         ? await handQueuedRunToWorkingRun(deps.prisma, {
             runId: run.id,
             text: dueRoutineHandoverPrompt(run.routine?.name ?? null, task.prompt),

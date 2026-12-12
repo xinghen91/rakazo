@@ -115,6 +115,21 @@ function groupRun() {
 }
 
 describe("routine tools in a group run", () => {
+  it("keeps schedules but omits ordinary skills from task_catalog when reads are off", async () => {
+    const { ctx, call } = groupRun();
+    ctx.bot.disabledBuiltinTools = ["skill_read"];
+    const catalog = () => taskTools.task_catalog!(ctx, call("task_catalog"));
+    await expect(catalog()).resolves.toMatchObject({
+      skills: [],
+      routines: expect.arrayContaining([expect.objectContaining({ routineId: "routine-group" })]),
+    });
+    expect(ctx.deps.prisma.agentSkill.findMany).not.toHaveBeenCalled();
+    ctx.bot.disabledBuiltinTools = [];
+    await expect(catalog()).resolves.toMatchObject({
+      skills: expect.arrayContaining([expect.objectContaining({ source: "builtin" })]),
+    });
+  });
+
   it("discovers MCP event sources and arguments under the chat caller's access", async () => {
     const { ctx, call } = groupRun();
     const sources = [{ id: "build-app", name: "Build app" }];

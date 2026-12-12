@@ -13,6 +13,7 @@ type TaskCatalogInput = {
   spaceId: string;
   botId: string;
   userId: string;
+  skillReadDisabled?: boolean;
   memberUserId?: string | null;
   visible?: Prisma.RoutineWhereInput;
   /** In a group run, marks which routines post in the group. */
@@ -43,11 +44,7 @@ export async function taskCatalogFromTool(deps: TaskCatalogToolDeps, input: Task
       orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
       select: { id: true, name: true, goal: true, status: true },
     }),
-    listAgentSkillRecords(deps.prisma, {
-      spaceId: input.spaceId,
-      userId: input.userId,
-      botId: input.botId,
-    }),
+    input.skillReadDisabled ? [] : listAgentSkillRecords(deps.prisma, input),
   ]);
 
   return {

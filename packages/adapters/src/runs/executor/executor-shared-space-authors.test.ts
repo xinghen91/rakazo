@@ -301,10 +301,29 @@ describe("skills in a shared space", () => {
 
     expect(agentSkillQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: personalOrManagedOrganizationItemIn(
-          { userId: "user-b", spaceId: "space-1" },
-          "org-1",
-        ),
+        where: {
+          ...personalOrManagedOrganizationItemIn({ userId: "user-b", spaceId: "space-1" }, "org-1"),
+          policies: {
+            none: {
+              spaceId: "space-1",
+              userId: "user-b",
+              NOT: {
+                OR: [
+                  { mode: "inherit" },
+                  {
+                    mode: "selected",
+                    bindings: {
+                      some: {
+                        botId: "bot-1",
+                        bot: { spaceId: "space-1", userId: "user-b", archivedAt: null },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
       }),
     );
   });

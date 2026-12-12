@@ -42,6 +42,7 @@ import { routineApprovalChanges, routineApprovalLines } from "../../tools/schedu
 import {
   skillCreateFromTool,
   skillDeleteFromTool,
+  skillReadDisabled,
   skillReadFromTool,
   skillUpdateFromTool,
 } from "../../tools/skill-tools.js";
@@ -98,6 +99,7 @@ export const taskTools: ToolHandlers = {
       spaceId: run.spaceId,
       botId: bot.id,
       userId: run.userId,
+      skillReadDisabled: skillReadDisabled(bot),
       memberUserId: ctx.privateMemberUserId,
       visible: await routineVisibilityFor(ctx, bot.id),
       ...(thread.groupId ? { groupThreadId: thread.id } : {}),

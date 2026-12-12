@@ -6,11 +6,17 @@ import {
   SandboxRateLimitError,
   TransientModelError,
 } from "@rakazo/adapter-kit";
-import { MODEL_REQUIRED_CONTEXT_ERROR, modelFallbackFailure } from "@rakazo/core";
+import {
+  formatForcedSkillPrompt,
+  MODEL_REQUIRED_CONTEXT_ERROR,
+  modelFallbackFailure,
+  RUN_ORIGIN_UNAUTHORIZED_ERROR,
+} from "@rakazo/core";
 import type * as DbModule from "@rakazo/db";
 import { countUnreadInboxChats } from "@rakazo/db";
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAT_WAIT_MS, holdRunForChat } from "../lifecycle/chat-wait.js";
 import { createRunExecutor } from "./executor.js";
 import { executorDeps, fakeRuntime } from "./executor.test-support.js";
 
@@ -27,6 +33,11 @@ const NOW = new Date("2026-03-02T09:00:00.000Z");
 const MINUTE = 60_000;
 
 interface Scenario {
+  taskPrompt?: string;
+  currentRoutine?: string;
+  skillBody?: string;
+  disabledBuiltinTools?: string[];
+  unauthorized?: boolean;
   error?: Error;
   trigger?: string;
   continuationRunId?: string;
@@ -120,6 +131,9 @@ async function failRun(scenario: Scenario) {
       }),
     },
     routine: {
+      findFirst: vi.fn(async () =>
+        scenario.currentRoutine ? { prompt: scenario.currentRoutine } : null,
+      ),
       findUnique: vi.fn(async ({ select }: { select?: { crons?: boolean; name?: boolean } }) => {
         if (scenario.lateLookupFails && select?.crons) throw new Error("lookup unavailable");
         if (scenario.routineGone && select?.name) return null;
@@ -149,8 +163,10 @@ async function failRun(scenario: Scenario) {
     chatGroup: { findMany: vi.fn(async () => []) },
     event: { count: vi.fn(async () => scenario.toolCalls ?? 0) },
     bot: {
+      findUnique: vi.fn(async () => ({ name: "Assistant" })),
       findUniqueOrThrow: vi.fn(async () => ({
         id: run.botId,
+        disabledBuiltinTools: scenario.disabledBuiltinTools,
         name: "Assistant",
         title: "Assistant",
         description: "Test assistant",
@@ -190,7 +206,7 @@ async function failRun(scenario: Scenario) {
       findUniqueOrThrow: vi.fn(async () => {
         if (scenario.setupFailsOnce && prisma.task.findUniqueOrThrow.mock.calls.length === 1)
           throw Object.assign(new Error("too many connections"), { code: "53300" });
-        return { id: run.taskId, prompt: "Sweep the inbox" };
+        return { id: run.taskId, prompt: scenario.taskPrompt ?? "Sweep the inbox" };
       }),
     },
     computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
@@ -245,7 +261,21 @@ async function failRun(scenario: Scenario) {
     spacePolicy: { findUnique: async () => null },
     taughtSkill: { findMany: vi.fn(async () => []) },
     vaultCredential: { findMany: vi.fn(async () => []) },
-    agentSkill: { findMany: vi.fn(async () => []) },
+    agentSkill: {
+      findMany: vi.fn(async () =>
+        scenario.skillBody
+          ? [
+              {
+                id: "test-skill",
+                name: "Report",
+                description: "Summary",
+                content: scenario.skillBody,
+                source: "user",
+              },
+            ]
+          : [],
+      ),
+    },
     scratchpadItem: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0) },
     externalEffect: { findMany: vi.fn(async () => []) },
     artifact: { findMany: vi.fn(async () => []) },
@@ -304,14 +334,14 @@ async function failRun(scenario: Scenario) {
     expect(run.lateSince).toBeNull();
     await executor.continueRun(run.id, "worker-1");
   }
+  const error = scenario.unauthorized
+    ? RUN_ORIGIN_UNAUTHORIZED_ERROR
+    : scenario.error && scenario.pinnedTo
+      ? "Connect that model provider first"
+      : scenario.error?.message;
   expect(finalizeRun).toHaveBeenCalledWith(
     expect.objectContaining(
-      scenario.error
-        ? {
-            outcome: "failed",
-            error: scenario.pinnedTo ? "Connect that model provider first" : scenario.error.message,
-          }
-        : { outcome: "completed" },
+      error === undefined ? { outcome: "completed" } : { outcome: "failed", error },
     ),
   );
   const retries = enqueue.mock.calls
@@ -405,6 +435,66 @@ const prompt = (runtimeRun: Awaited<ReturnType<typeof failRun>>["runtimeRun"]) =
   (runtimeRun.mock.calls[0]?.[0] as { prompt?: string } | undefined)?.prompt ?? "";
 
 describe("a routine run's prompt", () => {
+  it("keeps a disabled queued skill out of a busy chat's steering messages", async () => {
+    const routine = { name: "Report", inChat: true };
+    const prompt = formatForcedSkillPrompt("Report", "PRIVATE_SKILL_BODY");
+    const prisma = {
+      run: {
+        findUnique: async () => ({ routine }),
+        findFirst: async () => ({ id: "busy" }),
+      },
+      task: { findUnique: async () => ({ prompt, bot: { disabledBuiltinTools: ["skill_read"] } }) },
+      $transaction: vi.fn(),
+    };
+    const deps = executorDeps({ prisma });
+    await holdRunForChat(deps, {
+      id: "queued",
+      threadId: "thread",
+      taskId: "task",
+      botId: "bot",
+      trigger: "routine",
+      clientNonce: null,
+      status: "queued",
+      startedAt: null,
+      wakeAt: null,
+      createdAt: new Date(NOW.getTime() - CHAT_WAIT_MS),
+      routine,
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(deps.jobs.enqueue).toHaveBeenCalledOnce();
+  });
+
+  it("blocks a previously expanded routine after skill_read is disabled, including retries", async () => {
+    const taskPrompt = formatForcedSkillPrompt("Report", "PRIVATE_SKILL_BODY", "Send a summary");
+    const disabledBuiltinTools = ["skill_read"];
+    for (const retryOfRunId of [null, "earlier-run"]) {
+      const result = await failRun({
+        taskPrompt,
+        retryOfRunId,
+        disabledBuiltinTools,
+        unauthorized: true,
+      });
+      expect(result.runtimeRun).not.toHaveBeenCalled();
+      expect(result.retries).toEqual([]);
+    }
+    const normal = await failRun({ taskPrompt: "Sweep the inbox", disabledBuiltinTools });
+    expect(prompt(normal.runtimeRun)).toContain("Sweep the inbox");
+    const currentRoutine = "/Report\nSend a summary";
+    for (const skillBody of [undefined, "Changed body"]) {
+      const stale = await failRun({
+        taskPrompt,
+        currentRoutine,
+        skillBody,
+        retryOfRunId: "earlier-run",
+        unauthorized: true,
+      });
+      expect(stale.runtimeRun).not.toHaveBeenCalled();
+      expect(stale.retries).toEqual([]);
+    }
+    const enabled = await failRun({ taskPrompt, currentRoutine, skillBody: "PRIVATE_SKILL_BODY" });
+    expect(prompt(enabled.runtimeRun)).toContain("PRIVATE_SKILL_BODY");
+  });
+
   it("tells the bot it is one scheduled run, before the routine's own words", async () => {
     const { runtimeRun } = await failRun({ error: new Error("Invalid API key") });
     expect(prompt(runtimeRun)).toMatch(
