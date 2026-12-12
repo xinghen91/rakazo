@@ -30,6 +30,7 @@ import { errorCode, errorText } from "../../../lib/query/user-error";
 import { useOrganizations } from "../../../lib/spaces/organizations";
 import { useEventListener } from "../../../lib/use-event-listener";
 import { LearningAssetsPanel } from "./LearningAssetsPanel";
+import { LearningAutomation } from "./LearningAutomation";
 import { LearningCompilePreview } from "./LearningCompilePreview";
 import { LearningExtractCandidates } from "./LearningExtractCandidates";
 
@@ -324,7 +325,8 @@ function LearningForm({
   const [showAssets, setShowAssets] = useState(false);
   const version = useRef(0);
   const connection = available.connections.find(({ id }) => id === draft.connectionId);
-  const removed = policy && !available.connections.some(({ id }) => id === policy.connectionId);
+  const authorized = available.connections.find((item) => item.id === policy?.connectionId);
+  const removed = policy && !authorized;
   const days = Number(draft.days);
   const validDays = Number.isInteger(days) && days >= 1 && days <= 3650;
   const start = draft.start ? new Date(draft.start) : null;
@@ -533,13 +535,18 @@ function LearningForm({
         <LearningProgress
           refreshing={refreshing}
           policy={policy}
-          model={
-            save.pending
-              ? undefined
-              : available.connections.find((item) => item.id === policy.connectionId)?.label
-          }
+          model={save.pending ? undefined : authorized?.label}
           reloadPolicy={refresh}
           changed={changed}
+        />
+      ) : null}
+      {policy?.enabled && available.canManage && !save.pending ? (
+        <LearningAutomation
+          policy={policy}
+          model={authorized?.label}
+          refreshing={refreshing}
+          changed={changed}
+          reloadPolicy={refresh}
         />
       ) : null}
       {policy?.enabled && available.canManage && !removed ? (

@@ -56,6 +56,7 @@ beforeEach(() => {
     [available]: models,
     "learning/get": null,
     "learning/progress": null,
+    "learning/automation": { revision: 1, sources: [] },
     "learning/preview": preview,
     "learning/enable": policy,
     "learning/pause": { ...policy, revision: 2, enabled: false },
@@ -641,4 +642,208 @@ it("creates private candidates separately from preview and refreshes the current
   await click(button("暂停授权"));
   expect(button("生成候选")).toBeUndefined();
   expect(button("刷新候选")).toBeUndefined();
+});
+
+const automatic = "learning/automation";
+const configure = "learning/configureAutomation";
+const historyPosition = "90071992547409931234";
+const conversation = {
+  kind: "conversation",
+  enabled: false,
+  completed: "0",
+  captured: historyPosition,
+  enabledAt: null,
+};
+const automation = { revision: 1, sources: [conversation] };
+const running = { ...conversation, enabled: true, enabledAt: stamp };
+function automaticSwitch(name = "工作会话") {
+  const label = [...document.querySelectorAll("label")].find(
+    (node) => node.textContent === `${name}自动生成`,
+  );
+  return (
+    label?.closest('[data-slot="settings-row"]')?.querySelector<HTMLElement>('[role="switch"]') ??
+    null
+  );
+}
+function configured() {
+  return calls.filter(({ path }) => path === configure);
+}
+
+it("confirms automation against the saved model and source even without fragments", async () => {
+  replies["learning/get"] = policy;
+  replies[automatic] = {
+    revision: 1,
+    sources: [conversation, { ...conversation, kind: "document" }],
+  };
+  await show("b");
+  expect(calls.filter(({ path }) => path === automatic)).toEqual([
+    { path: automatic, space: "b", input: { expectedRevision: 1 } },
+  ]);
+  expect(button("预览提炼结果")).toBeUndefined();
+  expect(automaticSwitch("知识文档")).toBeNull();
+  expect(automaticSwitch()?.getAttribute("aria-checked")).toBe("false");
+  expect(document.body.textContent).toContain(historyPosition);
+  await choose("Second model");
+  await toggle(1);
+  await click(automaticSwitch());
+  const dialog = document.querySelector('[role="alertdialog"]');
+  for (const text of [
+    "工作会话",
+    "Review model",
+    "历史内容",
+    "新增内容",
+    "可能产生费用",
+    "当前空间",
+    "不自动发布",
+    "重新开启",
+  ])
+    expect(dialog?.textContent).toContain(text);
+  expect(dialog?.textContent).not.toContain("Second model");
+  await click(button("Cancel"));
+  expect(configured()).toEqual([]);
+  replies[configure] = { enabled: true };
+  replies[automatic] = { revision: 1, sources: [running] };
+  await click(automaticSwitch());
+  await click(button("确认开启"));
+  expect(configured()).toEqual([
+    {
+      path: configure,
+      space: "b",
+      input: { expectedRevision: 1, kind: "conversation", enabled: true, confirmed: true },
+    },
+  ]);
+  expect(automaticSwitch()?.getAttribute("aria-checked")).toBe("true");
+  expect(document.body.textContent).toContain("开启于");
+  expect(compileCalls()).toHaveLength(0);
+});
+
+it("closes a single source after warning about in-flight requests and keeps other sources enabled", async () => {
+  replies["learning/get"] = { ...policy, documents: true, memories: true };
+  replies["learning/progress"] = failure("INTERNAL_SERVER_ERROR", 500);
+  const doc = { ...running, kind: "document" };
+  const memory = { ...running, kind: "memory" };
+  replies[automatic] = { revision: 1, sources: [running, doc, memory] };
+  await show();
+  await click(automaticSwitch("知识文档"));
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("无法撤回");
+  expect(configured()).toHaveLength(0);
+  replies[automatic] = {
+    revision: 1,
+    sources: [running, { ...doc, enabled: false, enabledAt: null }, memory],
+  };
+  replies[configure] = { enabled: false };
+  await click(button("确认关闭"));
+  expect(configured()).toEqual([
+    {
+      path: configure,
+      space: "a",
+      input: { expectedRevision: 1, kind: "document", enabled: false, confirmed: true },
+    },
+  ]);
+  expect(automaticSwitch("知识文档")?.getAttribute("aria-checked")).toBe("false");
+  expect(automaticSwitch("共享记忆")?.getAttribute("aria-checked")).toBe("true");
+  expect(automaticSwitch()?.getAttribute("aria-checked")).toBe("true");
+});
+
+it("never opens automation on a removed model, paused grant or stale revision", async () => {
+  replies["learning/get"] = { ...policy, enabled: false };
+  await show();
+  expect(calls.some(({ path }) => path === automatic)).toBe(false);
+  replies["learning/get"] = policy;
+  replies[automatic] = { ...automation, revision: 2 };
+  await show("b");
+  expect(document.body.textContent).not.toContain(historyPosition);
+  expect(automaticSwitch()).toBeNull();
+  replies[automatic] = automation;
+  replies[available] = { ...models, connections: models.connections.slice(1) };
+  await show("c");
+  await click(automaticSwitch());
+  expect(button("确认开启")).toBeUndefined();
+  expect(configured()).toHaveLength(0);
+});
+
+it("discards old reads and confirmation when authorization changes in place", async () => {
+  const late = deferred<typeof automation>();
+  replies["learning/get"] = policy;
+  replies[automatic] = late.promise;
+  await show();
+  const key = spaceQueries(null, "a").learning.get.queryKey();
+  replies[automatic] = { revision: 2, sources: [{ ...conversation, captured: "17" }] };
+  await act(async () =>
+    client.setQueryData(key, (current) => (current ? { ...current, revision: 2 } : current)),
+  );
+  await settle();
+  late.resolve(automation);
+  await settle();
+  expect(document.body.textContent).not.toContain(historyPosition);
+  await click(automaticSwitch());
+  expect(button("确认开启")).toBeTruthy();
+  await act(async () =>
+    client.setQueryData(key, (current) =>
+      current ? { ...current, enabled: false, revision: 3 } : current,
+    ),
+  );
+  await settle();
+  expect(button("确认开启")).toBeUndefined();
+  expect(automaticSwitch()).toBeNull();
+  expect(configured()).toHaveLength(0);
+});
+
+it("keeps late writes and their refresh scoped to the original space", async () => {
+  const late = deferred<{ enabled: boolean }>();
+  replies["learning/get"] = policy;
+  replies[automatic] = automation;
+  replies[configure] = late.promise;
+  await show();
+  await click(automaticSwitch());
+  await click(button("确认开启"));
+  replies[automatic] = { revision: 1, sources: [{ ...conversation, captured: "19" }] };
+  await show("b");
+  late.resolve({ enabled: true });
+  await settle();
+  expect(configured().map((item) => item.space)).toEqual(["a"]);
+  expect(calls.filter((item) => item.path === automatic).map((item) => item.space)).toEqual([
+    "a",
+    "b",
+  ]);
+  expect(document.body.textContent).not.toContain(historyPosition);
+  expect(automaticSwitch()?.getAttribute("aria-checked")).toBe("false");
+});
+
+it.each([
+  ["CONFLICT", 409],
+  ["FORBIDDEN", 403],
+] as const)("rejects automation writes after %s", async (code, status) => {
+  replies["learning/get"] = policy;
+  replies[automatic] = automation;
+  replies[configure] = failure(code, status);
+  await show();
+  await click(automaticSwitch());
+  replies["learning/get"] = { ...policy, revision: 2, enabled: false };
+  await click(button("确认开启"));
+  expect(automaticSwitch()).toBeNull();
+  expect(document.body.textContent).toContain(
+    status === 409 ? "授权或预览范围已变更" : "只有组织所有者",
+  );
+});
+
+it("hides cached watermarks on read failure and requires a fresh confirmation after retry", async () => {
+  replies["learning/get"] = policy;
+  replies[automatic] = automation;
+  await show();
+  replies[automatic] = failure("INTERNAL_SERVER_ERROR", 500);
+  await click(button("刷新自动生成设置"));
+  expect(document.body.textContent).toContain("无法读取自动生成设置");
+  expect(document.body.textContent).not.toContain(historyPosition);
+  expect(automaticSwitch()).toBeNull();
+  replies[automatic] = automation;
+  await click(button("刷新自动生成设置"));
+  replies[configure] = failure("INTERNAL_SERVER_ERROR", 500);
+  await click(automaticSwitch());
+  await click(button("确认开启"));
+  expect(document.body.textContent).toContain("未能确认设置是否生效");
+  expect(automaticSwitch()?.getAttribute("aria-checked")).toBe("false");
+  await click(automaticSwitch());
+  expect(configured()).toHaveLength(1);
+  await click(button("Cancel"));
 });
