@@ -29,7 +29,9 @@ import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc"
 import { errorCode, errorText } from "../../../lib/query/user-error";
 import { useOrganizations } from "../../../lib/spaces/organizations";
 import { useEventListener } from "../../../lib/use-event-listener";
+import { LearningAssetsPanel } from "./LearningAssetsPanel";
 import { LearningCompilePreview } from "./LearningCompilePreview";
+import { LearningExtractCandidates } from "./LearningExtractCandidates";
 
 type Learning = RpcClient["learning"];
 type Policy = Awaited<ReturnType<Learning["get"]>>;
@@ -174,6 +176,7 @@ function LearningProgress({
   reloadPolicy: () => void;
 }) {
   const { revision } = policy;
+  const client = useQueryClient();
   const { t, i18n } = useLingui();
   const queries = useSpaceQueries();
   const options = queries.learning.progress.queryOptions();
@@ -256,19 +259,30 @@ function LearningProgress({
         </Table>
       )}
       {progress.isSuccess && !mismatch && model && eligible?.length ? (
-        <LearningCompilePreview
-          key={JSON.stringify([
-            revision,
-            policy.connectionId,
-            model,
-            eligible.map((item) => item.value),
-          ])}
-          sources={eligible}
-          revision={revision}
-          model={model}
-          refreshing={refreshing || progress.isFetching}
-          changed={changed}
-        />
+        <>
+          <LearningCompilePreview
+            key={JSON.stringify([
+              revision,
+              policy.connectionId,
+              model,
+              eligible.map((item) => item.value),
+            ])}
+            sources={eligible}
+            revision={revision}
+            model={model}
+            refreshing={refreshing || progress.isFetching}
+            changed={changed}
+          />
+          <LearningExtractCandidates
+            key={policy.connectionId}
+            sources={eligible}
+            revision={revision}
+            model={model}
+            refreshing={refreshing || progress.isFetching}
+            changed={changed}
+            onCreated={() => void client.invalidateQueries({ queryKey: queries.assets.key() })}
+          />
+        </>
       ) : null}
     </SettingsGroup>
   );
@@ -307,6 +321,7 @@ function LearningForm({
     connectionId: (policy ? policy.connectionId : available.selectedId) ?? "",
   }));
   const [preview, setPreview] = useState<Preview>();
+  const [showAssets, setShowAssets] = useState(false);
   const version = useRef(0);
   const connection = available.connections.find(({ id }) => id === draft.connectionId);
   const removed = policy && !available.connections.some(({ id }) => id === policy.connectionId);
@@ -526,6 +541,29 @@ function LearningForm({
           reloadPolicy={refresh}
           changed={changed}
         />
+      ) : null}
+      {policy?.enabled && available.canManage && !removed ? (
+        <>
+          <SettingsGroup title={t`资产审核`}>
+            <SettingsRow
+              label={t`候选与版本`}
+              description={t`查看提炼结果及证据。提交后由其他管理员审核，发布后才会进入公共目录。`}
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={refreshing || save.pending}
+                aria-expanded={showAssets}
+                onClick={() => setShowAssets(!showAssets)}
+              >
+                {showAssets ? t`收起候选` : t`查看候选`}
+              </Button>
+            </SettingsRow>
+          </SettingsGroup>
+          {showAssets && !save.pending && !refreshing ? (
+            <LearningAssetsPanel key={policy.revision} />
+          ) : null}
+        </>
       ) : null}
     </div>
   );

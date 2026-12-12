@@ -611,3 +611,34 @@ it("keeps a confirmed request in flight across a same-revision policy refresh", 
   expect(compileCalls()).toHaveLength(1);
   expect(button("预览下一页")).toBeTruthy();
 });
+
+it("creates private candidates separately from preview and refreshes the current review list", async () => {
+  replies["organizations/list"] = {
+    organizations: [{ id: "org", role: "admin", spaceIds: ["a"] }],
+  };
+  replies["assets/candidates"] = { items: [], nextCursor: null };
+  replies["learning/extract"] = {
+    kind: "conversation",
+    revision: 1,
+    status: "compiled",
+    nextCursor: null,
+    created: 1,
+    unchanged: 0,
+    restricted: 0,
+    supplemented: 0,
+  };
+  await ready();
+  await click(button("查看候选"));
+  const requests = () => calls.filter((call) => call.path === "assets/candidates");
+  expect(requests()).toHaveLength(1);
+  await click(button("生成候选"));
+  await click(button("确认发送并生成"));
+  expect(compileCalls()).toHaveLength(0);
+  expect(calls.filter((call) => call.path === "learning/extract")).toEqual([
+    { space: "a", path: "learning/extract", input: { ...compileInput, audience: "space" } },
+  ]);
+  expect(requests()).toHaveLength(2);
+  await click(button("暂停授权"));
+  expect(button("生成候选")).toBeUndefined();
+  expect(button("刷新候选")).toBeUndefined();
+});
