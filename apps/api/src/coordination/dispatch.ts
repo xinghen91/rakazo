@@ -41,6 +41,7 @@ export interface CoordinationDispatch {
   round: number;
   botId: string;
   idempotencyKey: string;
+  correction?: string;
 }
 
 const receipt = z.object({
@@ -119,7 +120,13 @@ function prepare(input: CoordinationDispatch) {
     )
     .map(({ id, description, test }) => ({ id, description, test }));
   // Only put this assignment's inputs on the shared board. The private brief stays in its draft.
-  const description = stableJsonValue({ node, facts, rules, predecessors });
+  const description = stableJsonValue({
+    node,
+    facts,
+    rules,
+    predecessors,
+    ...(input.correction ? { correction: input.correction } : {}),
+  });
   const planHash = digest(plan);
   const fingerprint = digest([
     rootTicketId,

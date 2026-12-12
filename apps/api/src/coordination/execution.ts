@@ -23,12 +23,21 @@ const historyItem = z.object({
   nodeKey: z.string().optional(),
   round: z.number().optional(),
   version: z.string().optional(),
+  reworkDigest: z.string().optional(),
   decision: z.enum(["accepted", "rejected"]).optional(),
   revision: z.number(),
   reason: z.string(),
   at: z.string(),
 });
 const progress = z.object({
+  retryPolicy: z
+    .object({
+      maxRetries: z.number().int().nonnegative(),
+      allowReassignment: z.boolean(),
+      minutes: z.number().int().positive(),
+      deadline: z.string().datetime(),
+    })
+    .optional(),
   history: z.array(historyItem),
   waiting: z.array(
     z.object({ nodeKey: z.string(), reason: z.string(), missing: z.array(z.string()) }),
@@ -64,6 +73,12 @@ export function transition(row: Row, log: Progress, input: Command) {
   const prior = log.history.find((entry) => entry.requestId === input.requestId);
   if (
     prior &&
+    !prior.reworkDigest &&
+    (action !== "start" ||
+      ("confirmed" in input &&
+        log.retryPolicy?.maxRetries === input.retryPolicy?.maxRetries &&
+        log.retryPolicy?.minutes === input.retryPolicy?.minutes &&
+        log.retryPolicy?.allowReassignment === input.retryPolicy?.allowReassignment)) &&
     prior.action === action &&
     prior.reason === reason &&
     prior.nodeKey === review?.nodeKey &&
@@ -89,6 +104,12 @@ export function transition(row: Row, log: Progress, input: Command) {
       "COORDINATION_CHANGED",
       { details: { revision: row.controlRevision || row.revision } },
     );
+  if ("confirmed" in input && input.retryPolicy) {
+    log.retryPolicy = {
+      ...input.retryPolicy,
+      deadline: new Date(Date.now() + input.retryPolicy.minutes * 60000).toISOString(),
+    };
+  }
   log.history.push({
     action,
     ...(review
@@ -167,6 +188,15 @@ export async function executionView(
       ...root,
       rootTicketId,
       phase: phase.parse(row.phase),
+      ...(log.retryPolicy
+        ? {
+            retryPolicy: {
+              maxRetries: log.retryPolicy.maxRetries,
+              allowReassignment: log.retryPolicy.allowReassignment,
+              deadline: log.retryPolicy.deadline,
+            },
+          }
+        : {}),
       revision: row.controlRevision,
       assignments,
       waiting: log.waiting,

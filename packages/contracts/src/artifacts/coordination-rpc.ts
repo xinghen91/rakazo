@@ -16,7 +16,30 @@ const command = z.strictObject({
   requestId: z.string().uuid(),
   revision: z.number().int().positive(),
 });
-export const StartCoordination = command.extend({ confirmed: z.literal(true) });
+const retryLimits = z.strictObject({
+  maxRetries: z.number().int().min(0).max(100),
+  allowReassignment: z.boolean(),
+});
+export const StartCoordination = command.extend({
+  confirmed: z.literal(true),
+  retryPolicy: retryLimits.extend({ minutes: z.number().int().min(1).max(525600) }).optional(),
+});
+export const ReworkCoordination = command.extend({
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+  planVersion: z.number().int().positive(),
+  nodeKey: Id,
+  round: z.number().int().positive(),
+  runId: Id,
+  cause: z.enum(["rejected", "failed", "stale"]),
+  version: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable(),
+  action: z.enum(["rework", "reassign"]),
+  botId: Id,
+  confirmed: z.literal(true),
+});
+export type ReworkCoordination = z.infer<typeof ReworkCoordination>;
 export type StartCoordination = z.infer<typeof StartCoordination>;
 export const ControlCoordination = command.extend({
   action: z.enum(["pause", "resume", "cancel", "dispatch"]),
@@ -33,6 +56,7 @@ export const ReviewCoordination = command.extend({
 export type ReviewCoordination = z.infer<typeof ReviewCoordination>;
 const execution = z.object({
   rootTicketId: Id.nullable(),
+  retryPolicy: retryLimits.extend({ deadline: IsoDate }).optional(),
   ref: z.string().nullable(),
   phase: z.enum(["active", "paused", "canceled"]),
   revision: z.number().int().positive(),
@@ -42,6 +66,8 @@ const execution = z.object({
       nodeKey: z.string(),
       round: z.number().int().positive(),
       ticketId: Id,
+      botId: Id.optional(),
+      runId: Id.optional(),
       ref: z.string(),
       botName: z.string().nullable(),
       status: RunStatus.nullable(),
@@ -171,6 +197,7 @@ export const coordinationRpc = {
       .input(z.strictObject({ id: Id, version: z.number().int().positive().optional() }))
       .output(delivery),
     confirmDelivery: oc.input(confirmation).output(delivery),
+    rework: oc.input(ReworkCoordination).output(draft),
     review: oc.input(ReviewCoordination).output(draft),
     start: oc.input(StartCoordination).output(draft),
     control: oc.input(ControlCoordination).output(draft),

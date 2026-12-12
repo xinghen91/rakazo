@@ -3,6 +3,7 @@ import type { RouterContext } from "../routes/context.js";
 import { coordinationDelivery } from "./delivery.js";
 import { coordinationDrafts } from "./drafts.js";
 import { applyCoordinationCommand } from "./launch.js";
+import { applyRework } from "./rework-command.js";
 
 export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
   const drafts = coordinationDrafts(deps.prisma, deps.artifacts, deps.coordinationPlanner);
@@ -15,6 +16,10 @@ export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
       confirmDelivery: procedures.confirmDelivery.handler(({ context, input }) =>
         coordinationDelivery(deps, context.actor, input),
       ),
+      rework: procedures.rework.handler(async ({ context, input }) => {
+        await applyRework(deps, context.actor, input);
+        return drafts.get(context.actor, input.id);
+      }),
       review: procedures.review.handler(async ({ context, input }) => {
         await applyCoordinationCommand(deps, context.actor, input);
         return drafts.get(context.actor, input.id);

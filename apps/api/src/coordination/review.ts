@@ -89,8 +89,10 @@ export async function inspectAssignments(
   artifacts: ArtifactStore,
   lock = false,
 ) {
-  const runIds = log.assignments.map((a) => a.runId);
-  const ticketIds = log.assignments.map((a) => a.ticketId);
+  // Historical rounds remain in the log. A late callback cannot provide evidence for a successor.
+  const current = [...new Map(log.assignments.map((item) => [item.nodeKey, item])).values()];
+  const runIds = current.map((a) => a.runId);
+  const ticketIds = current.map((a) => a.ticketId);
   if (lock && runIds.length) {
     await tx.$queryRaw`SELECT id FROM tickets WHERE "spaceId"=${scope.spaceId} AND id=ANY(${ticketIds}::text[]) ORDER BY id FOR SHARE`;
     await tx.$queryRaw`SELECT id FROM runs WHERE "spaceId"=${scope.spaceId} AND "userId"=${scope.userId}
@@ -152,7 +154,7 @@ export async function inspectAssignments(
   // Hash one assignment at a time to bound peak memory for large files.
   const assignments = [];
   const sources = new Map<string, CoordinationDeliveryInput["sources"][number]>();
-  for (const item of log.assignments) {
+  for (const item of current) {
     const { nodeKey, round, ticketId, ref } = item;
     const run = runs.find(
       (r) =>
@@ -269,6 +271,8 @@ export async function inspectAssignments(
       round,
       ticketId,
       ref,
+      botId: item.botId,
+      runId: item.runId,
       botName: run?.bot.name ?? null,
       status,
       evidence,

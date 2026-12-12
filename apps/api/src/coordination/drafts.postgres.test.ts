@@ -365,7 +365,17 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
           },
         });
     });
-    const start = await api.start({ id, revision: 1, confirmed: true, requestId: randomUUID() });
+    const initial = {
+      id,
+      revision: 1,
+      confirmed: true as const,
+      requestId: randomUUID(),
+      retryPolicy: { maxRetries: 1, minutes: 30, allowReassignment: true },
+    };
+    const start = await api.start(initial);
+    await expect(
+      api.start({ ...initial, retryPolicy: { ...initial.retryPolicy, maxRetries: 5 } }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
     const [stock, load] = start.execution!.assignments;
     expect([stock?.nodeKey, load?.nodeKey]).toEqual(["stock", "load"]);
     async function complete(ticketId: string, text: string) {
@@ -448,6 +458,87 @@ describe.skipIf(!enabled)("private coordination drafts (PostgreSQL)", () => {
       reason: "Missing date",
     });
     expect(reject.decisions.final?.status).toBe("rejected");
+    const attempt = reject.execution!.assignments[2]!;
+    const alternative = [stock!, load!].find((a) => a.botId !== attempt.botId)!;
+    const redo = {
+      id,
+      revision: reject.execution!.revision,
+      requestId: randomUUID(),
+      confirmed: true as const,
+      planVersion: 1,
+      round: attempt.round,
+      nodeKey: attempt.nodeKey,
+      runId: attempt.runId!,
+      action: "reassign" as const,
+      cause: "rejected" as const,
+      version: attempt.evidence!.version,
+      botId: alternative.botId!,
+      reason: "Include the shipping date",
+    };
+    await expect(api.rework({ ...redo, runId: stock!.runId! })).rejects.toMatchObject({
+      code: "COORDINATION_REWORK_BLOCKED",
+    });
+    const effect = await runAsTenant(actor, () =>
+      db.prisma.externalEffect.create({
+        data: {
+          spaceId,
+          runId: attempt.runId!,
+          kind: "pending_review",
+          idempotencyKey: randomUUID(),
+          status: "intended",
+          request: {},
+        },
+      }),
+    );
+    await expect(api.rework(redo)).rejects.toMatchObject({ code: "COORDINATION_REWORK_BLOCKED" });
+    await runAsTenant(actor, () => db.prisma.externalEffect.delete({ where: { id: effect.id } }));
+    const [retried, replayed] = await Promise.all([api.rework(redo), api.rework(redo)]);
+    const replacement = retried.execution!.assignments[2]!;
+    expect(replacement).toMatchObject({ round: 2, status: "queued", botId: alternative.botId });
+    expect(retried.execution!.assignments).toHaveLength(3);
+    expect(retried.execution!.retryPolicy).toEqual(start.execution!.retryPolicy);
+    expect(replayed.execution!.assignments[2]!.runId).toBe(replacement.runId);
+    expect(replacement.runId).not.toBe(attempt.runId);
+    await expect(api.rework({ ...redo, reason: "Different correction" })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    const retryTicket = await runAsTenant(actor, () =>
+      db.prisma.ticket.findUniqueOrThrow({ where: { id: replacement.ticketId } }),
+    );
+    expect(JSON.stringify(retryTicket)).toContain(redo.reason);
+    await complete(replacement.ticketId, "Friday");
+    const nextRound = (await api.get({ id })).execution!;
+    await expect(
+      api.review({
+        ...check,
+        nodeKey: "final",
+        round: 1,
+        version: attempt.evidence!.version,
+        requestId: randomUUID(),
+        revision: nextRound.revision,
+      }),
+    ).rejects.toMatchObject({ kind: "CONFLICT" });
+    const latest = nextRound.assignments[2]!;
+    const secondReject = await api.review({
+      ...check,
+      nodeKey: "final",
+      round: 2,
+      version: latest.evidence!.version,
+      requestId: randomUUID(),
+      revision: nextRound.revision,
+      decision: "rejected",
+    });
+    await expect(
+      api.rework({
+        ...redo,
+        requestId: randomUUID(),
+        round: 2,
+        action: "rework",
+        revision: secondReject.execution!.revision,
+        runId: latest.runId!,
+        version: latest.evidence!.version,
+      }),
+    ).rejects.toMatchObject({ code: "COORDINATION_REWORK_BLOCKED" });
     await runAsTenant(actor, () => db.prisma.message.delete({ where: { id: message } }));
     const stale = await api.get({ id });
     expect(stale.execution?.assignments[0]?.review).toBe("stale");

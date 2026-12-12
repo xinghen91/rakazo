@@ -103,9 +103,9 @@ async function releaseReady(
     if (node.joinChildren)
       for (const child of plan.nodes)
         if (child.parent === node.key && child.required !== false) needs.add(child.key);
-    const accepted = log.assignments.filter(
-      (a) => needs.has(a.nodeKey) && evaluation.accepted.includes(a.nodeKey),
-    );
+    const accepted = [
+      ...new Map(log.assignments.map((item) => [item.nodeKey, item])).values(),
+    ].filter((a) => needs.has(a.nodeKey) && evaluation.accepted.includes(a.nodeKey));
     const inputVersions = Object.fromEntries(accepted.map((a) => [a.nodeKey, a.review!.version]));
     const predecessorRunIds = Object.fromEntries(accepted.map((a) => [a.nodeKey, a.runId]));
     const key = [scope.spaceId, rootTicketId, planVersion, node.key, round];

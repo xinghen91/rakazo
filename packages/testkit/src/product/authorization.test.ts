@@ -886,6 +886,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
         },
       ],
       ["coordination/review"],
+      ["coordination/rework"],
       [
         "coordination/start",
         {

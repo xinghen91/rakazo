@@ -19,6 +19,7 @@ export type {
   ReviewCoordination,
   StartCoordination,
 } from "./artifacts/coordination-rpc.js";
+export { ReworkCoordination } from "./artifacts/coordination-rpc.js";
 export * from "./artifacts/document-library.js";
 export * from "./artifacts/image-markup.js";
 export * from "./artifacts/mail.js";
