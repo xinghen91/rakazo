@@ -18,6 +18,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
+import { useReducer } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
@@ -35,6 +36,7 @@ export function WorkspaceShellLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [, refreshSelection] = useReducer((value: number) => value + 1, 0);
   const queries = useSpaceQueries();
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
   const inboxStats = useQuery(queries.inbox.stats.queryOptions());
@@ -55,7 +57,10 @@ export function WorkspaceShellLayout() {
 
   function switchSpace(nextSpaceId: string) {
     if (!nextSpaceId || nextSpaceId === activeSpaceId) return;
-    selectSpace(nextSpaceId);
+    if (!selectSpace(nextSpaceId)) return;
+    // Empty boards in two different spaces can have identical cached data.
+    // A selection must still refresh the shell and reset space-specific forms.
+    refreshSelection();
     void queryClient.invalidateQueries();
   }
 
@@ -184,7 +189,7 @@ export function WorkspaceShellLayout() {
       </aside>
 
       <div className="rk-workspace-main">
-        <Outlet />
+        <Outlet key={activeSpaceId} context={activeSpaceId} />
       </div>
     </div>
   );

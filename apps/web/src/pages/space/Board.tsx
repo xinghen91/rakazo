@@ -32,7 +32,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
@@ -131,7 +131,8 @@ export function BoardPage() {
       chosen?.fields.some(
         ({ key, kind }) => kind === "member" && columns.includes(`field:${key}`),
       ));
-  const workspaceId = selectedSpaceId() ?? tickets[0]?.spaceId;
+  const shellSpace = useOutletContext<string | null>();
+  const workspaceId = shellSpace || selectedSpaceId() || tickets[0]?.spaceId;
   const typeMemberOptions = useQuery(
     queries.spaces.members.list.queryOptions({
       input: showMembers && workspaceId ? { spaceId: workspaceId } : skipToken,
