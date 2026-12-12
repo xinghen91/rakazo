@@ -19,6 +19,7 @@ import {
   prepareApiInstall,
   verifyMcpInstall,
 } from "./installed-connectors.js";
+import { installedMcpAssignments, linkedMcpInstall } from "./installed-mcp.test-support.js";
 
 describe("MCP source presets", () => {
   it("stores an open-URL preset as a custom bearer source", () => {
@@ -2471,7 +2472,7 @@ describe("installed MCP sessions last for a whole run", () => {
     };
     return {
       fetch,
-      install,
+      install: linkedMcpInstall(install),
       initializations: () => initializations,
       toolCalls,
       deletes,
@@ -2480,6 +2481,7 @@ describe("installed MCP sessions last for a whole run", () => {
 
   function providerFor(server: ReturnType<typeof statefulMcpServer>) {
     const prisma = {
+      ...installedMcpAssignments([server.install]),
       spacePolicy: { findUnique: async () => null },
       capabilityInstall: {
         findFirst: vi.fn().mockResolvedValue(server.install),
@@ -2497,6 +2499,7 @@ describe("installed MCP sessions last for a whole run", () => {
     const context = {
       spaceId: "space-1",
       userId: "user-1",
+      botId: "bot-1",
       runId,
       signal: controller.signal,
     } as never;
@@ -2654,7 +2657,7 @@ describe("installed MCP sessions last for a whole run", () => {
 
 describe("an installed source whose tools cannot be listed", () => {
   const publicResolver = async () => [{ address: "203.0.113.10", family: 4 as const }];
-  const mcpInstall = {
+  const mcpInstall = linkedMcpInstall({
     id: "mcp-down",
     kind: "mcp",
     name: "Team Gateway",
@@ -2662,7 +2665,7 @@ describe("an installed source whose tools cannot be listed", () => {
     secretId: null,
     createdAt: new Date(0),
     config: { preset: "custom", auth: { type: "none" } },
-  };
+  });
   const apiInstall = {
     id: "api-up",
     kind: "api",
@@ -2704,6 +2707,7 @@ describe("an installed source whose tools cannot be listed", () => {
     });
     const provider = new InstalledConnectorProvider(
       {
+        ...installedMcpAssignments([mcpInstall]),
         spacePolicy: { findUnique: async () => null },
         capabilityInstall: {
           findMany: vi.fn().mockResolvedValue([mcpInstall, apiInstall]),
@@ -2717,7 +2721,7 @@ describe("an installed source whose tools cannot be listed", () => {
   }
 
   function context(signal = new AbortController().signal) {
-    return { spaceId: "space-1", userId: "user-1", signal } as never;
+    return { spaceId: "space-1", userId: "user-1", botId: "bot-1", signal } as never;
   }
 
   it("keeps the other tools and tells the model the source is unavailable", async () => {
@@ -2745,13 +2749,16 @@ describe("an installed source whose tools cannot be listed", () => {
   });
 
   it("keeps two unavailable sources with one name within the tool name limit", async () => {
-    const installs = ["k1", "k2"].map((suffix) => ({
-      ...mcpInstall,
-      id: `c0000000000000000000000${suffix}`,
-      name: "Customer Relationship Gateway",
-    }));
+    const installs = ["k1", "k2"].map((suffix) =>
+      linkedMcpInstall({
+        ...mcpInstall,
+        id: `c0000000000000000000000${suffix}`,
+        name: "Customer Relationship Gateway",
+      }),
+    );
     const lister = new InstalledConnectorProvider(
       {
+        ...installedMcpAssignments(installs),
         spacePolicy: { findUnique: async () => null },
         capabilityInstall: { findMany: vi.fn().mockResolvedValue(installs) },
       } as never,

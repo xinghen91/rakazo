@@ -10,7 +10,9 @@ export type McpToolOutcome =
 
 export class McpApprovalConnectionChanged extends Error {
   constructor() {
-    super("MCP connection changed before the call could run");
+    super(
+      "MCP connection or tool access changed. Refresh the tool list and check permissions in MCP settings.",
+    );
   }
 }
 

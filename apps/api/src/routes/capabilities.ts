@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import {
-  applyMcpSourcePreset,
   createPluginMarketplace,
   installsInPart,
   isTransientFetchError,
@@ -9,7 +8,6 @@ import {
   prepareApiInstall,
   prepareGraphqlInstall,
   previewPluginInstall,
-  verifyMcpInstall,
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { ConnectionSetupError, spaceToolKey } from "@rakazo/contracts";
@@ -35,6 +33,7 @@ import {
 } from "@rakazo/db";
 import { requireAdmin } from "../auth/admins.js";
 import { searchIntegrationCatalog } from "../integrations/integration-catalog.js";
+import { installMcpSource } from "../integrations/mcp-installs.js";
 import { assertMcpRemoteEndpoint, mayUsePrivateEndpoint } from "../integrations/mcp-servers.js";
 import {
   installConfig,
@@ -77,7 +76,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
       if (existing.organizationId && existing.organizationId !== managedId) {
         throw new OrganizationAdminRequiredError();
       }
-      if (existing.kind === "plugin") {
+      if (existing.kind === "plugin" || existing.kind === "mcp") {
         const servers = await tx.mcpServer.findMany({
           where: { installId: existing.id },
           select: { id: true, secretId: true, organizationId: true },
@@ -85,7 +84,8 @@ export function capabilitiesRoutes(ctx: RouterContext) {
         for (const server of servers) {
           notify.push(...(await removeMcpServerInTransaction(tx, actor, server)));
         }
-        await tx.agentSkill.deleteMany({ where: { installId: existing.id } });
+        if (existing.kind === "plugin")
+          await tx.agentSkill.deleteMany({ where: { installId: existing.id } });
       }
       await tx.capabilityInstall.delete({ where: { id: existing.id } });
       if (existing.secretId) {
@@ -234,16 +234,29 @@ export function capabilitiesRoutes(ctx: RouterContext) {
           });
         }
         if (input.kind === "mcp") {
-          ({ source, config } = applyMcpSourcePreset(source, config));
-          const verified = await verifyMcpInstall({
-            source,
-            config,
-            credential,
-            signal: context.signal,
-            remote: deps.remoteConnectors,
-            allowPrivateEndpoint: mayUsePrivateEndpoint(deps),
-          });
-          config = verified.config;
+          const row = await installMcpSource(
+            deps,
+            context.actor,
+            {
+              name: input.name,
+              source,
+              config,
+              credential,
+            },
+            context.signal,
+          );
+          return {
+            id: row.id,
+            kind: input.kind,
+            name: row.name,
+            source: row.source,
+            version: row.version,
+            digest: row.digest,
+            secretConfigured: Boolean(row.secretId),
+            config: installConfig(row),
+            availability: spaceAvailability(row),
+            createdAt: row.createdAt.toISOString(),
+          };
         }
         if (input.kind === "api") {
           const prepared = await prepareApiInstall({

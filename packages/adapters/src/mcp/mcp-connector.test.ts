@@ -7,6 +7,7 @@ import {
   ServerError,
   TooManyRequestsError,
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
+import { SecretNotFoundError } from "@rakazo/adapter-kit";
 import { deferred, flush } from "@rakazo/core/test-async";
 import { createLogger, createTestSink, getLogger, installLogger } from "@rakazo/logging";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -93,6 +94,7 @@ function mcpFetch(
     serverName?: string;
     /** Tool requests to answer 404, as a server that expired the session. */
     sessionNotFound?: number;
+    expireOnCallOnly?: boolean;
     /** Overrides the 404 with another rejection, e.g. the SDK's 400 after a restart. */
     sessionNotFoundResponse?: { status: number; body: string };
     rejectedRequests?: string[];
@@ -133,7 +135,8 @@ function mcpFetch(
       params?: { name?: string; arguments?: unknown };
     };
     if (
-      (message.method === "tools/call" || message.method === "tools/list") &&
+      (message.method === "tools/call" ||
+        (!state.expireOnCallOnly && message.method === "tools/list")) &&
       state.sessionNotFound
     ) {
       state.sessionNotFound -= 1;
@@ -197,6 +200,267 @@ function mcpFetch(
     return new Response(null, { status: 202 });
   });
 }
+
+describe.each(["direct", "installed"] as const)("%s MCP access", (path) => {
+  function inventory() {
+    const install = {
+      id: "inventory",
+      name: "Inventory",
+      kind: "mcp",
+      userId: "u1",
+      source: SERVER.endpoint,
+      secretId: "fixture",
+      mcpServers: [{ id: SERVER.id }],
+      config: { auth: { type: "bearer" } },
+    };
+    const server = {
+      ...SERVER,
+      name: install.name,
+      enabled: true,
+      userId: install.userId,
+      installId: path === "installed" ? install.id : null,
+      secretId: install.secretId as string | null,
+    };
+    const access = {
+      allowed: ["stock"],
+      credential: "fixture-value",
+      rejected: false,
+      onList: () => {},
+    };
+    const state = {
+      failNext: false,
+      initializations: 0,
+      calls: [] as string[],
+      tools: ["stock", "order"].map((name) => ({
+        name,
+        annotations: { readOnlyHint: name === "stock" },
+        inputSchema: { type: "object" },
+      })),
+      callResult: { content: [{ type: "text", text: "12 units" }] } as Record<string, unknown>,
+    };
+    const fetch = mcpFetch(state);
+    const network = {
+      ...TEST_NETWORK,
+      fetch: async (input: string | URL | Request, init?: RequestInit) => {
+        const request = new Request(input, init);
+        if (request.method === "POST") {
+          const { method } = await request.json();
+          if (method === "tools/list") access.onList();
+          if (access.rejected) return new Response("private response", { status: 401 });
+        }
+        return fetch(input, init);
+      },
+    };
+    const assignments = ({ where }: { where: { botId: string; server: { enabled?: boolean } } }) =>
+      where.botId === ASSIGNMENT.botId && where.server.enabled === server.enabled
+        ? [
+            {
+              ...ASSIGNMENT,
+              server: { ...server },
+              allowAllTools: false,
+              allowedTools: [...access.allowed],
+            },
+          ]
+        : [];
+    const prisma = {
+      spacePolicy: { findUnique: async () => null },
+      botMcpServer: {
+        findMany: async (query: Parameters<typeof assignments>[0]) => assignments(query),
+        findFirst: async (query: Parameters<typeof assignments>[0]) =>
+          assignments(query)[0] ?? null,
+      },
+      mcpServer: NO_SHARED_SERVERS,
+      capabilityInstall: {
+        findMany: async () => [install],
+        findFirst: async () => install,
+      },
+      secret: { findFirst: async () => ({ id: install.secretId, ciphertext: "fake" }) },
+    };
+    const secrets = {
+      load: async () => {
+        if (!access.credential) throw new SecretNotFoundError();
+        return path === "direct"
+          ? JSON.stringify({ secret: access.credential })
+          : access.credential;
+      },
+    };
+    const provider =
+      path === "direct"
+        ? new McpConnector(prisma as never, secrets as never, { network })
+        : new InstalledConnectorProvider(prisma as never, secrets as never, network);
+    const context = (botId = "bot-1") =>
+      ({
+        botId,
+        userId: "u1",
+        spaceId: "w1",
+        runId: "run",
+        signal: new AbortController().signal,
+      }) as never;
+    const list = (botId?: string) => provider.discoverTools(context(botId));
+    const call = async (tool: Awaited<ReturnType<typeof list>>[number], botId?: string) => {
+      const events = [];
+      for await (const event of provider.execute(
+        { tool: tool.name, args: {}, route: tool.route, executionId: "check" },
+        context(botId),
+      ))
+        events.push(event);
+      return events;
+    };
+    return { access, server, install, state, list, call, close: () => provider.close() };
+  }
+
+  it("allows a read only for its assigned agent and enforces disable, re-enable and revocation on the same run", async () => {
+    const { access, server, state, list, call, close } = inventory();
+    try {
+      expect(await list("bot-2")).toEqual([]);
+      const tools = await list();
+      expect(tools).toMatchObject([{ readOnly: true, route: { toolName: "stock" } }]);
+      const read = tools[0]!;
+      expect(await call(read)).toMatchObject([
+        { type: "result", data: { content: [{ text: "12 units" }] } },
+      ]);
+      const denied = [{ type: "error", message: expect.stringMatching(/MCP settings/i) }];
+      expect(await call(read, "bot-2")).toMatchObject(denied);
+      expect(await call({ ...read, route: { ...read.route!, toolName: "order" } })).toMatchObject(
+        denied,
+      );
+      server.enabled = false;
+      expect(await list()).toEqual([]);
+      expect(await call(read)).toMatchObject(denied);
+      server.enabled = true;
+      server.revision++;
+      expect(await call(read)).toMatchObject([
+        { type: "error", message: expect.stringMatching(/refresh/i) },
+      ]);
+      const [again] = await list();
+      expect(await call(again!)).toMatchObject([{ type: "result" }]);
+      access.allowed = [];
+      expect(await list()).toEqual([]);
+      expect(await call(again!)).toMatchObject(denied);
+      expect(state.calls).toEqual(["stock", "stock"]);
+      expect(state.initializations).toBe(2);
+    } finally {
+      await close();
+    }
+  });
+
+  it("refuses a cached route when the tool disappears or access changes during listing", async () => {
+    const { access, state, list, call, close } = inventory();
+    try {
+      const [read] = await list();
+      const stock = state.tools.shift()!;
+      expect(await call(read!)).toMatchObject([
+        { type: "error", message: expect.stringMatching(/refresh/i) },
+      ]);
+      state.tools.push(stock);
+      stock.annotations.readOnlyHint = false;
+      expect(await call(read!)).toMatchObject([
+        { type: "error", message: expect.stringMatching(/refresh/i) },
+      ]);
+      stock.annotations.readOnlyHint = true;
+      access.onList = () => {
+        access.allowed = [];
+      };
+      expect(await call(read!)).toMatchObject([{ type: "error" }]);
+      expect(state.calls).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("does not resume a suspended tool after revocation", async () => {
+    const { access, state, list, call, close } = inventory();
+    try {
+      const [read] = await list();
+      state.callResult = { resultType: "input_required", requestState: "paused" };
+      access.onList = () => {
+        if (state.calls.length) access.allowed = [];
+      };
+      expect(await call(read!)).toMatchObject([
+        { type: "error", message: expect.stringMatching(/MCP settings/i) },
+      ]);
+      expect(state.calls).toEqual(["stock"]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("retires a rejected session and gives a safe recovery step before a fresh call", async () => {
+    const { access, state, list, call, close } = inventory();
+    try {
+      const [read] = await list();
+      access.rejected = true;
+      const result = await call(read!);
+      expect(result).toMatchObject([
+        { type: "error", message: expect.stringMatching(/reconnect.*MCP settings/i) },
+      ]);
+      expect(JSON.stringify(result)).not.toMatch(/private response|fixture-value/);
+      access.rejected = false;
+      expect(await call(read!)).toMatchObject([{ type: "result" }]);
+      expect(state.initializations).toBe(2);
+      expect(state.calls).toEqual(["stock"]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("rejects a missing credential and a rotation during the final listing", async () => {
+    const { access, state, list, call, close } = inventory();
+    try {
+      const [read] = await list();
+      access.onList = () => {
+        access.credential = "replacement";
+      };
+      expect(await call(read!)).toMatchObject([
+        { type: "error", message: expect.stringMatching(/refresh/i) },
+      ]);
+      access.credential = "";
+      expect(await call(read!)).toMatchObject([
+        { type: "error", message: expect.stringMatching(/reconnect.*MCP settings/i) },
+      ]);
+      expect(state.calls).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+
+  if (path === "direct") {
+    it("never retries an authenticated route anonymously after the credential is removed", async () => {
+      const { server, state, list, call, close } = inventory();
+      try {
+        const [read] = await list();
+        server.secretId = null;
+        const blocked = [
+          { type: "error", message: expect.stringMatching(/reconnect.*MCP settings/i) },
+        ];
+        expect(await call(read!)).toMatchObject(blocked);
+        expect(await call(read!)).toMatchObject(blocked);
+        expect(state.calls).toEqual([]);
+        expect(state.initializations).toBe(1);
+      } finally {
+        await close();
+      }
+    });
+  }
+
+  if (path === "installed") {
+    it("requires one matching server", async () => {
+      const { install, state, list, call, close } = inventory();
+      try {
+        const [read] = await list();
+        install.mcpServers.push({ id: "other" });
+        expect(await list()).toEqual([]);
+        expect(await call(read!)).toMatchObject([{ type: "error" }]);
+        install.mcpServers = [];
+        expect(await list()).toEqual([]);
+        expect(await call(read!)).toMatchObject([{ type: "error" }]);
+        expect(state.calls).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+});
 
 describe("MCP connector session cache", () => {
   it.each([
@@ -3075,6 +3339,7 @@ describe("MCP connector session cache", () => {
       calls: [] as string[],
       sessionNotFound: 0,
       rejectedRequests: [] as string[],
+      expireOnCallOnly: true,
     };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
@@ -3274,7 +3539,8 @@ describe("MCP connector session cache", () => {
       spacePolicy: { findUnique: async () => null },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([assignment]),
-        findFirst: vi.fn().mockResolvedValue(assignment),
+        // The assignment includes the same current server row as the secret lookup.
+        findFirst: async () => ({ ...assignment, server: { ...SERVER, secretId: current } }),
       },
       mcpServer: { ...NO_SHARED_SERVERS, findFirst: vi.fn(async () => ({ secretId: current })) },
       secret: {
@@ -3361,7 +3627,7 @@ describe("MCP connector session cache", () => {
         ).rejects.toThrow(
           scenario === "changed configuration"
             ? "MCP server changed while connecting"
-            : "Secret changed during MCP connection; retry",
+            : /credentials.*reconnect/i,
         );
         expect(prisma.mcpServer.findFirst).toHaveBeenCalledWith(
           expect.objectContaining({ where: expect.objectContaining({ revision: 1 }) }),
@@ -3375,7 +3641,12 @@ describe("MCP connector session cache", () => {
   );
 
   it("retries concurrent calls on an expired session without closing in-flight requests", async () => {
-    const state = { failNext: false, initializations: 0, calls: [] as string[] };
+    const state = {
+      failNext: false,
+      initializations: 0,
+      calls: [] as string[],
+      tools: ["first", "second"].map((name) => ({ name, inputSchema: { type: "object" } })),
+    };
     const fetch = mcpFetch(state);
     const bothStarted = deferred();
     const reconnected = deferred();
@@ -3442,7 +3713,13 @@ describe("MCP connector session cache", () => {
   });
 
   it("lets a running call finish when another run's discovery times out on its session", async () => {
-    const state = { failNext: false, initializations: 0, calls: [] as string[], ttlMs: 0 };
+    const state = {
+      failNext: false,
+      initializations: 0,
+      calls: [] as string[],
+      ttlMs: 0,
+      tools: [{ name: "slow", inputSchema: { type: "object" } }],
+    };
     const fetch = mcpFetch(state);
     let lists = 0;
     const callArrived = deferred();
@@ -3456,7 +3733,7 @@ describe("MCP connector session cache", () => {
           callArrived.resolve();
           await callReleased.promise;
         }
-        if (message.method === "tools/list" && ++lists === 2) {
+        if (message.method === "tools/list" && ++lists === 3) {
           // The server stops answering tools/list.
           await listReleased.promise;
           return new Response(null, { status: 202 });
@@ -3663,7 +3940,7 @@ describe("MCP connector tool list cache", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lists a session's tools once across runs, lookups and calls", async () => {
+  it("caches discovery across runs and lookups but refreshes before dispatch", async () => {
     const state: Parameters<typeof mcpFetch>[0] = {
       failNext: false,
       initializations: 0,
@@ -3678,7 +3955,7 @@ describe("MCP connector tool list cache", () => {
       ).toMatchObject({ call: { tool: "mcp__demo__echo" } });
       expect(await call(connector)).toContainEqual(expect.objectContaining({ type: "result" }));
       expect(state.calls).toEqual(["echo"]);
-      expect(state.lists).toBe(1);
+      expect(state.lists).toBe(2);
     } finally {
       await connector.close();
     }
@@ -3781,7 +4058,7 @@ describe("MCP connector tool list cache", () => {
         "mcp__demo__echo",
         "mcp__demo__added",
       ]);
-      expect(state.lists).toBe(2);
+      expect(state.lists).toBe(3);
     } finally {
       await connector.close();
     }
@@ -4300,7 +4577,9 @@ describe("MCP connector stdio credential files", () => {
       launches.push({ env, files });
       await connect?.();
     });
-    vi.spyOn(McpSession.prototype, "listTools").mockResolvedValue({ tools: [] });
+    vi.spyOn(McpSession.prototype, "listTools").mockResolvedValue({
+      tools: [{ name: "read", inputSchema: { type: "object" } }],
+    });
     vi.spyOn(McpSession.prototype, "close").mockImplementation(async (afterClose) => {
       await afterClose?.();
     });
@@ -4910,7 +5189,7 @@ it("does not dispatch scoped actions on a replacement session", async () => {
     ))
       result.push(event);
     expect(result).toMatchObject([
-      { type: "error", message: "MCP connection changed before the call could run" },
+      { type: "error", message: expect.stringMatching(/connection.*changed.*refresh/i) },
     ]);
     expect(toolResult).not.toHaveBeenCalled();
   } finally {
@@ -4946,7 +5225,7 @@ it("refuses dispatch when an organization connection changes during session sele
     ))
       events.push(event);
     expect(events).toEqual([
-      { type: "error", message: "MCP connection changed before the call could run" },
+      { type: "error", message: expect.stringMatching(/connection.*changed.*refresh/i) },
     ]);
     expect(toolResult).not.toHaveBeenCalled();
   } finally {

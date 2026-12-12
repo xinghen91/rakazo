@@ -303,10 +303,7 @@ export function mcpCallTimeoutError(limit: Record<string, number | undefined>): 
   return new McpError(ErrorCode.RequestTimeout, "Request timed out", limit);
 }
 
-type InFlightCall = {
-  owner: string;
-  source: string;
-  ask?: ToolAsk;
+type InFlightCall = McpCallAsker & {
   clock?: McpCallClock;
   /** Ends when the call does: its question closes with it. */
   signal?: AbortSignal;
@@ -332,7 +329,7 @@ export class McpElicitationRouter {
 
   install(client: Client): void {
     client.setRequestHandler(ElicitRequestSchema, (request, extra) =>
-      this.answer(request.params as FormParams, extra.signal),
+      this.answer(request.params as FormParams, extra.signal, true),
     );
   }
 
@@ -345,7 +342,11 @@ export class McpElicitationRouter {
   }
 
   /** Answers one question, from a server's request or from a call's `inputRequests`. */
-  async answer(params: FormParams, signal: AbortSignal): Promise<ElicitResult> {
+  async answer(
+    params: FormParams,
+    signal: AbortSignal,
+    serverRequest = false,
+  ): Promise<ElicitResult> {
     let calls = [...this.calls];
     if (new Set(calls.map((call) => call.owner)).size > 1) {
       const origin = askingOwner.getStore();
@@ -378,7 +379,17 @@ export class McpElicitationRouter {
       )) ?? {
         action: "cancel",
       };
-      if (answer.action === "accept") return { action: "accept", content: answer.values };
+      if (answer.action === "accept") {
+        // A server-initiated question resumes the operation directly, without a second tools/call.
+        if (serverRequest) {
+          try {
+            await Promise.all(calls.map((call) => call.beforeResume?.()));
+          } catch {
+            return decline("access_changed");
+          }
+        }
+        return { action: "accept", content: answer.values };
+      }
       return { action: answer.action };
     } finally {
       callsEnded.stop();
@@ -393,6 +404,7 @@ export interface McpCallAsker {
   owner: string;
   source: string;
   ask?: ToolAsk;
+  beforeResume?: () => Promise<void>;
 }
 
 /** Longest wait the SDK's own timer takes; past it a timer fires at once. The call's clock and
@@ -460,6 +472,7 @@ export async function callMcpToolAsking(
     owner,
     source: options.asker?.source ?? "",
     ask: options.asker?.ask,
+    beforeResume: options.asker?.beforeResume,
     clock,
     signal: callSignal,
   });
@@ -469,6 +482,7 @@ export async function callMcpToolAsking(
     return await askingOwner.run(owner, async () => {
       let params: typeof request & { requestState?: string; inputResponses?: unknown } = request;
       for (let round = 1; ; round += 1) {
+        if (round > 1) await options.asker?.beforeResume?.();
         const result = await client.callTool(params, CallRoundResultSchema, {
           signal,
           timeout: NO_SDK_TIMEOUT_MS,

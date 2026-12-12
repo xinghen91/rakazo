@@ -67,6 +67,7 @@ function call(
   server: ReturnType<typeof gateway>,
   ask: ToolAsk | undefined,
   pool?: RemoteMcpSessionCache,
+  beforeResume?: () => Promise<void>,
 ) {
   return callRemoteMcpTool(
     {
@@ -75,7 +76,7 @@ function call(
       resolveHostname: publicResolver,
       longToolCalls: true,
       elicitation: true,
-      asker: { owner: "run-1", source: "Gateway", ask },
+      asker: { owner: "run-1", source: "Gateway", ask, beforeResume },
       ...(pool ? { sessionPool: pool, sessionScope: "run-1", sessionRunId: "run-1" } : {}),
     },
     "guarded",
@@ -121,6 +122,22 @@ describe("MCP elicitation", () => {
       action: "accept",
       content: { approve: true },
     });
+  });
+
+  it("withholds an accepted answer if access changed during the server's question", async () => {
+    let allowed = true;
+    const result = await call(
+      open(),
+      async () => {
+        allowed = false;
+        return { action: "accept", values: { approve: true } };
+      },
+      undefined,
+      async () => {
+        if (!allowed) throw new Error("revoked");
+      },
+    );
+    expect(JSON.parse(answerOf(result))).toEqual({ action: "decline" });
   });
 
   it("sends a decline", async () => {

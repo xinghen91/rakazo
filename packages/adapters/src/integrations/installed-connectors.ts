@@ -7,15 +7,30 @@ import type {
   ConnectorTool,
   SecretStore,
 } from "@rakazo/adapter-kit";
+import { SecretNotFoundError } from "@rakazo/adapter-kit";
 import { ConnectionSetupError } from "@rakazo/contracts";
 import { cancelResponseBody, MCP_SOURCE_PRESETS } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { allowedCapabilityInstallWhere, availableInSpace, itemSecretIn } from "@rakazo/db";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { readMcpApp } from "../mcp/mcp-app.js";
-import { mcpContinuationApproval } from "../mcp/mcp-tool-permissions.js";
-import type { RemoteTransportDependencies, RemoteUrlPolicy } from "../mcp/remote-mcp.js";
+import { McpApprovalConnectionChanged } from "../mcp/mcp-action-approval.js";
+import { mcpToolAppResourceUri, readMcpApp } from "../mcp/mcp-app.js";
+import { mcpAuthorizationFailure } from "../mcp/mcp-oauth-errors.js";
+import {
+  currentMcpAssignment,
+  hasMcpTools,
+  MCP_ACCESS_DENIED,
+  mcpActor,
+  mcpContinuationApproval,
+  mcpToolAllowed,
+  mcpToolRevision,
+} from "../mcp/mcp-tool-permissions.js";
+import type {
+  RemoteMcpOptions,
+  RemoteTransportDependencies,
+  RemoteUrlPolicy,
+} from "../mcp/remote-mcp.js";
 import {
   assertSafeRemoteUrl,
   callRemoteMcpTool,
@@ -139,7 +154,17 @@ type InstalledRow = {
   source: string;
   secretId: string | null;
   config: unknown;
+  userId: string | null;
+  mcpServers: { id: string }[];
 };
+
+const linkedServers = { mcpServers: { select: { id: true }, take: 2 } } as const;
+
+type InstalledMcpGrant = NonNullable<Awaited<ReturnType<typeof currentMcpAssignment>>>;
+
+function installRevision(grant: InstalledMcpGrant) {
+  return JSON.stringify([grant.server.id, grant.server.revision]);
+}
 
 export type RemoteConnectorDependencies = RemoteTransportDependencies;
 type RemoteRequestPolicy = RemoteConnectorDependencies & RemoteUrlPolicy;
@@ -171,6 +196,7 @@ export class InstalledConnectorProvider implements ConnectorProvider {
   private mcpSessionOptions(
     context: AdapterContext,
     install: Pick<InstalledRow, "id">,
+    grant: InstalledMcpGrant,
   ): {
     sessionScope?: string;
     sessionPool?: RemoteMcpSessionCache;
@@ -181,7 +207,14 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     if (!context.runId) return { elicitation: true };
     return {
       elicitation: true,
-      sessionScope: `${context.spaceId} ${context.userId} ${context.runId} ${install.id}`,
+      sessionScope: JSON.stringify([
+        context.spaceId,
+        context.userId,
+        context.botId,
+        context.runId,
+        install.id,
+        installRevision(grant),
+      ]),
       sessionPool: this.mcpSessions,
       sessionRunId: context.runId,
     };
@@ -226,9 +259,10 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     const installs = await this.prisma.capabilityInstall.findMany({
       where: {
         ...availableInSpace(context),
-        kind: { in: ["mcp", "api", "graphql"] },
+        kind: { in: mcpActor(context) ? ["mcp", "api", "graphql"] : ["api", "graphql"] },
         AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
       },
+      include: linkedServers,
       orderBy: { createdAt: "asc" },
     });
     // Only MCP installs reach the network during discovery.
@@ -247,6 +281,61 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     return disambiguateInstalledToolNames(tools);
   }
 
+  private async installedMcpGrant(install: InstalledRow, context: AdapterContext) {
+    if (!mcpActor(context) || install.userId !== context.userId || install.mcpServers.length !== 1)
+      return null;
+    const serverId = install.mcpServers[0]!.id;
+    const grant = await currentMcpAssignment(this.prisma, serverId, context, install.id);
+    if (!grant) return null;
+    const { server } = grant;
+    if (
+      server.id !== serverId ||
+      server.installId !== install.id ||
+      server.userId !== context.userId ||
+      !server.enabled ||
+      server.transport !== "streamable_http" ||
+      server.endpoint !== install.source ||
+      server.secretId !== install.secretId
+    )
+      return null;
+    return grant;
+  }
+
+  private async currentInstall(id: string, context: AdapterContext) {
+    return this.prisma.capabilityInstall.findFirst({
+      where: {
+        id,
+        ...availableInSpace(context),
+        kind: { in: mcpActor(context) ? ["mcp", "api", "graphql"] : ["api", "graphql"] },
+        AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
+      },
+      include: linkedServers,
+    });
+  }
+
+  private async recheckMcp(
+    install: InstalledRow,
+    expected: InstalledMcpGrant,
+    context: AdapterContext,
+    toolName: string,
+    credential: string | undefined,
+  ) {
+    const row = await this.currentInstall(install.id, context);
+    const grant = row?.kind === "mcp" ? await this.installedMcpGrant(row, context) : null;
+    if (
+      !row ||
+      !grant ||
+      installRevision(grant) !== installRevision(expected) ||
+      row.source !== install.source ||
+      row.secretId !== install.secretId ||
+      !isDeepStrictEqual(row.config, install.config) ||
+      !mcpToolAllowed(grant, toolName)
+    )
+      throw new McpApprovalConnectionChanged();
+    if ((await this.loadCredential(row, context)) !== credential)
+      throw new Error("MCP credentials changed. Refresh the tool list and retry.");
+  }
+
   private async discoverInstall(
     install: InstalledRow,
     context: AdapterContext,
@@ -256,6 +345,8 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     let credential: string | undefined;
     try {
       if (install.kind === "mcp") {
+        const grant = await this.installedMcpGrant(install, context);
+        if (!grant || !hasMcpTools(grant)) return [];
         const config = McpConfigSchema.parse(install.config);
         credential = await this.loadCredential(install, context);
         const tools = await listRemoteMcpTools({
@@ -263,19 +354,22 @@ export class InstalledConnectorProvider implements ConnectorProvider {
           endpoint: install.source,
           headers: connectorHeaders(config, credential),
           signal: context.signal,
-          ...this.mcpSessionOptions(context, install),
+          ...this.mcpSessionOptions(context, install, grant),
         });
-        return tools.map((tool) => ({
-          ...tool,
-          ...mcpContinuationApproval(tool.name),
-          route: {
-            connectorId: "installed",
-            resourceId: install.id,
-            toolName: tool.name,
-            catalogGroup,
-            appResourceUri: tool.appResourceUri,
-          },
-        }));
+        return tools
+          .filter((tool) => mcpToolAllowed(grant, tool.name))
+          .map((tool) => ({
+            ...tool,
+            ...mcpContinuationApproval(tool.name),
+            route: {
+              connectorId: "installed",
+              resourceId: install.id,
+              resourceRevision: mcpToolRevision(installRevision(grant), tool, tool.readOnly),
+              toolName: tool.name,
+              catalogGroup,
+              appResourceUri: tool.appResourceUri,
+            },
+          }));
       }
       if (install.kind === "api") {
         const config = ApiConfigSchema.parse(install.config);
@@ -318,7 +412,13 @@ export class InstalledConnectorProvider implements ConnectorProvider {
       // A cancelled run says nothing about the source.
       if (context.signal?.aborted) return [];
       // One unavailable user-installed source must not hide the other tools.
-      return installDiscoveryFailed(install, catalogGroup, error, credential);
+      const reason = install.kind === "mcp" ? mcpAuthorizationFailure(error) : undefined;
+      return installDiscoveryFailed(
+        install,
+        catalogGroup,
+        reason ? new Error(reason) : error,
+        credential,
+      );
     }
     return [];
   }
@@ -337,23 +437,45 @@ export class InstalledConnectorProvider implements ConnectorProvider {
       return;
     }
     const installId = call.route?.resourceId;
-    if (!installId) {
+    if (!installId || call.route?.connectorId !== "installed") {
       yield { type: "error", message: "Installed connector route is missing" };
       return;
     }
-    const install = await this.prisma.capabilityInstall.findFirst({
-      where: {
-        id: installId,
-        ...availableInSpace(context),
-        kind: { in: ["mcp", "api", "graphql"] },
-        AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
-      },
-    });
+    const install = await this.currentInstall(installId, context);
     if (!install) {
-      yield { type: "error", message: "Installed connector is unavailable" };
+      yield {
+        type: "error",
+        message:
+          "Installed connector is unavailable. Check its installation and access in settings.",
+      };
       return;
     }
-    if (isUnavailableInstallCall(call.route?.toolName)) {
+    const toolName = call.route.toolName;
+    const grant = install.kind === "mcp" ? await this.installedMcpGrant(install, context) : null;
+    if (
+      install.kind === "mcp" &&
+      (!grant ||
+        !toolName ||
+        !(isUnavailableInstallCall(toolName)
+          ? hasMcpTools(grant)
+          : mcpToolAllowed(grant, toolName)))
+    ) {
+      yield {
+        type: "error",
+        message: MCP_ACCESS_DENIED,
+      };
+      return;
+    }
+    const revision = call.route.resourceRevision;
+    if (
+      grant &&
+      revision !== undefined &&
+      !(typeof revision === "string" && revision.startsWith(`${installRevision(grant)}:`))
+    ) {
+      yield { type: "error", message: new McpApprovalConnectionChanged().message };
+      return;
+    }
+    if (isUnavailableInstallCall(toolName)) {
       yield unavailableInstallError(install);
       return;
     }
@@ -361,9 +483,9 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     try {
       credential = await this.loadCredential(install, context);
       const remote = await this.remoteFor(context);
-      if (install.kind === "mcp") {
+      if (install.kind === "mcp" && grant) {
         const config = McpConfigSchema.parse(install.config);
-        const session = {
+        const session: RemoteMcpOptions = {
           ...remote,
           endpoint: install.source,
           headers: connectorHeaders(config, credential),
@@ -375,13 +497,22 @@ export class InstalledConnectorProvider implements ConnectorProvider {
             source: install.name,
             ask: context.askPerson,
           },
-          ...this.mcpSessionOptions(context, install),
+          ...this.mcpSessionOptions(context, install, grant),
+          checkTools: async (tools, target) => {
+            const tool = tools.find((candidate) => candidate.name === toolName);
+            if (
+              !tool ||
+              ("name" in target && target.name !== toolName) ||
+              ("uri" in target && target.uri !== mcpToolAppResourceUri(tool)) ||
+              (revision !== undefined &&
+                revision !==
+                  mcpToolRevision(installRevision(grant), tool, tool.annotations?.readOnlyHint))
+            )
+              throw new McpApprovalConnectionChanged();
+            await this.recheckMcp(install, grant, context, toolName, credential);
+          },
         };
-        const result = await callRemoteMcpTool(
-          session,
-          call.route?.toolName ?? call.tool,
-          call.args,
-        );
+        const result = await callRemoteMcpTool(session, toolName, call.args);
         yield {
           type: "result",
           data: redactConnectorPayload(result, credential ? [credential] : []),
@@ -438,7 +569,9 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     } catch (error) {
       yield {
         type: "error",
-        message: sanitizeConnectorError(error, credential ? [credential] : []),
+        message:
+          (grant && mcpAuthorizationFailure(error)) ??
+          sanitizeConnectorError(error, credential ? [credential] : []),
       };
     }
   }
@@ -1068,6 +1201,8 @@ function connectorHeaders(
   config: z.infer<typeof McpConfigSchema>,
   credential?: string,
 ): Record<string, string> {
+  if (config.auth.type !== "none" && !credential) throw new SecretNotFoundError();
+  requireCredential(config.auth, credential);
   const headers = { ...config.headers };
   if (!credential || config.auth.type === "none") return headers;
   const name = config.auth.type === "header" ? config.auth.name : "authorization";

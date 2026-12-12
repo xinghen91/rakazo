@@ -2,6 +2,10 @@ import { MCP_APP_MIME_TYPE } from "@rakazo/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { InstalledConnectorProvider } from "../integrations/installed-connectors.js";
 import {
+  installedMcpAssignments,
+  linkedMcpInstall,
+} from "../integrations/installed-mcp.test-support.js";
+import {
   mcpAppFromResource,
   mcpAppViewArguments,
   mcpAppViewResult,
@@ -203,7 +207,7 @@ describe("installed MCP server with an app", () => {
       }
       return new Response(null, { status: 202 });
     });
-    const install = {
+    const install = linkedMcpInstall({
       id: "mcp-weather",
       kind: "mcp",
       name: "Weather",
@@ -211,9 +215,10 @@ describe("installed MCP server with an app", () => {
       secretId: null,
       createdAt: new Date(0),
       config: { preset: "custom", auth: { type: "none" } },
-    };
+    });
     const provider = new InstalledConnectorProvider(
       {
+        ...installedMcpAssignments([install]),
         spacePolicy: { findUnique: async () => null },
         capabilityInstall: {
           findFirst: vi.fn().mockResolvedValue(install),
@@ -236,7 +241,12 @@ describe("installed MCP server with an app", () => {
     };
   }
 
-  const context = { spaceId: "space-1", userId: "user-1", signal: new AbortController().signal };
+  const context = {
+    spaceId: "space-1",
+    userId: "user-1",
+    botId: "bot-1",
+    signal: new AbortController().signal,
+  };
 
   it("tells the server it shows apps and keeps app-only tools from the model", async () => {
     const server = appServer();

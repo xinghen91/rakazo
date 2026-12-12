@@ -1,18 +1,44 @@
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { AdapterContext } from "@rakazo/adapter-kit";
-import type { PrismaClient } from "@rakazo/db";
-import { usableMcpServerIn } from "@rakazo/db";
+import { approvalEffectKey } from "@rakazo/core/node/approval-effect-key";
+import type { Prisma, PrismaClient } from "@rakazo/db";
+import { LIVE_ORGANIZATION, personalOrOrganizationItemIn, usableMcpServerIn } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { mcpToolFields } from "../integrations/mcp-tool-metadata.js";
 
-/** The same assignment policy applies to ordinary MCP calls and protocol bridges. */
-export function mcpToolAllowed(
-  assignment: { allowAllTools: boolean; allowedTools: unknown },
-  tool: string,
-): boolean {
+export const MCP_ACCESS_DENIED =
+  "This agent cannot use the tool. Check that the server is enabled and the agent has tool access in MCP settings.";
+
+/** Bind an approval to the contract it reviewed, even when the server reuses a tool name. */
+export function mcpToolRevision(
+  revision: number | string,
+  tool: { name: string; inputSchema: Record<string, unknown> },
+  readOnly: boolean | undefined,
+) {
+  return approvalEffectKey(String(revision), tool.name, {
+    inputSchema: tool.inputSchema,
+    readOnly: readOnly ?? null,
+  });
+}
+
+type ToolGrant = { allowAllTools: boolean; allowedTools: unknown };
+
+export function hasMcpTools(assignment: ToolGrant): boolean {
   return (
-    assignment.allowAllTools ||
-    (Array.isArray(assignment.allowedTools) && assignment.allowedTools.includes(tool))
+    assignment.allowAllTools === true ||
+    (assignment.allowAllTools === false &&
+      Array.isArray(assignment.allowedTools) &&
+      assignment.allowedTools.some((name) => typeof name === "string" && name.length > 0))
+  );
+}
+
+/** The same assignment policy applies to ordinary MCP calls and protocol bridges. */
+export function mcpToolAllowed(assignment: ToolGrant, tool: string): boolean {
+  return (
+    assignment.allowAllTools === true ||
+    (assignment.allowAllTools === false &&
+      Array.isArray(assignment.allowedTools) &&
+      assignment.allowedTools.includes(tool))
   );
 }
 
@@ -21,26 +47,77 @@ export function sharedMcpAssignment<Server extends { id: string }>(server: Serve
   return { serverId: server.id, allowAllTools: true, allowedTools: [] as unknown, server };
 }
 
+export function mcpActor(context: AdapterContext) {
+  const { botId, spaceId, userId } = context;
+  return botId && userId && spaceId ? { botId, spaceId, userId } : null;
+}
+
+export async function runtimeMcpServerIn(
+  prisma: Pick<PrismaClient, "spacePolicy">,
+  actor: NonNullable<ReturnType<typeof mcpActor>>,
+  installId?: string,
+): Promise<Prisma.McpServerWhereInput> {
+  const { botId, spaceId, userId } = actor;
+  const usable = await usableMcpServerIn(prisma, actor);
+  const target = {
+    id: spaceId,
+    deletingAt: null,
+    pausedAt: null,
+    organization: LIVE_ORGANIZATION,
+    memberships: { some: { userId } },
+    bots: { some: { id: botId, archivedAt: null } },
+  };
+  return {
+    ...usable,
+    AND: [
+      ...(Array.isArray(usable.AND) ? usable.AND : [usable.AND ?? {}]),
+      {
+        OR: [
+          { organization: { spaces: { some: target } } },
+          {
+            user: {
+              id: userId,
+              members: { some: { spaceMemberships: { some: { space: target } } } },
+            },
+          },
+        ],
+      },
+      // Legacy MCP installs store a raw credential. Only their own adapter validates the
+      // one-to-one mapping and can decode it. Plugin servers still use the direct adapter.
+      installId
+        ? { install: { ...personalOrOrganizationItemIn(actor), id: installId, kind: "mcp" } }
+        : {
+            OR: [
+              { installId: null },
+              { install: { ...personalOrOrganizationItemIn(actor), kind: { not: "mcp" } } },
+            ],
+          },
+    ],
+  };
+}
+
 export async function currentMcpAssignment(
   prisma: Pick<PrismaClient, "botMcpServer" | "mcpServer" | "spacePolicy">,
   serverId: string,
   context: AdapterContext,
+  installId?: string,
 ) {
-  if (!context.botId) return null;
-  const usable = await usableMcpServerIn(prisma, context);
+  const actor = mcpActor(context);
+  if (!actor) return null;
+  const usable = await runtimeMcpServerIn(prisma, actor, installId);
   return (
     (await prisma.botMcpServer.findFirst({
       where: {
-        botId: context.botId,
+        ...actor,
         serverId,
-        spaceId: context.spaceId,
-        userId: context.userId,
         server: usable,
       },
       include: { server: true },
     })) ??
     (await prisma.mcpServer
-      .findFirst({ where: { ...usable, id: serverId, allBots: true } })
+      .findFirst({
+        where: { ...usable, id: serverId, allBots: true, assignments: { none: actor } },
+      })
       .then((server) => (server ? sharedMcpAssignment(server) : null)))
   );
 }

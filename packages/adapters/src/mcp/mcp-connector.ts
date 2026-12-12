@@ -28,8 +28,9 @@ import {
   resolveMcpOAuthEnv,
   resolveMcpOAuthFileTemplate,
 } from "@rakazo/contracts";
+import { isRecord } from "@rakazo/core";
 import type { McpServer, PrismaClient, ThreadEvents } from "@rakazo/db";
-import { personalOrOrganizationItemIn, serverSecretIn, usableMcpServerIn } from "@rakazo/db";
+import { personalOrOrganizationItemIn, serverSecretIn } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
@@ -65,7 +66,7 @@ import {
 } from "./mcp-connector.tool-definition.js";
 import type { McpOAuthBroker, OAuthMaterial } from "./mcp-oauth.js";
 import { accessTokenExpiresAt, TOKEN_REFRESH_SKEW_MS } from "./mcp-oauth.js";
-import { McpReauthorizationRequiredError } from "./mcp-oauth-errors.js";
+import { McpReauthorizationRequiredError, mcpAuthorizationFailure } from "./mcp-oauth-errors.js";
 import {
   launchArgSecrets,
   looksLikeSecretValue,
@@ -85,11 +86,16 @@ import { needsMcpOAuthClient, recordMcpServerHealth } from "./mcp-server-health.
 import { withoutDuplicatedStructuredText } from "./mcp-structured-text.js";
 import {
   currentMcpAssignment,
+  hasMcpTools,
+  MCP_ACCESS_DENIED,
+  mcpActor,
   mcpContinuationApproval,
   mcpPermissionTools,
   mcpToolAllowed,
   mcpToolName,
+  mcpToolRevision,
   reportAllowlistDrift,
+  runtimeMcpServerIn,
   sharedMcpAssignment,
 } from "./mcp-tool-permissions.js";
 import { McpSession, mcpStdioRefusal } from "./mcp-transport.js";
@@ -118,10 +124,19 @@ type SessionEntry = {
   /** Resolved credential values the child may echo in errors or tool output. */
   launchSecrets?: string[];
 };
+// Token refresh may replace the record, but losing it must never turn an old route anonymous.
+function connectionRevision(server: McpServer) {
+  return `${server.revision}:${server.secretId ? "authenticated" : "public"}`;
+}
+
 class McpSecretChangedError extends Error {
   /** `missing`: the server's current secret record could not be read, which a retry rarely fixes. */
   constructor(readonly missing = false) {
-    super("Secret changed during MCP connection; retry");
+    super(
+      missing
+        ? "MCP credentials are missing. Reconnect this server in MCP settings."
+        : "MCP credentials changed. Refresh the tool list and retry.",
+    );
   }
 }
 
@@ -477,14 +492,13 @@ export class McpConnector implements ConnectorProvider {
     context: AdapterContext,
     refresh: (serverId: string, slug: string) => boolean = () => false,
   ): Promise<ConnectorTool[]> {
-    if (!context.botId) return [];
-    const usable = await usableMcpServerIn(this.prisma, context);
+    const actor = mcpActor(context);
+    if (!actor) return [];
+    const usable = await runtimeMcpServerIn(this.prisma, actor);
     const [assigned, shared] = await Promise.all([
       this.prisma.botMcpServer.findMany({
         where: {
-          botId: context.botId,
-          spaceId: context.spaceId,
-          userId: context.userId,
+          ...actor,
           // A server no longer available in this space stays assigned but unused until it is again.
           server: usable,
         },
@@ -494,13 +508,15 @@ export class McpConnector implements ConnectorProvider {
         where: {
           ...usable,
           allBots: true,
-          assignments: {
-            none: { botId: context.botId, spaceId: context.spaceId, userId: context.userId },
-          },
+          assignments: { none: actor },
         },
       }),
     ]);
-    const all = [...assigned, ...shared.map(sharedMcpAssignment)];
+    const explicit = new Set(assigned.map((assignment) => assignment.serverId));
+    const all = [
+      ...assigned,
+      ...shared.filter((server) => !explicit.has(server.id)).map(sharedMcpAssignment),
+    ];
     // Tool names come from the slug, so a member's own server keeps a name the organization's
     // server also uses, and that one waits until one of them is renamed.
     const ownSlugs = new Set(
@@ -512,6 +528,7 @@ export class McpConnector implements ConnectorProvider {
     const catalogGroups = mcpCatalogGroups(assignments.map(({ server }) => server));
     const groups = await Promise.all(
       assignments.map(async (assignment): Promise<ConnectorTool[]> => {
+        if (!hasMcpTools(assignment)) return [];
         const startedAt = Date.now();
         const server = assignment.server;
         const catalogGroup = catalogGroups.get(server.id);
@@ -590,9 +607,10 @@ export class McpConnector implements ConnectorProvider {
                       tool.name,
                       lookupContext,
                       (current) =>
-                        this.invokeMcpTool(current, lookupContext, (session) =>
-                          session.callTool(name, args, { signal }),
-                        ),
+                        this.invokeMcpTool(current, lookupContext, async (session) => {
+                          await this.requireCurrentTool(session, current, lookupContext, tool.name);
+                          return session.callTool(name, args, { signal });
+                        }),
                     );
                   },
                 },
@@ -601,7 +619,11 @@ export class McpConnector implements ConnectorProvider {
               route: {
                 connectorId: "mcp",
                 resourceId: assignment.serverId,
-                resourceRevision: assignment.server.revision,
+                resourceRevision: mcpToolRevision(
+                  connectionRevision(server),
+                  tool,
+                  tool.annotations?.readOnlyHint,
+                ),
                 toolName: tool.name,
                 catalogGroup,
                 appResourceUri: mcpToolAppResourceUri(tool),
@@ -618,7 +640,7 @@ export class McpConnector implements ConnectorProvider {
           ];
           const reason = this.installing.has(key)
             ? "it is still installing its package; its tools will be available on a later turn"
-            : sanitizeConnectorError(error, secrets);
+            : (mcpAuthorizationFailure(error) ?? sanitizeConnectorError(error, secrets));
           // A single unavailable server must not hide tools from other connectors.
           // A cancelled run says nothing about the server.
           const expected = context.signal.aborted ? "unreachable" : expectedFailure(error);
@@ -749,7 +771,7 @@ export class McpConnector implements ConnectorProvider {
       return;
     }
     const assignment = await currentMcpAssignment(this.prisma, call.route.resourceId, context);
-    if (assignment && call.route.toolName === UNAVAILABLE_TOOL) {
+    if (assignment && hasMcpTools(assignment) && call.route.toolName === UNAVAILABLE_TOOL) {
       const reason =
         this.unavailable.get(this.sessionKey(assignment.server, context)) ??
         "it could not be started";
@@ -760,10 +782,26 @@ export class McpConnector implements ConnectorProvider {
       return;
     }
     if (!assignment || !mcpToolAllowed(assignment, call.route.toolName)) {
-      yield { type: "error", message: "MCP tool is not assigned to this bot" };
+      yield { type: "error", message: MCP_ACCESS_DENIED };
       return;
     }
-    if (call.approvalBinding && assignment.server.revision !== call.route.resourceRevision) {
+    const revision = call.route.resourceRevision;
+    if (
+      !assignment.server.secretId &&
+      typeof revision === "string" &&
+      revision.startsWith(`${assignment.server.revision}:authenticated:`)
+    ) {
+      yield { type: "error", message: new McpSecretChangedError(true).message };
+      return;
+    }
+    if (
+      (call.approvalBinding || revision !== undefined) &&
+      revision !== assignment.server.revision &&
+      !(
+        typeof revision === "string" &&
+        revision.startsWith(`${connectionRevision(assignment.server)}:`)
+      )
+    ) {
       yield { type: "error", message: new McpApprovalConnectionChanged().message };
       return;
     }
@@ -773,21 +811,16 @@ export class McpConnector implements ConnectorProvider {
       server,
       context,
       async (session) => {
-        if (call.approvalBinding && server.organizationId) {
-          const current = await currentMcpAssignment(this.prisma, server.id, context);
-          if (
-            !current ||
-            current.server.revision !== server.revision ||
-            !mcpToolAllowed(current, toolName)
-          )
-            throw new McpApprovalConnectionChanged();
-        }
+        await this.requireCurrentTool(session, server, context, toolName, revision);
         return session.callTool(toolName, call.args, {
           signal: context.signal,
           asker: {
             owner: context.runId ?? context.operationId,
             source: server.name,
             ask: context.askPerson,
+            beforeResume: async () => {
+              await this.requireCurrentTool(session, server, context, toolName, revision);
+            },
           },
         });
       },
@@ -816,12 +849,45 @@ export class McpConnector implements ConnectorProvider {
       call.withApp ? appResourceUri : undefined,
       result,
       (uri) =>
-        this.withSession(server, context, (session) =>
-          session.readResource(uri, { signal: context.signal }),
-        ),
+        this.withSession(server, context, async (session) => {
+          const tool = await this.requireCurrentTool(session, server, context, toolName, revision);
+          if (mcpToolAppResourceUri(tool) !== uri) throw new McpApprovalConnectionChanged();
+          return session.readResource(uri, { signal: context.signal });
+        }),
       secrets,
     );
     if (app) yield { type: "app", app };
+  }
+
+  private async requireCurrentTool(
+    session: McpSession,
+    server: McpServer,
+    context: AdapterContext,
+    toolName: string,
+    revision?: string | number,
+  ) {
+    const { tools } = await session.listTools({ signal: context.signal, refresh: true });
+    const tool = tools.find((candidate) => candidate.name === toolName);
+    const key = this.sessionKey(server, context);
+    const entry = this.sessions.get(key);
+    if (entry?.session !== session) throw new McpApprovalConnectionChanged();
+    if (!(await this.credentialMatches(key, entry, context, false)))
+      throw new McpSecretChangedError();
+    const current = await currentMcpAssignment(this.prisma, server.id, context);
+    if (
+      !tool ||
+      (typeof revision === "string" &&
+        revision !==
+          mcpToolRevision(connectionRevision(server), tool, tool.annotations?.readOnlyHint)) ||
+      !current ||
+      current.server.revision !== server.revision ||
+      this.sessions.get(key) !== entry ||
+      (current.server.secretId ?? undefined) !== entry.recordId ||
+      !mcpToolAllowed(current, toolName)
+    ) {
+      throw new McpApprovalConnectionChanged();
+    }
+    return tool;
   }
 
   private async invokeMcpTool(
@@ -857,7 +923,7 @@ export class McpConnector implements ConnectorProvider {
       // cancellation or protocol error alone.
       const replaced = used !== undefined && this.sessions.get(key)?.session !== used;
       if (!replaced && !keepsMcpSession(used, error, context.signal)) await this.evict(key);
-      return { error: sanitizeConnectorError(error, secrets()) };
+      return { error: mcpAuthorizationFailure(error) ?? sanitizeConnectorError(error, secrets()) };
     }
   }
 
@@ -957,7 +1023,10 @@ export class McpConnector implements ConnectorProvider {
     } catch (error) {
       // Like discovery: a shared session that cannot list its tools is dropped.
       if (shared) await this.evict(key).catch(() => undefined);
-      update = { status: "error", message: sanitizeConnectorError(error, secrets) };
+      update = {
+        status: "error",
+        message: mcpAuthorizationFailure(error) ?? sanitizeConnectorError(error, secrets),
+      };
     }
     return update;
   }
@@ -1109,7 +1178,7 @@ export class McpConnector implements ConnectorProvider {
         // Cleanup may leave the old secret row readable after the server moved on.
         // Retry from its current pointer, rather than reconnecting with that old row.
         const current = await this.readCurrentSecretPointer(server, context);
-        if (!current) throw error;
+        if (!current || (server.secretId && !current.secretId)) throw error;
         // Keep the caller's snapshot current too: execute reads the app resource
         // with this same object after the tool call has recovered its session.
         server.secretId = current.secretId;
@@ -1141,6 +1210,32 @@ export class McpConnector implements ConnectorProvider {
     }
   }
 
+  /** Recheck after listing too: a credential can rotate in place while a call waits for input. */
+  private async credentialMatches(
+    key: string,
+    entry: SessionEntry,
+    context: AdapterContext,
+    logOutage: boolean,
+  ) {
+    if (!entry.ref || !entry.recordId) return true;
+    try {
+      const plaintext = await this.secrets.load(entry.ref, {
+        recordId: entry.recordId,
+        signal: context.signal,
+      });
+      return credentialDigest(plaintext) === entry.digest;
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (!(error instanceof SecretStoreUnavailableError)) {
+        if (this.sessions.get(key) === entry) await this.evict(key);
+        throw error;
+      }
+      // Keep live sessions during a temporary store outage. Provider errors may contain secrets.
+      if (logOutage) getLogger().warn("MCP secret revalidation failed; retaining the live session");
+      return true;
+    }
+  }
+
   private async sessionFor(
     server: McpServer,
     context: AdapterContext,
@@ -1160,25 +1255,10 @@ export class McpConnector implements ConnectorProvider {
         await this.evict(sessionKey);
       // Every credential write stores a new record without bumping the revision, so a
       // different record means another process (an API or worker) changed the grant.
+      else if (existing.recordId && !server.secretId) throw new McpSecretChangedError(true);
       else if ((server.secretId ?? undefined) !== existing.recordId) await this.evict(sessionKey);
-      else if (existing.ref && server.secretId) {
-        try {
-          const plaintext = await this.secrets.load(existing.ref, {
-            recordId: existing.recordId ?? server.secretId,
-            signal: context.signal,
-          });
-          if (credentialDigest(plaintext) !== existing.digest) await this.evict(sessionKey);
-        } catch (error) {
-          context.signal.throwIfAborted();
-          if (!(error instanceof SecretStoreUnavailableError)) {
-            await this.evict(sessionKey);
-            throw error;
-          }
-          // Keep live sessions usable during a store outage. Never log the error:
-          // provider errors can contain credential values or private response data.
-          getLogger().warn("MCP secret revalidation failed; retaining the live session");
-        }
-      }
+      else if (!(await this.credentialMatches(sessionKey, existing, context, true)))
+        await this.evict(sessionKey);
       // A fresh read can detect rotation and synchronously evict this entry.
       if (this.sessions.get(sessionKey) === existing) return existing.session;
       return this.sessionFor(server, context, options);
@@ -1325,7 +1405,17 @@ export class McpConnector implements ConnectorProvider {
           })
         : undefined;
       let digest = plaintext === undefined ? undefined : credentialDigest(plaintext);
-      material = plaintext === undefined ? {} : (JSON.parse(plaintext) as OAuthMaterial);
+      try {
+        const decoded: unknown = plaintext === undefined ? {} : JSON.parse(plaintext);
+        if (!isRecord(decoded)) throw new TypeError();
+        material = decoded;
+      } catch {
+        // A JSON parser error may quote the old credential itself.
+        throw new McpConnectFailure(
+          "MCP credentials are invalid. Reconnect this server in MCP settings.",
+          "reconnect",
+        );
+      }
       const loaded = { material, ...(secret ? { secretId: secret.id } : {}) };
       // Rows saved before arguments moved into the secret still hold them in plaintext.
       const args = material.args ?? (Array.isArray(server.args) ? server.args.map(String) : []);
@@ -1534,7 +1624,8 @@ export class McpConnector implements ConnectorProvider {
       if (!material) throw error;
       if (error instanceof McpReauthorizationRequiredError) throw error;
       throw new McpConnectFailure(
-        sanitizeConnectorError(error, [...this.oauthSecrets(material), ...launchSecrets]),
+        mcpAuthorizationFailure(error) ??
+          sanitizeConnectorError(error, [...this.oauthSecrets(material), ...launchSecrets]),
         isRejectedTokenError(error) ? "reconnect" : expectedFailure(error),
       );
     }

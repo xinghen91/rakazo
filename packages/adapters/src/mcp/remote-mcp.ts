@@ -45,6 +45,7 @@ import {
   mcpRequestMeta,
   newRemoteMcpClient,
 } from "./mcp-elicitation.js";
+import { mcpAuthorizationFailure } from "./mcp-oauth-errors.js";
 import { limitMcpResponseBody } from "./mcp-response-limit.js";
 import { limitRemoteMcpPayload } from "./mcp-result-limit.js";
 import { withoutDuplicatedStructuredText } from "./mcp-structured-text.js";
@@ -100,6 +101,7 @@ export interface RemoteMcpOptions extends RemoteTransportDependencies, RemoteUrl
   elicitation?: boolean;
   /** Who a call's questions go to; without an `ask` they are declined. */
   asker?: McpCallAsker;
+  checkTools?: (tools: Tool[], target: { name: string } | { uri: string }) => Promise<void>;
 }
 
 /** A reusable Streamable HTTP session failed below the protocol: the guarded
@@ -199,8 +201,20 @@ export async function callRemoteMcpTool(
   const long = options.longToolCalls === true;
   return withScopedMcpClient(
     options,
-    (client, signal, router) =>
-      callMcpTool(client, signal, router, options.asker, toolName, args, long, projectResult),
+    async (client, signal, router) => {
+      const { checkTools } = options;
+      let asker = options.asker;
+      if (checkTools) {
+        const check = async () => {
+          const request = { signal, timeout: MCP_TIMEOUT_MS };
+          const { tools } = await listMcpTools(client, request, !!router);
+          await checkTools(tools, { name: toolName });
+        };
+        await check();
+        if (asker) asker = { ...asker, beforeResume: check };
+      }
+      return callMcpTool(client, signal, router, asker, toolName, args, long, projectResult);
+    },
     // A long call keeps its own clock, which leaves out the time a person spends answering.
     long ? null : MCP_TIMEOUT_MS,
   );
@@ -211,10 +225,14 @@ export async function readRemoteMcpResource(
   options: RemoteMcpOptions,
   uri: string,
 ): Promise<{ contents?: unknown }> {
-  return withScopedMcpClient(options, (client, signal) =>
-    // The call already answered; its app gets a shorter wait than a call.
-    client.readResource({ uri }, { signal, timeout: MCP_APP_READ_TIMEOUT_MS }),
-  );
+  return withScopedMcpClient(options, async (client, signal, router) => {
+    if (options.checkTools) {
+      const request = { signal, timeout: MCP_APP_READ_TIMEOUT_MS };
+      const { tools } = await listMcpTools(client, request, !!router);
+      await options.checkTools(tools, { uri });
+    }
+    return client.readResource({ uri }, { signal, timeout: MCP_APP_READ_TIMEOUT_MS });
+  });
 }
 
 async function callMcpTool(
@@ -387,7 +405,8 @@ export class RemoteMcpSessionCache {
         // combined signal keeps the reason of whichever signal fired first.
         const timedOut =
           (signal.aborted && signal.reason === deadlineReason) || isMcpWaitTimeout(error);
-        if (brokeMcpSession(session, error) || timedOut) void this.drop(session);
+        if (brokeMcpSession(session, error) || timedOut || mcpAuthorizationFailure(error))
+          void this.drop(session);
         throw error;
       } finally {
         clearTimeout(deadline);
