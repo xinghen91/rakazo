@@ -238,6 +238,7 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   const skillRecords = await listAgentSkillRecords(deps.prisma, {
     spaceId: routine.spaceId,
     userId: routine.userId,
+    botId: routine.botId,
   });
   const timerTick = routine.watch == null && !isOneShotRoutineCrons(routine.crons);
   const timerNonce = timerTick ? routineTimerNonce(routine.id, scheduledFor) : undefined;

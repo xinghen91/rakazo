@@ -222,9 +222,15 @@ async function computerSwitches(
   const botOwners = new Map(knownBotOwners);
   for (const bot of bots) botOwners.set(bot.id, bot.userId);
   const groups = new Set(groupThreads.map((thread) => thread.id));
-  const skills = own.some((row) => row.computerPromptHash)
-    ? await listAgentSkillRecords(deps.prisma, actor)
-    : [];
+  const approvedBots = new Set(own.filter((row) => row.computerPromptHash).map((row) => row.botId));
+  const skillsByBot = new Map(
+    await Promise.all(
+      [...approvedBots].map(
+        async (botId) =>
+          [botId, await listAgentSkillRecords(deps.prisma, { ...actor, botId })] as const,
+      ),
+    ),
+  );
   const switches = new Map<string, boolean>();
   for (const row of own) {
     const refused = ownerComputerRefusal({
@@ -236,7 +242,7 @@ async function computerSwitches(
       groupThread: row.threadId !== null && groups.has(row.threadId),
       botEventRoutines: eventBots.has(row.botId),
       approved: row.computerPromptHash,
-      current: routineComputerFingerprint(row.prompt, skills),
+      current: routineComputerFingerprint(row.prompt, skillsByBot.get(row.botId) ?? []),
     });
     if (refused && SWITCH_HIDDEN.has(refused)) continue;
     switches.set(row.id, Boolean(row.computerPromptHash) && refused === null);

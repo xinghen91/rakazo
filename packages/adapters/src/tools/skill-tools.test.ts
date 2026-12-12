@@ -289,6 +289,9 @@ describe("skill tools", () => {
         where: {
           id: "plugin-1",
           name: "billing",
+          policies: {
+            none: expect.objectContaining({ spaceId: owner.spaceId, userId: owner.userId }),
+          },
           OR: [
             expect.objectContaining({ userId: owner.userId }),
             expect.objectContaining({ organization: expect.any(Object) }),

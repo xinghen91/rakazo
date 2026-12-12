@@ -17,6 +17,29 @@ export const AccountItemSchema = z.object({
 });
 export type AccountItem = z.infer<typeof AccountItemSchema>;
 
+const SkillAssignmentMode = z.enum(["inherit", "selected", "disabled"]);
+export const AgentSkillAssignment = z.object({
+  skillId: Id,
+  mode: SkillAssignmentMode,
+  revision: z.number().int().nonnegative(),
+  botIds: z.array(Id),
+  agents: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type AgentSkillAssignment = z.infer<typeof AgentSkillAssignment>;
+
+export const AssignAgentSkillInput = z
+  .strictObject({
+    skillId: Id,
+    expectedRevision: z.number().int().nonnegative(),
+    mode: SkillAssignmentMode,
+    botIds: z.array(Id).max(1000),
+  })
+  .refine((input) => input.mode === "selected" || !input.botIds.length, {
+    path: ["botIds"],
+    message: "Only selected mode can specify agents.",
+  });
+export type AssignAgentSkillInput = z.infer<typeof AssignAgentSkillInput>;
+
 export const AgentSkillSchema = z.object({
   id: Id,
   name: z.string(),

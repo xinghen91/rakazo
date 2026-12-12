@@ -41,6 +41,7 @@ import {
 import { z } from "zod";
 import { userAddedAvailability } from "../spaces/name-claims.js";
 import { signalOrganizationCapabilities } from "../spaces/organization-capabilities.js";
+import { skillAssignments } from "./skill-assignments.js";
 
 type AgentSkillRow = {
   id: string;
@@ -282,6 +283,7 @@ export function createAgentSkillsService(
   }
 
   return {
+    ...skillAssignments(prisma, events),
     async list(actor: Actor): Promise<Omit<AgentSkill, "content">[]> {
       const [rows, hidden] = await Promise.all([
         listAvailableRowsWithoutContent(actor),

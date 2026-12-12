@@ -5,8 +5,10 @@ import { Id } from "../ids.js";
 import { botId } from "../rpc/inputs.js";
 import {
   AccountItemSchema,
+  AgentSkillAssignment,
   AgentSkillCatalogEntrySchema,
   AgentSkillSchema,
+  AssignAgentSkillInput,
   AvailabilityKindSchema,
   CreateAgentSkillInput,
   UpdateAgentSkillInput,
@@ -49,6 +51,8 @@ export const skillsRpc = {
   /** Skills: reusable how-to recipes (not taught/demo skills). */
   agentSkills: {
     list: oc.output(z.array(AgentSkillCatalogEntrySchema)),
+    assignment: oc.input(z.object({ skillId: Id })).output(AgentSkillAssignment),
+    assign: oc.input(AssignAgentSkillInput).output(AgentSkillAssignment),
     get: oc
       .input(
         z

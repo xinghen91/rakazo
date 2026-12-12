@@ -37,6 +37,7 @@ const MAX_SKILL_DESCRIPTION_CHARS = 2000;
 type SkillOwner = {
   spaceId: string;
   userId: string;
+  botId?: string;
 };
 
 type AgentSkillRow = {
@@ -204,9 +205,24 @@ function visibleSkillQuery(owner: SkillOwner) {
   } satisfies Prisma.AgentSkillFindManyArgs;
 }
 
+// No policy preserves the old catalog. Missing execution identity cannot satisfy a selection.
+function permittedForRun({ spaceId, userId, botId }: SkillOwner) {
+  const allowed: Prisma.AgentSkillPolicyWhereInput[] = [{ mode: "inherit" }];
+  if (botId) {
+    allowed.push({
+      mode: "selected",
+      bindings: { some: { botId, bot: { spaceId, userId, archivedAt: null } } },
+    });
+  }
+  return { policies: { none: { spaceId, userId, NOT: { OR: allowed } } } };
+}
+
 async function visibleSkillListQuery(prisma: PrismaClient, owner: SkillOwner) {
   return {
-    where: await personalOrOrganizationItemListIn(prisma, owner),
+    where: {
+      ...(await personalOrOrganizationItemListIn(prisma, owner)),
+      ...permittedForRun(owner),
+    },
     orderBy: VISIBLE_SKILL_ORDER,
   } satisfies Prisma.AgentSkillFindManyArgs;
 }
@@ -316,6 +332,7 @@ export async function skillReadFromTool(
         where: {
           id: key.id,
           ...personalOrOrganizationItemIn(owner),
+          ...permittedForRun(owner),
           ...(input.skillId ? {} : { name: key.name }),
         },
         select: {
@@ -475,7 +492,7 @@ export async function skillUpdateFromTool(
       // Held before the read, so a change to where the skill is available can't slip in between.
       if (renamed) await lockOwner(tx, owner.userId, "names:skill");
       const row = await tx.agentSkill.findFirst({
-        where: { id: existing.id, ...availableInSpace(owner) },
+        where: { id: existing.id, ...availableInSpace(owner), ...permittedForRun(owner) },
         select: { spaceId: true, allSpaces: true, availableIn: AVAILABILITY_SELECT },
       });
       if (!row) return null;
@@ -487,6 +504,7 @@ export async function skillUpdateFromTool(
         where: {
           id: existing.id,
           ...availableInSpace(owner),
+          ...permittedForRun(owner),
           source: "user",
           // A rename that lost a race must not leave routines pointing at a stale name.
           name: existing.name,
@@ -538,7 +556,12 @@ export async function skillDeleteFromTool(
     return { error: "Builtin and plugin skills are read-only." };
   }
   const deleted = await prisma.agentSkill.deleteMany({
-    where: { id: existing.id, ...availableInSpace(owner), source: "user" },
+    where: {
+      id: existing.id,
+      ...availableInSpace(owner),
+      ...permittedForRun(owner),
+      source: "user",
+    },
   });
   if (deleted.count !== 1) return { error: "Skill not found." };
   return { ok: true, name: existing.name };

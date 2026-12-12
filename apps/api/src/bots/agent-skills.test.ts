@@ -38,6 +38,8 @@ function setup(rows: SavedSkillRow[] = []) {
   type Where = Prisma.AgentSkillWhereInput;
   const matches = (row: SavedSkillRow, where: Where): boolean =>
     Object.entries(where).every(([key, value]) => {
+      // These legacy fixtures have no assignment policies.
+      if (key === "policies") return Boolean(where.policies?.none);
       if (key === "OR") {
         return where.OR?.some((branch) => matches(row, branch)) ?? false;
       }

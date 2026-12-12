@@ -696,6 +696,11 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["skills/remove", { skillId: "missing-skill" }],
       ["skills/appendEvent"],
       ["agentSkills/list"],
+      ["agentSkills/assignment", { skillId: "missing" }],
+      [
+        "agentSkills/assign",
+        { skillId: "missing", expectedRevision: 0, mode: "selected", botIds: [] },
+      ],
       ["agentSkills/get", { skillId: "missing-skill" }],
       ["agentSkills/create", { name: "Unauthenticated", description: "Nope", body: "Steps" }],
       ["agentSkills/update", { skillId: "missing-skill", description: "Nope" }],

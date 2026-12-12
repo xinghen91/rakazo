@@ -1226,6 +1226,7 @@ model SpaceKey {
 }
 
 model SpaceMember {
+  agentSkillPolicies AgentSkillPolicy[]
   id               String                 @id
   spaceId          String
   organizationId   String
@@ -1477,6 +1478,7 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  skillBindings BotSkillBinding[]
   organizationLoginGrants OrganizationLoginGrant[]
   meetingSessions MeetingSession[]
   screenGeneration Int @default(0)
@@ -2421,6 +2423,7 @@ model AgentImport {
 }
 
 model AgentSkill {
+  policies AgentSkillPolicy[]
   id          String   @id @default(cuid())
   spaceId     String?
   space       Space?    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -4342,6 +4345,36 @@ model MessagingInstallSession {
   expiresAt DateTime
   @@index([expiresAt])
   @@map("messaging_install_sessions")
+}
+
+/// Limits an already visible ordinary skill for a single execution identity in one space.
+model AgentSkillPolicy {
+  skillId String
+  skill AgentSkill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  spaceId String
+  userId String
+  member SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+  mode String
+  revision Int @default(1)
+  updatedAt DateTime @updatedAt
+  bindings BotSkillBinding[]
+
+  @@id([skillId, spaceId, userId])
+  @@index([spaceId, userId])
+  @@map("agent_skill_policies")
+}
+
+model BotSkillBinding {
+  skillId String
+  spaceId String
+  userId String
+  botId String
+  bot Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  policy AgentSkillPolicy @relation(fields: [skillId, spaceId, userId], references: [skillId, spaceId, userId], onDelete: Cascade)
+
+  @@id([skillId, spaceId, userId, botId])
+  @@index([botId])
+  @@map("bot_skill_bindings")
 }
 
 model AgentSkillSpace {

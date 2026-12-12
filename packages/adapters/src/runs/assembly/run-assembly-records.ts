@@ -314,6 +314,7 @@ export async function loadRunRecords(
     listAgentSkillRecords(deps.prisma, {
       spaceId: run.spaceId,
       userId: run.userId,
+      botId: run.botId,
     }),
     loadCommandVariables(deps.prisma, deps.secretStore, run),
     loadLoginPasswordRedactions(deps.prisma, deps.secretStore, run),
