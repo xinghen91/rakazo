@@ -400,6 +400,36 @@ async function explain(label: string, confirm: string) {
   await fill(document.body, "reason", " 核对资源 ");
   await click(action(confirm));
 }
+it("configures a finite retry window before the board starts and never grants reassignment by default", async () => {
+  const writes: unknown[] = [];
+  await savedPlan(
+    () => draft,
+    (_path, input) => {
+      writes.push(input);
+      return Response.json({ json: { ...draft, execution } });
+    },
+  );
+  await click(action("启动计划"));
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  await click(dialog.querySelector('[role="checkbox"]'));
+  expect(action("确认启动")?.hasAttribute("disabled")).toBe(true);
+  async function enter(name: string, value: string) {
+    const field = dialog.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  await enter("maxRetries", "1.5");
+  await enter("minutes", "60");
+  expect(action("确认启动")?.hasAttribute("disabled")).toBe(true);
+  await enter("maxRetries", "2");
+  await click(action("确认启动"));
+  expect(writes).toMatchObject([
+    { retryPolicy: { maxRetries: 2, minutes: 60, allowReassignment: false } },
+  ]);
+});
+
 it("confirms the shared board before starting and uses control revisions for subsequent actions", async () => {
   const writes: unknown[] = [];
   const phases = ["active", "paused", "active", "active", "canceled"];

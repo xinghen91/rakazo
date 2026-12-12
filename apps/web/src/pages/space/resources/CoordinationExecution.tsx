@@ -150,11 +150,16 @@ function ExecutionControls({
   function open(next: Intent) {
     setIntent(next);
   }
-  function submit(reason: string, decision?: ReviewCoordination["decision"]) {
+  function submit(
+    reason: string,
+    decision?: ReviewCoordination["decision"],
+    retryPolicy?: StartCoordination["retryPolicy"],
+  ) {
     if (!intent || busy) return;
     const base = { id: draft.id, revision, requestId: crypto.randomUUID() };
     let input: Command;
-    if (intent.action === "start") input = { ...base, confirmed: true };
+    if (intent.action === "start")
+      input = { ...base, confirmed: true, ...(retryPolicy ? { retryPolicy } : {}) };
     else if (intent.action === "review") {
       const { nodeKey, round, evidence } = intent.assignment;
       if (!decision || !evidence || intent.assignment.filesInvalid || !dispatchable) return;

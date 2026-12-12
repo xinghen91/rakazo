@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ReviewCoordination } from "@rakazo/contracts";
+import type { ReviewCoordination, StartCoordination } from "@rakazo/contracts";
 import { formatFileSize } from "@rakazo/core";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
-import { Button, Field, FieldLabel, FormActions, Textarea } from "@rakazo/ui-web";
+import { Button, Checkbox, Field, FieldLabel, FormActions, Input, Textarea } from "@rakazo/ui-web";
 import { useEffect, useId, useRef, useState } from "react";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
@@ -32,12 +32,32 @@ export function CoordinationExecutionDialog({
   disabled: boolean;
   error: Error | null;
   close: () => void;
-  submit: (reason: string, decision?: ReviewCoordination["decision"]) => void;
+  submit: (
+    reason: string,
+    decision?: ReviewCoordination["decision"],
+    retryPolicy?: StartCoordination["retryPolicy"],
+  ) => void;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const [reason, setReason] = useState("");
   const { action } = intent;
+  const [retry, setRetry] = useState(false);
+  const [limit, setLimit] = useState("");
+  const [budget, setBudget] = useState("");
+  const [allowReassignment, setAllowReassignment] = useState(false);
+  const policy =
+    action === "start" && retry
+      ? { maxRetries: Number(limit), minutes: Number(budget), allowReassignment }
+      : undefined;
+  const invalidPolicy =
+    policy &&
+    (!Number.isSafeInteger(policy.maxRetries) ||
+      policy.maxRetries < 1 ||
+      policy.maxRetries > 100 ||
+      !Number.isSafeInteger(policy.minutes) ||
+      policy.minutes < 1 ||
+      policy.minutes > 525600);
   const assignment = intent.action === "review" ? intent.assignment : undefined;
   const spaceId = useBoundSpaceId();
   const files = assignment?.evidence?.files ?? [];
@@ -100,6 +120,7 @@ export function CoordinationExecutionDialog({
   const note = reason.trim();
   const sensitive = scrubMonitoringText(note) !== note;
   const locked =
+    invalidPolicy ||
     disabled ||
     unavailable ||
     !!downloading ||
@@ -181,6 +202,71 @@ export function CoordinationExecutionDialog({
         ) : (
           <p className="font-medium">{scrubMonitoringText(plan.title)}</p>
         )}
+        {action === "start" ? (
+          <div className="space-y-3">
+            <FieldLabel>
+              <Checkbox
+                checked={retry}
+                disabled={pending}
+                onCheckedChange={(value) => setRetry(value === true)}
+              />
+              <Trans>允许手动返工</Trans>
+            </FieldLabel>
+            {retry ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-limit`}>
+                      <Trans>每个节点最多重试次数</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-limit`}
+                      name="maxRetries"
+                      disabled={pending}
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={limit}
+                      onChange={(event) => setLimit(event.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-minutes`}>
+                      <Trans>从启动起允许重试的分钟数</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-minutes`}
+                      name="minutes"
+                      disabled={pending}
+                      type="number"
+                      min={1}
+                      max={525600}
+                      value={budget}
+                      onChange={(event) => setBudget(event.target.value)}
+                    />
+                  </Field>
+                </div>
+                <FieldLabel>
+                  <Checkbox
+                    checked={allowReassignment}
+                    disabled={pending}
+                    onCheckedChange={(value) => setAllowReassignment(value === true)}
+                  />
+                  <Trans>允许改派给其他 Agent</Trans>
+                </FieldLabel>
+                {invalidPolicy ? (
+                  <Notice tone="warning">
+                    <Trans>请填写 1 至 100 次和 1 至 525600 分钟的整数。改派也占用一次重试。</Trans>
+                  </Notice>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-body-sm text-muted-foreground">
+                <Trans>未配置重试策略。启动后不能在调度台重试或改派。</Trans>
+              </p>
+            )}
+          </div>
+        ) : null}
         {action !== "start" ? (
           <Field>
             <FieldLabel htmlFor={id}>{assignment ? t`验收意见` : t`操作原因`}</FieldLabel>
@@ -229,7 +315,7 @@ export function CoordinationExecutionDialog({
             <Button
               variant={action === "cancel" ? "destructive" : "default"}
               disabled={locked}
-              onClick={() => submit(note)}
+              onClick={() => submit(note, undefined, policy)}
             >
               {confirm[action]}
             </Button>
