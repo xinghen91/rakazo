@@ -112,6 +112,19 @@ describe("routine mention batch endpoint", () => {
     expect(h.findRoutines.mock.calls[0]![0].where.botId.in).toEqual(["bot-1", "empty"]);
   });
 
+  it("preserves first mentions when database order differs and skips missing or duplicate bots", async () => {
+    const h = harness();
+    h.findBots.mockResolvedValueOnce([
+      { id: "empty", userId: actor.userId },
+      { id: "bot-1", userId: actor.userId },
+    ]);
+    const response = await h.request(["bot-1", "excluded", "empty", "bot-1"]);
+    expect((await response.json()).json).toEqual([
+      expect.objectContaining({ botId: "bot-1" }),
+      { botId: "empty", routines: [] },
+    ]);
+  });
+
   it("rejects unauthenticated or oversized batches before reading data", async () => {
     const h = harness();
     expect((await h.request(["bot-1"], null)).status).toBe(401);
