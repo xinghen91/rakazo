@@ -109,6 +109,8 @@ it("uses only the bound catalog and discloses the shared redacted edition on dem
   await click(button("预览"));
   expect(host.textContent).toContain("扣除冻结量");
   expect(host.textContent).toContain("备货审核");
+  expect(button("引用")).toBeTruthy();
+  expect(button("订阅")).toBeTruthy();
   expect(host.textContent).not.toMatch(/internal-|安装|contentDigest/);
   await click(button("收起"));
   expect(host.textContent).not.toContain("扣除冻结量");
@@ -225,4 +227,39 @@ it("closes an open edition at expiry without a polling request", async () => {
   });
   expect(host.textContent).not.toMatch(/即将到期|扣除冻结量/);
   expect(calls).toHaveLength(1);
+});
+
+it.each(["agent", "skill", "mcp"] as const)(
+  "does not offer a reference or simulated install for %s",
+  async (kind) => {
+    reply = {
+      items: [{ ...entry("执行资源"), kind, redactedEdition: "公开模板" }],
+      nextCursor: null,
+    };
+    await show();
+    await click(button("预览"));
+    expect(host.textContent).toContain("公开模板");
+    expect(host.textContent).not.toMatch(/引用|订阅|安装/);
+  },
+);
+
+it("clears the catalog and the action if reference preview loses access", async () => {
+  await show();
+  await click(button("预览"));
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/rpc/bots/list") return Response.json({ json: [] });
+    if (path === "/rpc/assets/previewReference")
+      return Response.json(
+        { json: { defined: false, code: "FORBIDDEN", status: 403, message: "internal-error" } },
+        { status: 403 },
+      );
+    return Response.json({ json: { items: [], nextCursor: null } });
+  });
+  await click(button("引用"));
+  await click(button("预览引用"));
+  expect(host.textContent).toContain("访问权限");
+  expect(host.textContent).not.toMatch(/库存规则|扣除冻结量|internal|确认引用/);
+  await click(button("重试"));
+  expect(host.textContent).toContain("暂无可查看");
 });

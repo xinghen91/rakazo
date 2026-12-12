@@ -1,0 +1,231 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { scrubMonitoringText } from "@rakazo/logging/monitoring";
+import { Button, Spinner } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { Notice } from "../../../components/Notice";
+import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
+import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
+import type { RpcClient } from "../../../lib/query/rpc";
+import { useBoundSpaceId } from "../../../lib/query/space-rpc";
+import { errorCode } from "../../../lib/query/user-error";
+
+type Receipt = Awaited<ReturnType<RpcClient["assets"]["references"]>>["items"][number];
+
+export function LearningReferences() {
+  const user = useQueryUserId();
+  const space = useBoundSpaceId();
+  return space ? <References key={JSON.stringify([user, space])} space={space} /> : null;
+}
+
+function References({ space }: { space: string }) {
+  const { t } = useLingui();
+  const { references } = useSpaceQueries().assets;
+  const [pages, setPages] = useState<string[]>([]);
+  const cursor = pages.at(-1);
+  const list = useQuery({
+    ...references.queryOptions({ input: { limit: 12, ...(cursor ? { cursor } : {}) } }),
+    retry: false,
+    gcTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+  });
+  const [removed, setRemoved] = useState(false);
+  function refresh() {
+    if (cursor) setPages([]);
+    else void list.refetch();
+  }
+  const unbind = useSave({
+    save: (bindingId: string, rpc) => rpc.assets.unbind({ bindingId, confirmed: true }),
+    stale: [references.key()],
+    onSaved: () => {
+      setRemoved(true);
+      setPages([]);
+    },
+    onFailed: refresh,
+  });
+  const busy = list.isFetching || unbind.pending;
+  const next = list.data?.nextCursor;
+  const denied = ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"].includes(String(errorCode(list.error)));
+  function navigate(stack: string[]) {
+    setRemoved(false);
+    unbind.reset();
+    setPages(stack);
+  }
+  return (
+    <SettingsGroup
+      title={t`我的引用与订阅`}
+      action={
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            setRemoved(false);
+            unbind.reset();
+            refresh();
+          }}
+        >
+          {list.isError ? t`重新读取` : t`刷新引用`}
+        </Button>
+      }
+    >
+      <SettingsRow
+        label={t`引用和订阅均固定在所选版本`}
+        description={t`订阅不会自动升级，目前不发送更新提醒。已失效或无权查看的内容可能不再列出。`}
+      />
+      {unbind.error ? (
+        <Notice tone="error">
+          <Trans>未能确认解绑结果，请刷新后核对。</Trans>
+        </Notice>
+      ) : null}
+      {removed ? (
+        <p role="status" className="px-4 py-2 text-body-sm">
+          <Trans>已处理解绑请求。</Trans>
+        </p>
+      ) : null}
+      {list.isError ? (
+        <Notice tone={denied ? "warning" : "error"}>
+          {denied
+            ? t`当前空间的引用记录不可用，请核对访问权限。`
+            : t`未能读取引用记录，请从首页重新读取。`}
+        </Notice>
+      ) : list.isPaused ? (
+        <Notice tone="warning">
+          <Trans>连接恢复后将重新核对引用权限。</Trans>
+        </Notice>
+      ) : list.isPending || list.isFetching || !list.isFetchedAfterMount ? (
+        <SettingsRow label={t`正在读取引用记录…`} control={<Spinner />} />
+      ) : (
+        <>
+          {list.data.items.length ? (
+            <ReferenceRows
+              key={JSON.stringify([cursor, list.dataUpdatedAt])}
+              items={list.data.items}
+              space={space}
+              busy={busy}
+              remove={(bindingId) => {
+                if (busy) return;
+                setRemoved(false);
+                unbind.run(bindingId);
+              }}
+            />
+          ) : (
+            <SettingsRow label={cursor || next ? t`本页暂无可见记录` : t`暂无可见的引用或订阅`} />
+          )}
+          {cursor || next ? (
+            <div className="flex flex-wrap justify-end gap-2 px-4 py-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy || !cursor}
+                onClick={() => navigate(pages.slice(0, -1))}
+              >
+                <Trans>上一页</Trans>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy || !next || pages.includes(next)}
+                onClick={() => next && navigate([...pages, next])}
+              >
+                <Trans>下一页</Trans>
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </SettingsGroup>
+  );
+}
+
+function ReferenceRows({
+  items,
+  space,
+  busy,
+  remove,
+}: {
+  items: Receipt[];
+  space: string;
+  busy: boolean;
+  remove: (bindingId: string) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const [selected, setSelected] = useState<Receipt>();
+  const labels = { knowledge: t`知识`, experience: t`经验`, memory: t`记忆` };
+  const queries = useSpaceQueries();
+  const bots = useQuery({
+    ...queries.bots.list.queryOptions(),
+    enabled: items.some((item) => item.botId !== null),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    retry: false,
+  });
+  function target(botId: string | null) {
+    if (botId === null) return t`仅个人收藏，不供 Agent 使用`;
+    if (bots.isFetching) return t`正在核对目标 Agent…`;
+    const bot =
+      bots.isSuccess &&
+      !bots.isPaused &&
+      bots.data.find((row) => row.id === botId && row.spaceId === space && !row.archivedAt);
+    return bot ? t`指定 Agent「${scrubMonitoringText(bot.name)}」` : t`无法核实指定的 Agent`;
+  }
+  return items.map((item) => {
+    const { bindingId, kind, mode, pin, botId } = item;
+    const title = scrubMonitoringText(item.title);
+    const action = mode === "subscribe" ? t`取消订阅` : t`解除引用`;
+    const recipient = target(botId);
+    const version = t`第 ${pin.version} 版`;
+    const created = i18n.date(new Date(item.createdAt), {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    return (
+      <SettingsRow
+        key={bindingId}
+        label={<span className="wrap-anywhere">{title}</span>}
+        description={
+          <div className="space-y-1 wrap-anywhere">
+            <div className="flex flex-wrap gap-x-3">
+              <span>{labels[kind]}</span>
+              <span>{mode === "subscribe" ? t`订阅` : t`引用`}</span>
+              <span>{version}</span>
+              <span>{created}</span>
+            </div>
+            <p>{recipient}</p>
+          </div>
+        }
+        control={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => setSelected(item)}
+          >
+            {action}
+          </Button>
+        }
+      >
+        {selected === item ? (
+          <ConfirmDialog
+            title={t`确认${action}？`}
+            description={t`「${title}」${version}，${recipient}。只移除此条绑定，不会删除已发布的资产或其他绑定。`}
+            confirmLabel={t`确认解绑`}
+            confirmDisabled={busy}
+            onCancel={() => setSelected(undefined)}
+            onConfirm={() => {
+              setSelected(undefined);
+              remove(bindingId);
+            }}
+          />
+        ) : null}
+      </SettingsRow>
+    );
+  });
+}

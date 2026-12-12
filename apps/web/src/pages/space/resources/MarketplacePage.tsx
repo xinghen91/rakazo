@@ -22,6 +22,7 @@ import { Notice } from "../../../components/Notice";
 import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { LearningCatalog } from "./LearningCatalog";
+import { LearningReferences } from "./LearningReferences";
 import { useMarketCatalog } from "./MarketplacePageCatalog";
 import {
   managementLink,
@@ -290,7 +291,12 @@ function Catalog({
               </Button>
             </Notice>
           ) : null}
-          {published && !pendingSpace ? <LearningCatalog /> : null}
+          {published && !pendingSpace ? (
+            <>
+              <LearningCatalog />
+              <LearningReferences />
+            </>
+          ) : null}
           {agent ? (
             <p className="text-body-sm text-muted-foreground">{t`目标 Agent 为 ${agent.name}`}</p>
           ) : restricted ? (

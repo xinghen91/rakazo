@@ -10,6 +10,7 @@ import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
 import { useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { errorCode } from "../../../lib/query/user-error";
 import { LearningEdition, readEdition } from "./LearningEdition";
+import { LearningReferenceAction } from "./LearningReferenceAction";
 
 type Item = RpcOutput<"assets/catalog">["items"][number];
 const kinds: Item["kind"][] = ["skill", "agent", "mcp", "knowledge", "experience", "memory"];
@@ -33,6 +34,7 @@ function Catalog() {
   const catalog = useSpaceQueries().assets.catalog;
   const client = useQueryClient();
   const [kind, setKind] = useState<Item["kind"] | "">("");
+  const [blocked, setBlocked] = useState(false);
   const [pages, setPages] = useState<string[]>([]);
   const cursor = pages.at(-1);
   const options = catalog.queryOptions({
@@ -40,6 +42,7 @@ function Catalog() {
   });
   const query = useQuery({
     ...options,
+    enabled: !blocked,
     gcTime: 0,
     retry: false,
     refetchOnMount: "always",
@@ -56,8 +59,9 @@ function Catalog() {
   }, [client, key, query.isError, query.data]);
   const next = query.data?.nextCursor;
   function refresh() {
+    setBlocked(false);
     if (cursor) setPages([]);
-    else void query.refetch();
+    else if (!blocked) void query.refetch();
   }
   return (
     <SettingsGroup
@@ -70,7 +74,7 @@ function Catalog() {
           disabled={query.isFetching}
           onClick={refresh}
         >
-          {query.isError ? t`重试` : t`刷新目录`}
+          {blocked || query.isError ? t`重试` : t`刷新目录`}
         </Button>
       }
     >
@@ -79,6 +83,7 @@ function Catalog() {
         control={
           <OptionSelect
             aria-label={t`资产类型`}
+            disabled={blocked}
             size="sm"
             value={kind}
             options={[
@@ -92,9 +97,9 @@ function Catalog() {
           />
         }
       />
-      {query.isError ? (
-        <Notice tone={denied ? "warning" : "error"}>
-          {denied ? (
+      {blocked || query.isError ? (
+        <Notice tone={blocked || denied ? "warning" : "error"}>
+          {blocked || denied ? (
             <Trans>当前空间的资产目录已不可用，请核对访问权限。</Trans>
           ) : (
             <Trans>未能读取资产目录，请重试。</Trans>
@@ -112,6 +117,10 @@ function Catalog() {
             key={JSON.stringify([kind, cursor, query.dataUpdatedAt])}
             items={query.data.items}
             labels={labels}
+            onUnavailable={() => {
+              setBlocked(true);
+              client.removeQueries({ queryKey: key, exact: true });
+            }}
           />
           {pages.length || next ? (
             <div className="flex items-center justify-end gap-2 px-4 py-2">
@@ -141,7 +150,15 @@ function Catalog() {
   );
 }
 
-function Entries({ items, labels }: { items: Item[]; labels: Record<Item["kind"], string> }) {
+function Entries({
+  items,
+  labels,
+  onUnavailable,
+}: {
+  onUnavailable: () => void;
+  items: Item[];
+  labels: Record<Item["kind"], string>;
+}) {
   const { t, i18n } = useLingui();
   const [selected, setSelected] = useState<string>();
   const [now, setNow] = useState(Date.now);
@@ -208,6 +225,7 @@ function Entries({ items, labels }: { items: Item[]; labels: Record<Item["kind"]
         {open ? (
           <div className="mt-3 border-t pt-3">
             <LearningEdition content={item.redactedEdition} />
+            {edition ? <LearningReferenceAction item={item} onUnavailable={onUnavailable} /> : null}
           </div>
         ) : null}
       </SettingsRow>
