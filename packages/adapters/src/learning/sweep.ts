@@ -7,7 +7,7 @@ import {
   runAsTenant,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { backfillLearning, captureLearningChanges } from "./capture.js";
+import { backfillLearning, captureLearningChanges, learningPageSize } from "./capture.js";
 import type { Partition } from "./capture-fragments.js";
 
 const batch = 8;
@@ -82,6 +82,8 @@ export function learningCaptureSweep(prisma: PrismaClient) {
       orderBy: { spaceId: "asc" },
       take: batch + 1,
     });
+    // Give every selected partition its live page before starting any history scan.
+    const history: (() => Promise<void>)[] = [];
     for (const policy of policies.slice(0, batch)) {
       if (signal.aborted) return;
       const { spaceId, revision, connectionId } = policy;
@@ -104,29 +106,55 @@ export function learningCaptureSweep(prisma: PrismaClient) {
         if (!policy[flag]) continue;
         const partition: Partition = { revision, connectionId, kind };
         const source = { ...trace, "audit.id": actor.auditId, "learning.kind": kind };
-        try {
-          // The system scan confers no grant. Each page independently locks and
-          // rechecks the tenant, revision, source permission and model recipient.
-          await runAsTenant({ spaceId, userId: actor.userId }, async () => {
-            const history = await backfillLearning(prisma, partition);
-            if (signal.aborted) return;
-            const changes = await captureLearningChanges(prisma, partition);
-            if (history.registered || changes.processed)
-              getLogger().info("learning capture advanced", {
-                ...source,
-                registered: history.registered,
-                processed: changes.processed,
-              });
-          });
-        } catch (error) {
+        const tenant = { spaceId, userId: actor.userId };
+        const report = (stage: string, error: unknown) =>
           getLogger().warn("learning capture skipped source", {
             ...source,
+            stage,
             reason: error instanceof IsolationError ? "denied" : "capture_failed",
           });
+        let remaining = learningPageSize;
+        try {
+          const { processed } = await runAsTenant(tenant, () =>
+            captureLearningChanges(prisma, partition),
+          );
+          remaining -= processed;
+          if (processed) getLogger().info("learning capture advanced", { ...source, processed });
+        } catch (error) {
+          report("changes", error);
+          if (error instanceof IsolationError) continue;
+          remaining = 0;
         }
+
+        history.push(async () => {
+          try {
+            const { registered } = await runAsTenant(tenant, () =>
+              backfillLearning(prisma, partition),
+            );
+            if (!registered) return;
+            getLogger().info("learning capture advanced", { ...source, registered });
+          } catch (error) {
+            report("history", error);
+            return;
+          }
+          // Newly registered work can use the remaining page budget in this pass.
+          if (signal.aborted || !remaining) return;
+          try {
+            const { processed } = await runAsTenant(tenant, () =>
+              captureLearningChanges(prisma, partition, remaining),
+            );
+            if (processed) getLogger().info("learning capture advanced", { ...source, processed });
+          } catch (error) {
+            report("changes", error);
+          }
+        });
       }
       after = spaceId;
     }
     if (policies.length <= batch) after = undefined;
+    for (const resume of history) {
+      if (signal.aborted) return;
+      await resume();
+    }
   };
 }

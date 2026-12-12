@@ -55,6 +55,8 @@ interface FieldSpec {
 
 interface ModelSpec {
   table: SpaceSource;
+  /** No legacy plaintext mode for review material or published editions. */
+  alwaysEncrypted?: boolean;
   fields: Record<string, FieldSpec>;
   /** Where the owning space comes from: a column on the row, or a parent row. */
   space: { column: "spaceId" } | { parent: SpaceSource };
@@ -126,6 +128,27 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     fields: { content: {} },
     space: { column: "spaceId" },
     ownerRelation: "member",
+  },
+  LearningAssetRevision: {
+    table: "learning_asset_revisions",
+    fields: { content: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "asset",
+    alwaysEncrypted: true,
+  },
+  LearningAssetEdition: {
+    table: "learning_asset_editions",
+    fields: { content: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "revision",
+    alwaysEncrypted: true,
+  },
+  LearningAssetReview: {
+    table: "learning_asset_reviews",
+    fields: { reason: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "revision",
+    alwaysEncrypted: true,
   },
   MemoryDocument: {
     table: "memory_documents",
@@ -330,7 +353,7 @@ const NO_ROWS = new Set([
 /**
  * Encrypts user content at the data-access layer. Writes to the columns in
  * ENCRYPTED_MODELS are sealed with the owning space's current key (unless the
- * ring has `encryptWrites` off, which stores them in plaintext); reads decrypt
+ * ring has `encryptWrites` off and the model allows plaintext); reads decrypt
  * anywhere the rows appear, including nested `include`/`select`. Plaintext rows
  * from before the migration read unchanged. Nested writes into encrypted models
  * are rejected rather than silently stored in plaintext. Raw SQL is the one
@@ -658,7 +681,7 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
         throw new Error(`Upserts of encrypted ${model} content are not supported`);
       return args;
     }
-    if (!ring.encryptWrites) return plainWrite(spec, operation, args);
+    if (!ring.encryptWrites && !spec.alwaysEncrypted) return plainWrite(spec, operation, args);
     if (operation === "create") return { ...args, data: await sealCreate(spec, args.data) };
     if (operation === "createMany" || operation === "createManyAndReturn") {
       const data = Array.isArray(args.data)
@@ -686,7 +709,7 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
       return rows;
     },
     async sealRow(model, row) {
-      if (!ring.encryptWrites) return row;
+      if (!ring.encryptWrites && !ENCRYPTED_MODELS[model]?.alwaysEncrypted) return row;
       return (await sealCreate(ENCRYPTED_MODELS[model]!, row)) as typeof row;
     },
     async messageSearchTokens(spaceId, query, domain) {

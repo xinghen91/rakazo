@@ -158,6 +158,9 @@ export type SpaceSource =
   | "messages"
   | "events"
   | "coordination_drafts"
+  | "learning_asset_revisions"
+  | "learning_asset_editions"
+  | "learning_asset_reviews"
   | "memory_documents"
   | "memory_revisions"
   | "member_memory_documents"
@@ -200,6 +203,9 @@ export const ROW_OWNER: Record<SpaceSource, string> = {
   messages: "threadId",
   events: "threadId",
   coordination_drafts: "userId",
+  learning_asset_revisions: "assetId",
+  learning_asset_editions: "revisionId",
+  learning_asset_reviews: "revisionId",
   memory_documents: "userId",
   memory_revisions: "documentId",
   member_memory_documents: "botId",
@@ -234,6 +240,9 @@ const ROW_CONTEXT: Record<SpaceSource, string> = {
   threads: `SELECT "spaceId", "userId" AS owner FROM threads WHERE id = $1`,
   events: `SELECT "spaceId", "threadId" AS owner FROM events WHERE id = $1`,
   coordination_drafts: `SELECT "spaceId", "userId" AS owner FROM coordination_drafts WHERE id = $1`,
+  learning_asset_revisions: `SELECT "spaceId", "assetId" AS owner FROM learning_asset_revisions WHERE id = $1`,
+  learning_asset_editions: `SELECT "spaceId", "revisionId" AS owner FROM learning_asset_editions WHERE id = $1`,
+  learning_asset_reviews: `SELECT "spaceId", "revisionId" AS owner FROM learning_asset_reviews WHERE id = $1`,
   memory_documents: `SELECT "spaceId", "userId" AS owner FROM memory_documents WHERE id = $1`,
   messages: `SELECT t."spaceId", m."threadId" AS owner FROM messages m JOIN threads t ON t.id = m."threadId" WHERE m.id = $1`,
   memory_revisions: `SELECT d."spaceId", r."documentId" AS owner FROM memory_revisions r JOIN memory_documents d ON d.id = r."documentId" WHERE r.id = $1`,

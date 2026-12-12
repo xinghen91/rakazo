@@ -1048,6 +1048,7 @@ model Space {
   memoryConfig                SpaceMemoryConfig?
   policy                      SpacePolicy?
   learningPolicy              LearningPolicy?
+  learningAssets              LearningAsset[]
   taskSettings                SpaceTaskSettings?
   secrets                     Secret[]
   chatGroups                  ChatGroup[]
@@ -1225,6 +1226,15 @@ model LearningCursor {
   kind           String
   issued         BigInt   @default(0)
   completed      BigInt   @default(0)
+  /// Durable history scan. Independent from live change processing and its contiguous sequence.
+  historyThrough     DateTime?
+  historyAt          DateTime?
+  historyObjectId    String?
+  historyCompletedAt DateTime?
+  historyScope       String?
+  historyGeneration  BigInt   @default(0)
+  historyRetryAt     DateTime?
+  historyFailures    Int      @default(0)
   policy         LearningPolicy @relation(fields: [spaceId, organizationId], references: [spaceId, organizationId], onDelete: Cascade)
   changes        LearningChange[]
 
@@ -1262,6 +1272,7 @@ model LearningChange {
 /// A review must pin this occurrence as well as the compiler's content-derived fragment id.
 /// The original content stays in the encrypted source, never in the capture ledger.
 model LearningSource {
+  evidence       LearningAssetEvidence[]
   id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizationId String
   spaceId        String
@@ -1278,6 +1289,159 @@ model LearningSource {
   @@unique([spaceId, organizationId, policyRevision, id], map: "learning_source_scope")
   @@index([spaceId, fragmentId])
   @@map("learning_sources")
+}
+
+/// The raw topic key and title live only in encrypted content. Version is advanced by the database.
+model LearningAsset {
+  id             String   @id @default(cuid())
+  organizationId String
+  spaceId        String
+  space          Space    @relation(fields: [spaceId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction, map: "learning_asset_space_fk")
+  kind           String
+  topicDigest    String
+  ownerUserId    String
+  version        Int      @default(0)
+  createdAt      DateTime @default(now())
+  revisions      LearningAssetRevision[]
+
+  @@unique([spaceId, organizationId, id], map: "learning_asset_scope")
+  @@unique([spaceId, organizationId, kind, topicDigest], map: "learning_asset_topic")
+  @@map("learning_assets")
+}
+
+/// One immutable compiler result. Submission freezes the evidence, edition and dependency set.
+model LearningAssetRevision {
+  id               String   @id @default(cuid())
+  organizationId   String
+  spaceId          String
+  assetId          String
+  asset            LearningAsset @relation(fields: [spaceId, organizationId, assetId], references: [spaceId, organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_revision_asset_fk")
+  version          Int
+  parentRevisionId String?
+  parent           LearningAssetRevision? @relation("LearningParent", fields: [spaceId, organizationId, assetId, parentRevisionId], references: [spaceId, organizationId, assetId, id], onDelete: NoAction, onUpdate: NoAction, map: "learning_revision_parent_fk")
+  children         LearningAssetRevision[] @relation("LearningParent")
+  authorUserId     String
+  policyRevision   Int
+  compilerVersion  String
+  status           String
+  manifestVersion  Int      @default(0)
+  content          String
+  contentDigest    String
+  evidenceDigest   String
+  permissionDigest String
+  audience         String
+  validFrom        DateTime?
+  validUntil       DateTime?
+  createdAt        DateTime @default(now())
+  submittedAt      DateTime?
+  evidence         LearningAssetEvidence[]
+  dependencies     LearningAssetDependency[] @relation("LearningDependsOn")
+  dependents       LearningAssetDependency[] @relation("LearningRequiredBy")
+  edition          LearningAssetEdition?
+  review           LearningAssetReview?
+
+  @@unique([spaceId, organizationId, id], map: "learning_revision_scope")
+  @@unique([spaceId, organizationId, assetId, id], map: "learning_revision_asset")
+  @@unique([spaceId, organizationId, policyRevision, id], map: "learning_revision_policy")
+  @@unique([assetId, version])
+  @@unique([assetId, policyRevision, compilerVersion, evidenceDigest, contentDigest, permissionDigest], map: "learning_revision_replay")
+  @@index([spaceId, submittedAt, id])
+  @@map("learning_asset_revisions")
+}
+
+/// A supplement is discoverable for future compilation but never changes reviewed evidence.
+model LearningAssetEvidence {
+  organizationId String
+  spaceId        String
+  policyRevision Int
+  revisionId     String
+  sourceId       String   @db.Uuid
+  role           String
+  createdAt      DateTime @default(now())
+  revision       LearningAssetRevision @relation(fields: [spaceId, organizationId, policyRevision, revisionId], references: [spaceId, organizationId, policyRevision, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_evidence_revision_fk")
+  source         LearningSource @relation(fields: [spaceId, organizationId, policyRevision, sourceId], references: [spaceId, organizationId, policyRevision, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_evidence_source_fk")
+
+  @@id([revisionId, sourceId, role])
+  @@index([sourceId, revisionId])
+  @@map("learning_asset_evidence")
+}
+
+model LearningAssetDependency {
+  organizationId String
+  spaceId        String
+  revisionId     String
+  dependencyId   String
+  revision       LearningAssetRevision @relation("LearningDependsOn", fields: [spaceId, organizationId, revisionId], references: [spaceId, organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_dependency_revision_fk")
+  dependency     LearningAssetRevision @relation("LearningRequiredBy", fields: [spaceId, organizationId, dependencyId], references: [spaceId, organizationId, id], onDelete: NoAction, onUpdate: NoAction, map: "learning_dependency_target_fk")
+
+  @@id([revisionId, dependencyId])
+  @@index([dependencyId, revisionId])
+  @@map("learning_asset_dependencies")
+}
+
+/// Only the redacted, reviewed rendering can be read across Spaces. No raw evidence or reviewer notes.
+model LearningAssetEdition {
+  id             String   @id @default(cuid())
+  organizationId String
+  spaceId        String
+  revisionId     String   @unique
+  revision       LearningAssetRevision @relation(fields: [spaceId, organizationId, revisionId], references: [spaceId, organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_edition_revision_fk")
+  kind           String
+  content        String
+  contentDigest  String
+  createdAt      DateTime @default(now())
+
+  @@unique([spaceId, organizationId, revisionId], map: "learning_edition_scope")
+  @@index([organizationId, kind, id])
+  @@map("learning_asset_editions")
+}
+
+/// The decision binds the exact edition and permission snapshot. A return needs a new revision.
+model LearningAssetReview {
+  id               String   @id @default(cuid())
+  organizationId   String
+  spaceId          String
+  revisionId       String   @unique
+  revision         LearningAssetRevision @relation(fields: [spaceId, organizationId, revisionId], references: [spaceId, organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_review_revision_fk")
+  reviewerUserId   String
+  redistributionConfirmed Boolean @default(false)
+  requestId        String
+  decision         String
+  reason           String
+  contentDigest    String
+  evidenceDigest   String
+  permissionDigest String
+  audience         String
+  decidedAt        DateTime @default(now())
+  publication      LearningPublication?
+
+  @@unique([spaceId, organizationId, revisionId], map: "learning_review_revision")
+  @@unique([spaceId, organizationId, revisionId, id], map: "learning_review_scope")
+  @@unique([spaceId, reviewerUserId, requestId], map: "learning_review_request")
+  @@map("learning_asset_reviews")
+}
+
+/// Publication is explicit, single-use and revocable. Only its edition enters the catalog.
+model LearningPublication {
+  id                String   @id @default(cuid())
+  organizationId    String
+  spaceId           String
+  revisionId        String
+  reviewId          String   @unique
+  review            LearningAssetReview @relation(fields: [spaceId, organizationId, revisionId, reviewId], references: [spaceId, organizationId, revisionId, id], onDelete: Cascade, onUpdate: NoAction, map: "learning_publication_review_fk")
+  audience          String
+  publisherUserId   String
+  requestId         String
+  publishedAt       DateTime @default(now())
+  withdrawnAt       DateTime?
+  withdrawnByUserId String?
+  withdrawRequestId String?
+
+  @@unique([spaceId, organizationId, revisionId, reviewId], map: "learning_publication_review")
+  @@unique([spaceId, publisherUserId, requestId], map: "learning_publish_request")
+  @@unique([spaceId, withdrawnByUserId, withdrawRequestId], map: "learning_withdraw_request")
+  @@unique([revisionId, audience])
+  @@map("learning_publications")
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.

@@ -17,6 +17,9 @@ interface TableSpec {
     | "message"
     | "event"
     | "coordinationDraft"
+    | "learningAssetRevision"
+    | "learningAssetEdition"
+    | "learningAssetReview"
     | "memoryDocument"
     | "memoryRevision"
     | "memberMemoryDocument"
@@ -39,7 +42,7 @@ interface TableSpec {
   /** Preserve @updatedAt so a migration does not reorder recently edited documents. */
   updatedAt?: boolean;
   scan: (cursor: string, limit: number) => Prisma.Sql;
-  writePlaintext: (id: string, row: Record<string, unknown>) => Prisma.Sql;
+  writePlaintext: ((id: string, row: Record<string, unknown>) => Prisma.Sql) | null;
 }
 
 interface ScannedRow {
@@ -51,6 +54,36 @@ interface ScannedRow {
 }
 
 const TABLES: TableSpec[] = [
+  {
+    model: "LearningAssetRevision",
+    delegate: "learningAssetRevision",
+    columns: ["content"],
+    json: false,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(content) AS values, "spaceId", "assetId" AS owner
+      FROM learning_asset_revisions WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: null,
+  },
+  {
+    model: "LearningAssetEdition",
+    delegate: "learningAssetEdition",
+    columns: ["content"],
+    json: false,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(content) AS values, "spaceId", "revisionId" AS owner
+      FROM learning_asset_editions WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: null,
+  },
+  {
+    model: "LearningAssetReview",
+    delegate: "learningAssetReview",
+    columns: ["reason"],
+    json: false,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(reason) AS values, "spaceId", "revisionId" AS owner
+      FROM learning_asset_reviews WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: null,
+  },
   {
     model: "RoutineItem",
     delegate: "routineItem",
@@ -370,6 +403,7 @@ export async function migrateContent(
   const batchSize = options.batchSize ?? 200;
   const results: ContentMigrationProgress[] = [];
   for (const table of TABLES) {
+    if (options.mode === "decrypt" && !table.writePlaintext) continue;
     const progress = { table: ENCRYPTED_MODELS[table.model]!.table, scanned: 0, updated: 0 };
     let cursor = "";
     while (true) {
@@ -424,6 +458,7 @@ async function rewrite(
         const columns = table.columns.filter((column) => row[column] != null);
         if (!columns.length) continue;
         if (mode === "decrypt") {
+          if (!table.writePlaintext) throw new Error("This content must stay encrypted");
           // Decrypted text that looks like ciphertext would read as a value under a missing key.
           const plain = Object.fromEntries(
             Object.entries(row).map(([column, value]) => [
@@ -547,6 +582,12 @@ export async function contentEncryptionStatus(
       WHEN 'object' THEN jsonb_exists(payload, '$sealed')
       WHEN 'array' THEN jsonb_array_length(payload) = 0 OR jsonb_exists(payload->0, '$sealed')
       ELSE false END) FROM events
+    UNION ALL
+    SELECT 'learning_asset_revisions', count(*), count(*) FILTER (WHERE content NOT LIKE 'rkz1:%') FROM learning_asset_revisions
+    UNION ALL
+    SELECT 'learning_asset_editions', count(*), count(*) FILTER (WHERE content NOT LIKE 'rkz1:%') FROM learning_asset_editions
+    UNION ALL
+    SELECT 'learning_asset_reviews', count(*), count(*) FILTER (WHERE reason NOT LIKE 'rkz1:%') FROM learning_asset_reviews
     UNION ALL
     SELECT 'memory_documents', count(*), count(*) FILTER (WHERE content NOT LIKE 'rkz1:%') FROM memory_documents
     UNION ALL

@@ -10,12 +10,13 @@ import {
 } from "@rakazo/db";
 import type { Change, Partition, Principal } from "./capture-fragments.js";
 import { captureFragments } from "./capture-fragments.js";
+import { deferHistory, historyPage, historyWindow, saveHistory } from "./history.js";
 import { authorizeLearningEvents } from "./policy.js";
 
 type Tx = Prisma.TransactionClient;
 type Scope = Principal & Partition;
 type Link = { id: string; changeId: string; fragmentId: string };
-const limit = 100;
+export const learningPageSize = 100;
 
 function partition({ spaceId, organizationId, revision, kind }: Scope) {
   return Prisma.sql`"spaceId" = ${spaceId} AND "organizationId" = ${organizationId}
@@ -59,41 +60,54 @@ function principal({ organizationId, spaceId, userId }: Scope): Principal {
   return { organizationId, spaceId, userId };
 }
 
-/** Re-runnable history page. The absence of a live registration is the resume marker. */
-export function backfillLearning(prisma: PrismaClient, expected: Partition) {
-  return authorized(prisma, expected, async (tx, scope) => {
-    const { kind, revision, spaceId } = scope;
-    if (!(await authorizeLearningEvents(scope, [])(principal(scope), tx)))
-      throw new IsolationError();
-    const refs = await tx.$queryRaw<{ objectId: string }[]>`
-      SELECT o."objectId" FROM learning_objects(${kind}, ${spaceId}, NULL) o
-      JOIN learning_policies p ON p."spaceId"=o."spaceId"
-      WHERE o."businessAt" >= p."startsAt" AND o."businessAt" + make_interval(days => p."retentionDays")
-        > (clock_timestamp() AT TIME ZONE 'UTC')
-        AND NOT EXISTS (SELECT FROM learning_changes WHERE ${partition(scope)}
-          AND "objectId"=o."objectId" AND "invalidatedAt" IS NULL)
-      ORDER BY o."businessAt", o."objectId" LIMIT ${limit}`;
-    if (!refs.length) return { registered: 0, more: false };
-    const ids = refs.map(({ objectId }) => objectId);
-    // An edit racing a history read must either invalidate the new link or force a retry.
-    if (kind === "conversation")
-      await tx.$queryRaw`SELECT id FROM messages WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
-    else if (kind === "document")
-      await tx.$queryRaw`SELECT id FROM doc_items WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
-    else
-      await tx.$queryRaw`SELECT id FROM memory_documents WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
-    const registered = await runAsSystemInTransaction(
-      tx,
-      "register authorized learning history references",
-      async () => {
-        const rows = await tx.$queryRaw<{ added: boolean }[]>`
+/** The history checkpoint and registrations commit together, even on an empty page. */
+export async function backfillLearning(prisma: PrismaClient, expected: Partition) {
+  let generation: bigint | undefined;
+  try {
+    return await authorized(prisma, expected, async (tx, scope) => {
+      generation = undefined;
+      if (!(await authorizeLearningEvents(scope, [])(principal(scope), tx)))
+        throw new IsolationError();
+      const window = await historyWindow(tx, scope);
+      if (!window) return { registered: 0, more: false };
+      generation = window.generation;
+      const where = partition(scope);
+      const { ids, next } = await historyPage(tx, scope, where, window, learningPageSize);
+      const registered = ids.length ? await registerHistory(tx, scope, ids) : 0;
+      await saveHistory(tx, scope, where, window, next);
+      return { registered, more: next !== null };
+    });
+  } catch (error) {
+    const failed = generation;
+    if (failed !== undefined && !(error instanceof IsolationError)) {
+      await authorized(prisma, expected, async (tx, scope) => {
+        if (!(await authorizeLearningEvents(scope, [])(principal(scope), tx)))
+          throw new IsolationError();
+        await deferHistory(tx, scope, partition(scope), failed);
+      });
+    }
+    throw error;
+  }
+}
+
+async function registerHistory(tx: Tx, { kind, spaceId, revision }: Scope, ids: string[]) {
+  // An edit racing a history read must either invalidate the new link or force a retry.
+  if (kind === "conversation")
+    await tx.$queryRaw`SELECT id FROM messages WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
+  else if (kind === "document")
+    await tx.$queryRaw`SELECT id FROM doc_items WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
+  else
+    await tx.$queryRaw`SELECT id FROM memory_documents WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
+  return runAsSystemInTransaction(
+    tx,
+    "register authorized learning history references",
+    async () => {
+      const rows = await tx.$queryRaw<{ added: boolean }[]>`
         SELECT learning_register(${kind}, ${spaceId}, ref, ${revision}::integer) AS added
         FROM unnest(${ids}::text[]) AS ref`;
-        return rows.filter((row) => row.added).length;
-      },
-    );
-    return { registered, more: refs.length === limit };
-  });
+      return rows.filter((row) => row.added).length;
+    },
+  );
 }
 
 function liveChanges(scope: Scope) {
@@ -116,8 +130,14 @@ function insertFragments(
 }
 
 /** One contiguous page per transaction. Invalidated and expired references are terminal skips. */
-export function captureLearningChanges(prisma: PrismaClient, expected: Partition) {
+export function captureLearningChanges(
+  prisma: PrismaClient,
+  expected: Partition,
+  budget = learningPageSize,
+) {
   return authorized(prisma, expected, async (tx, scope) => {
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > learningPageSize)
+      throw new ClientError("BAD_REQUEST", "Invalid learning page size.");
     const where = partition(scope);
     const [cursor] = await tx.$queryRaw<{ completed: bigint; issued: bigint }[]>`
       SELECT completed, issued FROM learning_cursors WHERE ${where} FOR UPDATE`;
@@ -125,7 +145,7 @@ export function captureLearningChanges(prisma: PrismaClient, expected: Partition
       return { links: [], more: false, processed: 0 };
     }
     const first = cursor.completed + 1n;
-    const processed = Math.min(limit, Number(cursor.issued - cursor.completed));
+    const processed = Math.min(budget, Number(cursor.issued - cursor.completed));
     const through = cursor.completed + BigInt(processed);
     const range = Prisma.sql`sequence BETWEEN ${first} AND ${through}`;
     const changes = await tx.$queryRaw<Change[]>`
@@ -181,7 +201,7 @@ export async function checkLearningLinks(tx: Tx, expected: Partition, ids: reado
     ORDER BY c.sequence,s."startOffset" FOR SHARE OF p,sp,sm,c,s`;
   if (links.length !== ids.length) throw new IsolationError();
   const changeIds = [...new Set(links.map((link) => link.changeId))];
-  if (changeIds.length > limit)
+  if (changeIds.length > learningPageSize)
     throw new ClientError("BAD_REQUEST", "Split the learning evidence batch.");
   const changes = await tx.$queryRaw<Change[]>`
     ${liveChanges(scope)} AND id=ANY(${changeIds}::uuid[]) ORDER BY sequence`;
