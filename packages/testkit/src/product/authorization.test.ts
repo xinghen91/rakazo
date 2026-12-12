@@ -1077,6 +1077,92 @@ describeWithDatabase("API authorization and resource isolation", () => {
     }
   });
 
+  it("applies skill assignments to the next run's prompt, document and attachment reads", async () => {
+    const cookie = await signup(app, `skills-${stamp}@rakazo.test`, "Skills Owner");
+    const { spaceId } = await rpc<Actor>(app, cookie, "me");
+    const call = <T>(path: string, input: object) => rpc<T>(app, cookie, path, input, spaceId);
+    const first = await call<Bot>("bots/create", botInput("Planner"));
+    const second = await call<Bot>("bots/create", botInput("Reviewer"));
+    const name = "reconcile-parts";
+    const { id: skillId } = await call<{ id: string }>("agentSkills/create", {
+      name,
+      description: "Reconcile stock and reservations",
+      body: "Compare units before adding.",
+    });
+    const file = { path: "example.txt", content: "Reserve three units." };
+    await call("agentSkills/update", { skillId, file });
+    const assign = (botIds: string[], expectedRevision: number) =>
+      call<RpcOutput<"agentSkills/assign">>("agentSkills/assign", {
+        skillId,
+        expectedRevision,
+        mode: "selected",
+        botIds,
+      });
+    const observed = new Map<string, boolean>();
+    const original = handles.runtime.run.bind(handles.runtime);
+    const runtime = vi
+      .spyOn(handles.runtime, "run")
+      .mockImplementation(async function* (request, context) {
+        if (
+          ![first.id, second.id].includes(request.botId) ||
+          !request.prompt.includes("Check the parts")
+        ) {
+          yield* original(request, context);
+          return;
+        }
+        observed.set(request.runId, request.instructions.includes(name));
+        for (const [index, args] of [{ name }, { skillId, file: file.path }].entries()) {
+          yield {
+            type: "tool",
+            name: "skill_read",
+            args,
+            executionId: `${request.runId}:read:${index}`,
+          };
+        }
+        yield { type: "done", text: "Checked." };
+      });
+    async function inspect(botId: string) {
+      const { runId } = await call<{ runId: string }>("threads/send", {
+        botId,
+        text: "Check the parts",
+      });
+      const outcome = await vi.waitFor(
+        async () => {
+          const row = await db.run.findUniqueOrThrow({
+            where: { id: runId },
+            select: { status: true, error: true },
+          });
+          expect(["completed", "failed", "cancelled"]).toContain(row.status);
+          return row;
+        },
+        { timeout: 10000 },
+      );
+      expect(outcome).toEqual({ status: "completed", error: null });
+      const events = await db.event.findMany({
+        where: { runId, type: "agent.tool.completed" },
+        orderBy: { seq: "asc" },
+        select: { payload: true },
+      });
+      return { listed: observed.get(runId), effects: events.map((event) => event.payload) };
+    }
+    try {
+      const saved = await assign([first.id], 0);
+      expect(await call("agentSkills/assignment", { skillId })).toEqual(saved);
+      const denied = { name: "skill_read", outcome: "error", error: "Skill not found." };
+      const allowed = { name: "skill_read", outcome: "succeeded" };
+      const unavailable = { listed: false, effects: [denied, denied] };
+      const available = { listed: true, effects: [allowed, allowed] };
+      expect(await inspect(first.id)).toMatchObject(available);
+      expect(await inspect(second.id)).toMatchObject(unavailable);
+      const none = await assign([], saved.revision);
+      expect(await inspect(first.id)).toMatchObject(unavailable);
+      await assign([second.id], none.revision);
+      expect(await inspect(second.id)).toMatchObject(available);
+    } finally {
+      runtime.mockRestore();
+    }
+  }, 60000);
+
   it("binds learning preview and activation to the signed-in space and selected model", async () => {
     const cookie = await signup(app, `learning-${stamp}@rakazo.test`, "Learning Owner");
     const actor = await rpc<Actor>(app, cookie, "me");
