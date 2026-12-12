@@ -2,6 +2,7 @@ import { link, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Actor } from "@rakazo/contracts";
+import { AccountExportRecordSchema } from "@rakazo/contracts";
 import { describe, expect, it } from "vitest";
 import { zipStream } from "./account-export.js";
 import type { AccountImportDeps, ArchiveEntry, ArchiveSink } from "./account-import.js";
@@ -11,6 +12,7 @@ import {
   importAccount,
   parseEntryName,
   readArchive,
+  remapGroupMembers,
   remapIds,
   SPOOL_PREFIX,
 } from "./account-import.js";
@@ -124,6 +126,61 @@ function corruptCrc(bytes: Uint8Array): Uint8Array {
 }
 
 const limits = { ...ACCOUNT_IMPORT_LIMITS, artifactBytes: 1024 };
+
+describe("小队成员和队长导入", () => {
+  const bots = new Map([
+    ["archived", { id: "new-archived", archived: true }],
+    ["a", { id: "new-a", archived: false }],
+    ["b", { id: "new-b", archived: false }],
+    ["outside", { id: "new-outside", archived: false }],
+  ]);
+  function restore(fields: object) {
+    const record = AccountExportRecordSchema.parse({
+      type: "chat_group",
+      id: "crew",
+      name: "核算组",
+      pinned: false,
+      sectionId: null,
+      archivedAt: null,
+      botIds: ["foreign", "archived", "b", "a", "b"],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      ...fields,
+    });
+    if (record.type !== "chat_group") throw new Error("Expected a group");
+    return remapGroupMembers(record, bots);
+  }
+
+  it("旧包按原顺序跳过缺失或已归档的队长候选，保留成员顺序和待确认状态", () => {
+    expect(restore({})).toEqual({
+      botIds: ["new-archived", "new-b", "new-a"],
+      leaderBotId: "new-b",
+      leaderConfirmed: false,
+    });
+    expect(restore({ botIds: ["foreign", "archived"] }).leaderBotId).toBeNull();
+  });
+
+  it.each([true, false])("队长排在其他成员之后仍保留选择，确认状态为 %s", (leaderConfirmed) => {
+    expect(restore({ leaderBotId: "a", leaderConfirmed })).toMatchObject({
+      leaderBotId: "new-a",
+      leaderConfirmed,
+    });
+  });
+
+  it.each([
+    { leaderBotId: null, leaderConfirmed: false },
+    { leaderConfirmed: true },
+    { leaderBotId: "foreign", leaderConfirmed: true },
+    { leaderBotId: "outside", leaderConfirmed: false },
+    { leaderBotId: "archived", leaderConfirmed: true },
+    { leaderBotId: "new-a" },
+  ])("不可用的队长不会被其他成员替代 %j", (fields) => {
+    const group = restore(fields);
+    expect(group.leaderConfirmed).toBe(false);
+    expect(group.leaderBotId).toBeTruthy();
+    expect(group.botIds).not.toContain(group.leaderBotId);
+    expect(restore(fields).leaderBotId).not.toBe(group.leaderBotId);
+  });
+});
 
 describe("account import archive", () => {
   // 65,535 entries take seconds alone and several times longer on a busy shared runner.

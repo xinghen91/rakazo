@@ -104,6 +104,9 @@ export const AccountExportRecordSchema = z.discriminatedUnion("type", [
     sectionId: Id.nullable(),
     archivedAt: IsoDate.nullable(),
     botIds: z.array(Id),
+    // 两项均缺失才是旧格式。显式 null 表示队长不可用，导入时不能顺延给其他成员。
+    leaderBotId: Id.nullable().optional(),
+    leaderConfirmed: z.boolean().optional(),
     createdAt: IsoDate,
   }),
   /** A bot's or a group's conversation, or the thread a bot's background helper worked in. */

@@ -316,12 +316,38 @@ type PendingArtifact = {
   stored?: { storageKey: string; hash: string; size: number };
 };
 
+export function remapGroupMembers(
+  record: RecordOf<"chat_group">,
+  bots: ReadonlyMap<string, { id: string; archived: boolean }>,
+) {
+  const legacy = record.leaderBotId === undefined && record.leaderConfirmed === undefined;
+  const botIds: string[] = [];
+  let leaderBotId: string | null = null;
+  for (const sourceId of new Set(record.botIds)) {
+    const bot = bots.get(sourceId);
+    if (!bot) continue;
+    botIds.push(bot.id);
+    if (
+      !bot.archived &&
+      !record.archivedAt &&
+      (legacy ? leaderBotId === null : sourceId === record.leaderBotId)
+    )
+      leaderBotId = bot.id;
+  }
+  // 派工会为没有存过队长的旧组选择首位成员。失效的选择须保留本地占位，不能带入原 ID。
+  return {
+    botIds,
+    leaderBotId: leaderBotId ?? (legacy ? null : `unavailable:${randomUUID()}`),
+    leaderConfirmed: leaderBotId !== null && record.leaderConfirmed === true,
+  };
+}
+
 /** One source space being written into a new space owned by the importer. */
 class SpaceImport {
   readonly ids = new Map<string, string>();
   readonly bots = new Map<
     string,
-    { id: string; threadId: string; homeKey: string; directory: string }
+    { id: string; archived: boolean; threadId: string; homeKey: string; directory: string }
   >();
   readonly groupThreads = new Map<string, string>();
   readonly threadSeqs = new Map<string, number>();
@@ -637,6 +663,7 @@ class AccountImporter implements ArchiveSink {
         return this.importBot(record);
       case "chat_group": {
         const id = newId();
+        const { botIds, leaderBotId, leaderConfirmed } = remapGroupMembers(record, space.bots);
         await prisma.chatGroup.create({
           data: {
             id,
@@ -644,16 +671,23 @@ class AccountImporter implements ArchiveSink {
             userId,
             name: record.name,
             pinned: record.pinned,
+            leaderBotId,
+            leaderConfirmed,
             sectionId: space.optional(record.sectionId),
             archivedAt: date(record.archivedAt),
             createdAt: new Date(record.createdAt),
           },
         });
-        const botIds = [...new Set(record.botIds.flatMap((botId) => space.ids.get(botId) ?? []))];
-        if (botIds.length)
+        if (botIds.length) {
+          const base = Date.now();
           await prisma.chatGroupMember.createMany({
-            data: botIds.map((botId) => ({ groupId: id, botId })),
+            data: botIds.map((botId, index) => ({
+              groupId: id,
+              botId,
+              createdAt: new Date(base + index),
+            })),
           });
+        }
         const thread = await prisma.thread.create({ data: { spaceId, groupId: id, userId } });
         space.groupThreads.set(record.id, thread.id);
         return;
@@ -1047,6 +1081,7 @@ class AccountImporter implements ArchiveSink {
     space.ids.set(record.id, bot.id);
     space.bots.set(record.id, {
       id: bot.id,
+      archived: record.archivedAt !== null,
       threadId: thread.id,
       homeKey: computer.homeKey,
       directory: resolveBotWorkspacePath(parseComputerMode(computer.scope), bot.id, ""),

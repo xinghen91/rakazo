@@ -12,7 +12,7 @@ import { LocalAgentHomeStore } from "@rakazo/adapters";
 import type { AccountExportRecord, Actor } from "@rakazo/contracts";
 import { PAGE_SOURCE_MAX_BYTES } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
-import { asSystem, createDb, createOrganizationForUser } from "@rakazo/db";
+import { asSystem, createDb, createOrganizationForUser, readAccountExport } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AccountImportError, importAccount } from "./account-import.js";
 import {
@@ -539,6 +539,7 @@ describePostgres("account import (PostgreSQL)", () => {
       where: { spaceId },
       include: { members: true, thread: { include: { messages: true } } },
     });
+    expect(group).toMatchObject({ leaderBotId: child.id, leaderConfirmed: false });
     expect(group.members.map((member) => member.botId).sort()).toEqual(
       [child.id, parent.id].sort(),
     );
@@ -642,6 +643,63 @@ describePostgres("account import (PostgreSQL)", () => {
     expect(firstBots).toHaveLength(2);
     expect(secondBots).toHaveLength(2);
     expect(firstBots.filter((id) => secondBots.includes(id))).toEqual([]);
+  });
+
+  it("跨空间导入后只导出本空间的新队长 ID，失效标记留在本地", async () => {
+    const records = sourceRecords();
+    const crew = records.find((r) => r.type === "chat_group")!;
+    const chief = records.find((r) => r.type === "bot" && r.id === "src-bot-parent")!;
+    const spaces = [
+      { id: "first", name: "甲" },
+      { id: "second", name: "乙" },
+    ];
+    const result = await runImport(
+      buildArchive(
+        exportFiles(manifestFor(spaces), [
+          { id: "first", records: [{ ...chief, id: "foreign" }] },
+          {
+            id: "second",
+            records: [
+              ...records.filter((r) => r.type === "bot" || r.type === "bot_section"),
+              { ...crew, leaderBotId: "src-bot-parent", leaderConfirmed: true },
+              {
+                ...crew,
+                id: "redacted",
+                name: "失效",
+                botIds: ["foreign", "src-section", ...crew.botIds],
+                leaderBotId: "foreign",
+                leaderConfirmed: true,
+              },
+            ],
+          },
+        ]),
+      ),
+    );
+    const spaceId = result.spaces[1]!.id;
+    const bots = await system.bot.findMany({ where: { spaceId } });
+    const leader = bots.find((b) => b.name === "Chief")!.id;
+    const member = bots.find((b) => b.name === "Scout")!.id;
+    const missing = await system.chatGroup.findFirstOrThrow({ where: { spaceId, name: "失效" } });
+    expect(missing.leaderBotId).toBeTruthy();
+    expect(["foreign", member, leader]).not.toContain(missing.leaderBotId);
+    expect(missing.leaderConfirmed).toBe(false);
+    const source = await readAccountExport(prisma, userId);
+    const groups = [];
+    for await (const record of source.spaces.find((s) => s.id === spaceId)!.records()) {
+      if (record.type === "chat_group") groups.push(record);
+    }
+    expect(groups).toHaveLength(2);
+    expect(groups.find((g) => g.name === crew.name)).toMatchObject({
+      botIds: [member, leader],
+      leaderBotId: leader,
+      leaderConfirmed: true,
+    });
+    expect(groups.find((g) => g.name === "失效")).toMatchObject({
+      botIds: [member, leader],
+      leaderBotId: null,
+      leaderConfirmed: false,
+    });
+    expect(JSON.stringify(groups)).not.toContain(missing.leaderBotId);
   });
 
   it("imports a nested zip home file byte-for-byte", async () => {

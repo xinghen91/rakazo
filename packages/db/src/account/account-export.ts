@@ -199,11 +199,25 @@ async function* spaceRecords(
   const groups = await prisma.chatGroup.findMany({
     where: tenant,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    include: { members: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
+    include: {
+      members: {
+        where: { bot: { spaceId } },
+        orderBy: [{ createdAt: "asc" }, { botId: "asc" }],
+        select: { botId: true, bot: { select: { archivedAt: true } } },
+      },
+    },
   });
   const groupIds = new Set(groups.map((group) => group.id));
   const ownGroup = (id: string | null) => (id && groupIds.has(id) ? id : null);
-  for (const group of groups)
+  const activeBotIds = new Set(bots.filter((bot) => !bot.archivedAt).map((bot) => bot.id));
+  for (const group of groups) {
+    // 旧组先确定实际队长，再检查能否导出，避免过滤掉他人的 Bot 后让下一位接任。
+    const legacy = group.leaderBotId === null && !group.leaderConfirmed;
+    const leader = group.members.find(
+      (member) => member.bot?.archivedAt === null && (legacy || member.botId === group.leaderBotId),
+    );
+    const leaderBotId =
+      !group.archivedAt && leader && activeBotIds.has(leader.botId) ? leader.botId : null;
     yield {
       type: "chat_group",
       id: group.id,
@@ -212,8 +226,11 @@ async function* spaceRecords(
       sectionId: group.sectionId,
       archivedAt: isoOrNull(group.archivedAt),
       botIds: group.members.flatMap((member) => (botIds.has(member.botId) ? [member.botId] : [])),
+      leaderBotId,
+      leaderConfirmed: leaderBotId !== null && group.leaderConfirmed,
       createdAt: iso(group.createdAt),
     };
+  }
 
   for (let cursor = ""; ; ) {
     const pages = await prisma.page.findMany({

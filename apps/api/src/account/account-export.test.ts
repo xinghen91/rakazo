@@ -7,8 +7,8 @@ import {
   accountExportPaths,
 } from "@rakazo/contracts";
 import { deferred, flush } from "@rakazo/core/test-async";
-import type { AccountExportSource } from "@rakazo/db";
-import { currentDbContext } from "@rakazo/db";
+import type { AccountExportSource, PrismaClient } from "@rakazo/db";
+import { currentDbContext, readAccountExport } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { Unzip, UnzipInflate } from "fflate";
 import { Hono } from "hono";
@@ -150,6 +150,61 @@ function stores(): AccountExportStores & { contexts: unknown[] } {
 }
 
 describe("account export archive", () => {
+  it("只携带已导出的有效成员作为队长，过滤其他人的 Bot 不会改变旧组队长", async () => {
+    const at = new Date(createdAt);
+    const member = (botId: string, archivedAt: Date | null = null) => ({
+      botId,
+      bot: { archivedAt },
+    });
+    const members = [member("other"), member("a"), member("archived", at), member("b")];
+    const groups = ["b", "other", "removed", "archived", null].map((leaderBotId, index) => ({
+      id: `crew-${index}`,
+      name: "小队",
+      pinned: false,
+      sectionId: null,
+      archivedAt: null,
+      createdAt: at,
+      leaderBotId,
+      leaderConfirmed: leaderBotId !== null,
+      members,
+    }));
+    const prisma = {
+      user: {
+        findUniqueOrThrow: async () => ({ name: "Ada", email: "ada@example.test", timezone: null }),
+      },
+      spaceMember: {
+        findMany: async () => [
+          { role: "member", space: { id: "space", name: "Space", createdAt: at } },
+        ],
+      },
+      botSection: { findMany: async () => [] },
+      bot: {
+        findMany: async () =>
+          ["a", "b", "archived", "removed"].map((id) => ({
+            ...botRecord(id),
+            createdAt: at,
+            archivedAt: id === "archived" ? at : null,
+          })),
+      },
+      chatGroup: { findMany: async () => groups },
+    } as unknown as PrismaClient;
+    const { spaces } = await readAccountExport(prisma, "user");
+    const crews = [];
+    for await (const record of spaces[0]!.records()) {
+      if (record.type === "chat_group") crews.push(record);
+      if (crews.length === groups.length) break;
+    }
+    expect(crews.map((g) => [g.leaderBotId, g.leaderConfirmed])).toEqual([
+      ["b", true],
+      [null, false],
+      [null, false],
+      [null, false],
+      [null, false],
+    ]);
+    for (const crew of crews) expect(crew.botIds).toEqual(["a", "archived", "b"]);
+    expect(JSON.stringify(crews)).not.toContain("other");
+  });
+
   it("preserves the check-in opt-out and defaults older archives to on", () => {
     expect(AccountExportRecordSchema.parse(botRecord("bot-1"))).toMatchObject({
       dailyCheckIns: false,
