@@ -9,6 +9,7 @@ import { bestEffort } from "@rakazo/logging";
 import { mcpStdioPolicy } from "../integrations/mcp-servers.js";
 import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
+import { assertNotDeliveryRequest } from "./delivery-requests.js";
 import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { readProgress } from "./execution.js";
 import { planReworkInTransaction } from "./rework.js";
@@ -33,15 +34,12 @@ export async function applyRework(deps: RouterDeps, actor: Actor, request: Rewor
           where: { ...scope, id, state: "draft" },
         });
         if (!row) throw new IsolationError();
+        assertNotDeliveryRequest(row.content, requestId);
         const log = readProgress(row);
         const prior = log.history.find((entry) => entry.requestId === requestId);
         if (prior?.reworkDigest === digest) return null;
         const content = JSON.parse(row.content);
-        if (
-          prior ||
-          content.deliveries?.some((entry: { requestId: string }) => entry.requestId === requestId)
-        )
-          throw new ClientError("CONFLICT", "The request belongs to another decision.");
+        if (prior) throw new ClientError("CONFLICT", "The request belongs to another decision.");
         const billingEnabled = deps.billing?.modelCreditsEnabled === true;
         const deploymentLabs = deps.env.deploymentLabs;
         const defaults = {

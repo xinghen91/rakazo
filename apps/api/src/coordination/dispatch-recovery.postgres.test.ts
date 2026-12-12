@@ -687,6 +687,8 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
           version: 1,
           versions: [1],
           revision: preview.revision + 1,
+          decision: { reviewerId: userId, choices: confirmation.choices },
+          conflicts: preview.conflicts,
         });
         expect(result.sources).toHaveLength(3);
         expect(result.merged).toContainEqual(
@@ -705,15 +707,106 @@ postgres("coordination dispatch recovery after commit (PostgreSQL)", () => {
       await expect(client().delivery({ id, version: 1 })).resolves.toMatchObject({
         status: "delivered",
         versions: [1],
+        conflicts: preview.conflicts,
       });
+      const reopen = {
+        id,
+        requestId: randomUUID(),
+        revision: preview.revision + 1,
+        version: 1,
+        reason: "Recheck the inventory constraint",
+      };
+      const denied = { code: "CONFLICT" };
+      for (const patch of [
+        { version: 2 },
+        { revision: preview.revision },
+        { requestId: confirmation.requestId },
+      ]) {
+        await expect(client().reopenDelivery({ ...reopen, ...patch })).rejects.toMatchObject(
+          denied,
+        );
+      }
+      const [next, duplicate] = await Promise.all([
+        client().reopenDelivery(reopen),
+        client().reopenDelivery(reopen),
+      ]);
+      expect(next).toEqual(duplicate);
+      expect(next).toMatchObject({
+        status: "needs_confirmation",
+        version: 2,
+        versions: [1],
+        revision: reopen.revision + 1,
+        conflicts: preview.conflicts,
+        merged: [],
+        reopened: { reason: reopen.reason, reviewerId: userId },
+      });
+      expect(next.decision).toBeUndefined();
+      expect(next.digest).not.toBe(preview.digest);
+      expect(await client().delivery({ id })).toEqual(next);
+      await expect(client().reopenDelivery({ ...reopen, reason: "Changed" })).rejects.toMatchObject(
+        denied,
+      );
+      await expect(
+        client().control({
+          id,
+          revision: next.revision,
+          requestId: reopen.requestId,
+          action: "pause",
+          reason: "reused",
+        }),
+      ).rejects.toMatchObject(denied);
+      const secondConfirmation = {
+        ...confirmation,
+        requestId: randomUUID(),
+        revision: next.revision,
+        digest: next.digest!,
+        reason: "Verified again",
+      };
+      await expect(
+        client().confirmDelivery({ ...secondConfirmation, digest: preview.digest! }),
+      ).rejects.toMatchObject(denied);
+      await expect(
+        client().confirmDelivery({ ...secondConfirmation, choices: [] }),
+      ).rejects.toMatchObject(denied);
+      const revised = await client().confirmDelivery(secondConfirmation);
+      expect(revised).toMatchObject({
+        status: "delivered",
+        version: 2,
+        versions: [1, 2],
+        reason: secondConfirmation.reason,
+        reopened: { reason: reopen.reason, reviewerId: userId },
+      });
+      expect(await client().delivery({ id, version: 2 })).toMatchObject({
+        status: "delivered",
+        version: 2,
+        reopened: revised.reopened,
+        decision: revised.decision,
+      });
+      await expect(client().delivery({ id, version: 1 })).resolves.toMatchObject({
+        status: "delivered",
+        version: 1,
+        reason: confirmation.reason,
+        conflicts: preview.conflicts,
+      });
+      await expect(client().reopenDelivery(reopen)).rejects.toMatchObject(denied);
+      expect(turns).toHaveBeenCalledTimes(4);
       const joined = final.execution!.assignments.find((a) => a.nodeKey === "join")!;
       const proof = await system.ticketComment.findFirstOrThrow({
         where: { spaceId, ticketId: joined.ticketId, authorBotId: { not: null } },
       });
       await system.ticketComment.update({ where: { id: proof.id }, data: { body: "Edited" } });
+      await expect(
+        client().reopenDelivery({
+          ...reopen,
+          version: 2,
+          revision: revised.revision,
+          requestId: randomUUID(),
+        }),
+      ).rejects.toMatchObject(denied);
       await expect(client().delivery({ id, version: 1 })).resolves.toMatchObject({
         status: "stale",
         sources: [],
+        conflicts: [],
         merged: [],
       });
       const latestJoin = async () =>

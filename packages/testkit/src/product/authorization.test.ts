@@ -904,6 +904,16 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["coordination/ticket", { id: "missing-ticket" }],
       ["coordination/delivery", { id: "missing" }],
       [
+        "coordination/reopenDelivery",
+        {
+          id: "missing",
+          requestId: "5a5a4037-24d7-4b07-b4e2-880aec4784b7",
+          revision: 1,
+          version: 1,
+          reason: "Correction",
+        },
+      ],
+      [
         "coordination/confirmDelivery",
         {
           id: "missing",

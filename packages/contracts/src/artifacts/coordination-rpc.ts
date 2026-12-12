@@ -201,6 +201,8 @@ const confirmation = command.extend({
   choices: z.array(choice).max(1024),
 });
 const delivery = z.object({
+  decision: z.object({ at: IsoDate, reviewerId: Id, choices: z.array(choice) }).optional(),
+  reopened: z.object({ at: IsoDate, reviewerId: Id, reason: z.string() }).optional(),
   revision: z.number().int().positive(),
   version: z.number().int().positive(),
   versions: z.array(z.number().int().positive()),
@@ -226,6 +228,14 @@ export const coordinationRpc = {
       .input(z.strictObject({ id: Id, version: z.number().int().positive().optional() }))
       .output(delivery),
     confirmDelivery: oc.input(confirmation).output(delivery),
+    reopenDelivery: oc
+      .input(
+        command.extend({
+          version: z.number().int().positive(),
+          reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+        }),
+      )
+      .output(delivery),
     amendFacts: oc.input(AmendCoordinationFacts).output(draft.extend({ amendment })),
     rework: oc.input(ReworkCoordination).output(draft),
     review: oc.input(ReviewCoordination).output(draft),

@@ -8,6 +8,7 @@ import { bestEffort } from "@rakazo/logging";
 import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
 import { requireCoordinationMember } from "./capabilities.js";
+import { assertNotDeliveryRequest } from "./delivery-requests.js";
 import { assertDispatchStillTimely, dispatchHistory } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { Progress } from "./execution.js";
@@ -77,6 +78,7 @@ export async function applyFactAmendment(
           where: { ...scope, id, state: "draft" },
         });
         if (!row) throw new IsolationError();
+        assertNotDeliveryRequest(row.content, requestId);
         const log = readProgress(row);
         const prior = log.factAmendments?.find((entry) => entry.requestId === requestId);
         if (prior) {
@@ -92,8 +94,7 @@ export async function applyFactAmendment(
           row.controlRevision !== revision ||
           row.revision !== request.planVersion ||
           row.startRequestId === requestId ||
-          log.history.some((entry) => entry.requestId === requestId) ||
-          content.deliveries?.some((entry: { requestId: string }) => entry.requestId === requestId)
+          log.history.some((entry) => entry.requestId === requestId)
         )
           conflict();
 

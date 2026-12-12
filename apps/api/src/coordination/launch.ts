@@ -10,6 +10,7 @@ import { mcpStdioPolicy } from "../integrations/mcp-servers.js";
 import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
 import { matchCoordinationCapabilities } from "./capabilities.js";
+import { assertNotDeliveryRequest } from "./delivery-requests.js";
 import { coordinationDiscovery } from "./discovery.js";
 import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
@@ -169,6 +170,7 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
         });
         if (!row) throw new IsolationError();
         const draft = unpack(row);
+        assertNotDeliveryRequest(row.content, input.requestId);
         const log = readProgress(row);
         const phase = transition(row, log, input);
         if (!phase) return null;

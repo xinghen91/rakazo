@@ -272,3 +272,170 @@ it("clears a conflicting preview and never shows a server error or a blocked rea
   expect(document.body.textContent).toContain("尚未全部通过验收");
   expect(document.body.textContent).not.toContain("incomplete");
 });
+
+const reopen = "coordination/reopenDelivery";
+const decided = {
+  ...delivered,
+  revision: 4,
+  versions: [1, 2, 3],
+  conflicts: preview.conflicts,
+  decision: {
+    at: "2026-12-12T00:01:00Z",
+    reviewerId: "internal-reviewer",
+    choices: [
+      { key: "file:清单.csv", nodeKey: "internal-node-0", ref: "artifact:internal-1-0" },
+      { key: "field:库存", nodeKey: "internal-node-1", ref: "artifact:internal-0-1" },
+    ],
+  },
+};
+const reopened = { ...preview, revision: 5, version: 4, versions: [1, 2, 3] };
+
+async function openReconsideration() {
+  replies[read] = decided;
+  await show();
+  await click(button("预览交付"));
+  await click(button("重新打开交付"));
+}
+
+it("shows original alternatives, exact decisions and redacted rationale immediately after confirmation", async () => {
+  replies[write] = {
+    ...decided,
+    revision: 5,
+    reason: "按复核单裁决 reviewerId=internal-reviewer token=private-value",
+  };
+  await show();
+  await click(button("预览交付"));
+  await choose(1);
+  await choose(2);
+  await reason("按复核单裁决");
+  await click(button("确认交付"));
+  const options = [...document.querySelectorAll("li")].map((item) => item.textContent);
+  expect(options).toEqual(["10 件仓库盘点", "11 件复核出库已采用", "仓库盘点已采用", "复核出库"]);
+  expect(document.body.textContent).toContain("裁决理由");
+  expect(document.body.textContent).toContain("按复核单裁决");
+  expect(document.body.textContent).not.toMatch(/internal-|private-|artifact:|[a-f0-9]{64}/);
+  expect(document.querySelector('textarea,[role="radio"]')).toBeNull();
+  await click(button("重新打开交付"));
+  expect(document.querySelector("textarea")?.value).toBe("");
+});
+
+it("does not infer a choice from the node alone or let historical decisions be reopened", async () => {
+  replies[read] = {
+    ...decided,
+    decision: {
+      ...decided.decision,
+      choices: [{ key: "field:库存", nodeKey: "internal-node-1", ref: "artifact:internal-wrong" }],
+    },
+  };
+  await show();
+  await click(button("预览交付"));
+  expect(document.body.textContent).toContain("无法核实采用项");
+  expect(document.body.textContent).not.toContain("已采用");
+  await click(button("历史版本"));
+  replies[read] = decided;
+  await click(button("第 3 版"));
+  expect(document.body.textContent).toContain("历史交付");
+  expect(document.body.textContent).toContain("11 件复核出库已采用");
+  expect(button("重新打开交付")).toBeUndefined();
+  expect(document.querySelector('textarea,[role="radio"]')).toBeNull();
+});
+
+it("requires a separate safe reason and explicit confirmation, then preserves the previous delivery", async () => {
+  await openReconsideration();
+  expect(button("确认重新打开")?.disabled).toBe(true);
+  await reason("token=private-value");
+  expect(button("确认重新打开")?.disabled).toBe(true);
+  await reason("  ");
+  expect(button("确认重新打开")?.disabled).toBe(true);
+  await reason("取消本次修改");
+  await click(button("取消"));
+  expect(calls).toHaveLength(1);
+  await click(button("重新打开交付"));
+  expect(document.querySelector("textarea")?.value).toBe("");
+  await reason("  盘点单需要补核  ");
+  replies[reopen] = reopened;
+  const submit = button("确认重新打开")!;
+  await act(async () => {
+    submit.click();
+    submit.click();
+  });
+  await act(flush);
+  expect(calls.slice(1)).toEqual([
+    {
+      path: reopen,
+      space: "current",
+      input: {
+        id: draft.id,
+        requestId: expect.any(String),
+        revision: 4,
+        version: 3,
+        reason: "盘点单需要补核",
+      },
+    },
+  ]);
+  expect(refresh.mock.calls).toEqual([[]]);
+  expect(document.body.textContent).toContain("第 4 版");
+  expect(button("重新打开交付")).toBeUndefined();
+  expect(button("确认交付")?.disabled).toBe(true);
+  expect(document.querySelector("textarea")?.value).toBe("");
+  expect(document.querySelector('[role="radio"][aria-checked=true]')).toBeNull();
+  replies[read] = { ...decided, revision: 5 };
+  await click(button("历史版本"));
+  await click(button("第 3 版"));
+  expect(document.body.textContent).toContain("核实后采用");
+  expect(button("重新打开交付")).toBeUndefined();
+});
+
+it("reuses the reopen request on retry and discards an unexpected returned version", async () => {
+  await openReconsideration();
+  await reason("补核库存");
+  replies[reopen] = new Response("internal-path", { status: 503 });
+  await click(button("确认重新打开"));
+  expect(document.body.textContent).toContain("未能重新打开交付");
+  expect(document.body.textContent).not.toContain("internal-path");
+  replies[reopen] = { ...reopened, version: 6 };
+  await click(button("确认重新打开"));
+  expect(calls[2]).toEqual(calls[1]);
+  expect(refresh).toHaveBeenCalledWith(true);
+  expect(document.body.textContent).toContain("交付依据已变更");
+  expect(document.querySelector("textarea")).toBeNull();
+});
+
+it("ignores a late reopen response after changing spaces", async () => {
+  const late = deferred<typeof reopened>();
+  replies[reopen] = late.promise;
+  await openReconsideration();
+  await reason("补核库存");
+  await click(button("确认重新打开"));
+  expect(calls.at(-1)?.path).toBe(reopen);
+  await show("other");
+  await act(async () => {
+    late.resolve(reopened);
+    await flush();
+  });
+  expect(refresh).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toMatch(/盘点表|补核库存|核实后采用/);
+  expect(document.querySelector("textarea")).toBeNull();
+});
+
+it("keeps the reopened preview on matching parent refresh but clears it for another revision", async () => {
+  await openReconsideration();
+  await reason("核对新记录");
+  replies[reopen] = {
+    ...reopened,
+    reopened: {
+      at: decided.decision.at,
+      reviewerId: "internal-reviewer",
+      reason: "核对新记录 token=private-value",
+    },
+  };
+  await click(button("确认重新打开"));
+  await show("current", { ...draft, execution: { ...draft.execution!, revision: 5 } });
+  expect(document.body.textContent).toContain("核对新记录");
+  expect(document.body.textContent).not.toMatch(/internal-|private-/);
+  expect(button("确认交付")?.disabled).toBe(true);
+  await show("current", { ...draft, execution: { ...draft.execution!, revision: 6 } });
+  expect(document.body.textContent).not.toContain("核对新记录");
+  expect(button("确认交付")).toBeUndefined();
+  expect(calls.map(({ path }) => path)).toEqual([read, reopen]);
+});

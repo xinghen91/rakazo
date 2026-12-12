@@ -18,6 +18,9 @@ export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
       confirmDelivery: procedures.confirmDelivery.handler(({ context, input }) =>
         coordinationDelivery(deps, context.actor, input),
       ),
+      reopenDelivery: procedures.reopenDelivery.handler(({ context, input }) =>
+        coordinationDelivery(deps, context.actor, input),
+      ),
       amendFacts: procedures.amendFacts.handler(async ({ context, input }) => {
         const amendment = await applyFactAmendment(deps, context.actor, input);
         return { ...(await drafts.get(context.actor, input.id)), amendment };
