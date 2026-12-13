@@ -104,6 +104,9 @@ const ConnectionBeginOutput = z.object({
   authorizationUrl: z.string().nullable(),
 });
 
+const CapabilityDigestSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const CapabilityRequestIdSchema = Id.max(128).refine((value) => value.trim() === value);
+
 export const integrationsRpc = {
   marketplace: {
     catalog: oc
@@ -179,6 +182,48 @@ export const integrationsRpc = {
     pluginPreview: oc
       .input(z.object({ source: z.string().min(1).max(2048) }))
       .output(PluginPreviewSchema),
+    /** Upgrade an installed plugin or skill pack in place and record a rollback revision. */
+    upgrade: oc
+      .input(
+        z.strictObject({
+          installId: Id,
+          expectedDigest: CapabilityDigestSchema,
+          expectedVersion: z.string().trim().min(1).max(200).refine(hasNoNulByte, NO_NUL_MESSAGE),
+          targetSource: z.string().trim().min(1).max(2048).refine(hasNoNulByte, NO_NUL_MESSAGE),
+          targetDigest: CapabilityDigestSchema,
+          approvedPermissionChanges: z.boolean(),
+          parts: z
+            .array(PluginPartSchema)
+            .min(1)
+            .max(2)
+            .refine((items) => new Set(items).size === items.length)
+            .optional(),
+          requestId: CapabilityRequestIdSchema.optional(),
+        }),
+      )
+      .output(
+        z.object({
+          install: CapabilityInstallSchema,
+          previousRevisionId: Id,
+          upgraded: z.literal(true),
+        }),
+      ),
+    /** Roll an installed plugin or skill pack back to a recorded stable revision. */
+    rollback: oc
+      .input(
+        z.strictObject({
+          installId: Id,
+          targetRevisionId: Id,
+          expectedDigest: CapabilityDigestSchema,
+          requestId: CapabilityRequestIdSchema.optional(),
+        }),
+      )
+      .output(
+        z.object({
+          install: CapabilityInstallSchema,
+          rolledBackFromDigest: CapabilityDigestSchema,
+        }),
+      ),
     remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
   },
   mcp: {

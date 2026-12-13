@@ -33,6 +33,7 @@ import {
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { requireAdmin } from "../auth/admins.js";
+import { rollbackCapabilityInstall, upgradeCapabilityInstall } from "../capabilities/lifecycle.js";
 import { searchIntegrationCatalog } from "../integrations/integration-catalog.js";
 import { installMcpSource } from "../integrations/mcp-installs.js";
 import { confirmMcpRelink, previewMcpRelink } from "../integrations/mcp-relink.js";
@@ -422,6 +423,62 @@ export function capabilitiesRoutes(ctx: RouterContext) {
       remove: authed.capabilities.remove.handler(async ({ context, input }) => {
         await removeInstall(context.actor, input.id);
         return { ok: true as const };
+      }),
+      upgrade: authed.capabilities.upgrade.handler(async ({ context, input }) => {
+        const notify: Array<{ threadId: string; seq: number }> = [];
+        const result = await upgradeCapabilityInstall(
+          {
+            prisma: deps.prisma,
+            secrets: deps.secrets,
+            fetcher: deps.pluginRepoFetcher,
+            onOrganizationChange,
+            onSpaceChange: async (spaceId) => {
+              if (deps.events?.publishSpaceChange) {
+                await bestEffort(
+                  "signal capability upgrade",
+                  deps.events.publishSpaceChange(spaceId, "capabilities"),
+                );
+              }
+            },
+            assertEndpoint: (endpoint) => assertMcpRemoteEndpoint(endpoint, deps),
+            inspectOAuth,
+            removeServer: async (tx, server) =>
+              notify.push(...(await removeMcpServerInTransaction(tx, context.actor, server))),
+          },
+          context.actor,
+          input,
+          context.signal,
+        );
+        for (const event of notify) await deps.events.notify(event.threadId, event.seq);
+        return result;
+      }),
+      rollback: authed.capabilities.rollback.handler(async ({ context, input }) => {
+        const notify: Array<{ threadId: string; seq: number }> = [];
+        const result = await rollbackCapabilityInstall(
+          {
+            prisma: deps.prisma,
+            secrets: deps.secrets,
+            fetcher: deps.pluginRepoFetcher,
+            onOrganizationChange,
+            onSpaceChange: async (spaceId) => {
+              if (deps.events?.publishSpaceChange) {
+                await bestEffort(
+                  "signal capability rollback",
+                  deps.events.publishSpaceChange(spaceId, "capabilities"),
+                );
+              }
+            },
+            assertEndpoint: (endpoint) => assertMcpRemoteEndpoint(endpoint, deps),
+            inspectOAuth,
+            removeServer: async (tx, server) =>
+              notify.push(...(await removeMcpServerInTransaction(tx, context.actor, server))),
+          },
+          context.actor,
+          input,
+          context.signal,
+        );
+        for (const event of notify) await deps.events.notify(event.threadId, event.seq);
+        return result;
       }),
       pluginParts: authed.capabilities.pluginParts.handler(async ({ context, input }) => {
         const notify: Array<{ threadId: string; seq: number }> = [];

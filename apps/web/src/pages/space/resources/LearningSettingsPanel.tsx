@@ -592,9 +592,7 @@ function LearningForm({
               </Button>
             </SettingsRow>
           </SettingsGroup>
-          {showEvolution && !save.pending && !refreshing ? (
-            <LearningEvolutionPanel />
-          ) : null}
+          {showEvolution && !save.pending && !refreshing ? <LearningEvolutionPanel /> : null}
         </>
       ) : null}
     </div>
