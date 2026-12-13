@@ -1,6 +1,11 @@
 import type { ImplementerInternalWithMiddlewares, ProcedureImplementer } from "@orpc/server";
 import type { Actor, importExportRpc } from "@rakazo/contracts";
-import type { ImportBatchRecord, ImportConflictStrategy, ImportExportStore } from "@rakazo/core";
+import type {
+  ImportBatchRecord,
+  ImportConflictStrategy,
+  ImportExportStore,
+  RedactionAuditSummary,
+} from "@rakazo/core";
 import {
   ClientError,
   executeImport,
@@ -53,6 +58,20 @@ interface ImportExportRoutesOptions {
 
 function cloneBatch(batch: ImportBatchRecord): ImportBatchRecord {
   return structuredClone(batch);
+}
+
+function mergeAudits(
+  first: RedactionAuditSummary,
+  second: RedactionAuditSummary,
+): RedactionAuditSummary {
+  const redactedFieldCount = first.redactedFieldCount + second.redactedFieldCount;
+  const redactedPatternCount = first.redactedPatternCount + second.redactedPatternCount;
+  return {
+    redactedFieldCount,
+    redactedPatternCount,
+    totalRedactedCount: redactedFieldCount + redactedPatternCount,
+    redactedPaths: [...new Set([...first.redactedPaths, ...second.redactedPaths])].sort(),
+  };
 }
 
 export function createInMemoryBatchRepository(): ImportBatchRepository {
@@ -198,7 +217,11 @@ export function importExportRoutes(
           exportedAt: nowIso(),
           includeArchivedTickets,
         });
-        return exportTicketsToCsv(bundle.tickets);
+        const exported = exportTicketsToCsv(bundle.tickets);
+        return {
+          ...exported,
+          redactionAudit: mergeAudits(bundle.redactionAudit, exported.redactionAudit),
+        };
       }),
 
       preflight: procedures.preflight.handler(async ({ context, input }) => {

@@ -47,7 +47,17 @@ function fixture() {
     name: id,
     maxTaskConcurrency: 5,
     disabledBuiltinTools: [] as string[],
+    computerId: null as string | null,
     computerSwitching: false,
+    computer: null as null | {
+      spaceId: string;
+      kind?: string;
+      state: string;
+      restorePending: boolean;
+      controlHolder?: string;
+      controlLeaseExpiresAt?: Date | null;
+      controlBotId?: string | null;
+    },
     _count: { runs: 0 },
   }));
   const secrets = [{ id: server.secretId }];
@@ -172,6 +182,40 @@ describe("coordination capability matching", () => {
     ]);
     deps.billingEnabled = true;
     expect((await match([]))[0]?.excluded[0]?.reason).toBe("quota");
+  });
+
+  it("allows lazy-bootable or sandbox-less computers while blocking damaged or transitional ones", async () => {
+    const { bots, ids, match } = fixture();
+    bots[0]!.computerId = "pc-a";
+    bots[1]!.computerId = "pc-b";
+    bots[0]!.computer = {
+      spaceId: scope.spaceId,
+      kind: "docker",
+      state: "stopped",
+      restorePending: false,
+    };
+    bots[1]!.computer = {
+      spaceId: scope.spaceId,
+      kind: "docker",
+      state: "suspended",
+      restorePending: false,
+    };
+    expect(await ids()).toEqual(["a", "b"]);
+
+    bots[0]!.computer.state = "quarantined";
+    bots[1]!.computer.state = "error";
+    expect((await match([]))[0]?.excluded.map((item) => item.reason)).toEqual([
+      "computer",
+      "computer",
+    ]);
+
+    bots[1]!.computer = {
+      spaceId: scope.spaceId,
+      kind: "none",
+      state: "error",
+      restorePending: false,
+    };
+    expect(await ids()).toEqual(["b"]);
   });
 
   it("never infers access from registration, health, a skill description or the grant alone", async () => {

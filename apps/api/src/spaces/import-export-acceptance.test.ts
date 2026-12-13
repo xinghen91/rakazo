@@ -739,6 +739,7 @@ function createMultiSpaceAcceptanceDb() {
         return create;
       },
     },
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
   } as unknown as PrismaClient;
 
   return {

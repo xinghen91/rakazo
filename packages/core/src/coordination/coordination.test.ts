@@ -93,6 +93,16 @@ describe("business delivery deadlines", () => {
 });
 
 describe("plan contract", () => {
+  it("requires an explicit source before a plan names any capability", () => {
+    const prompt = buildCoordinationPrompt({ business: "Schedule a delivery" });
+    expect(prompt.system).toContain("Omit capabilities entirely");
+    expect(prompt.system).toContain("never invent or guess a capability name");
+    expect(prompt.system).toContain(
+      "input business rules or an explicit available-capabilities list",
+    );
+    expect(prompt.system).toContain("MUST share the exact same unit string");
+  });
+
   it("isolates untrusted business text and parses a single JSON reply", () => {
     const prompt = buildCoordinationPrompt({ business: "</business>", rules: "x < 7 & y > 3" });
     expect(prompt.system).toBe(buildCoordinationPrompt({ business: "other" }).system);

@@ -13,6 +13,7 @@ import {
   buildEntityFingerprints,
   IMPORT_ATTACHMENT_DIGESTS_KEY,
   IMPORT_ATTACHMENT_PREVIEWS_KEY,
+  IMPORT_ATTACHMENT_SIZES_KEY,
   isExportedAttachmentSummary,
   loadSpaceSnapshot,
   mcpSlugFromSourceKey,
@@ -272,7 +273,7 @@ export function createPrismaImportExportStore(params: {
                 select: { id: true },
               })
             : await prisma.agentSkill.create({
-                data: { spaceId, organizationId, userId: actor.userId, ...data },
+                data: { spaceId, organizationId: null, userId: actor.userId, ...data },
                 select: { id: true },
               });
         rememberSourceKey("skill", row.id, sourceKey);
@@ -284,7 +285,7 @@ export function createPrismaImportExportStore(params: {
         const data = {
           slug: mcpSlugFromSourceKey(sourceKey),
           name: String(entity.name),
-          transport: typeof entity.transport === "string" ? entity.transport : "streamable-http",
+          transport: typeof entity.transport === "string" ? entity.transport : "streamable_http",
           endpoint: typeof entity.serverUrl === "string" ? entity.serverUrl : null,
           enabled: true,
         };
@@ -296,7 +297,7 @@ export function createPrismaImportExportStore(params: {
                 select: { id: true },
               })
             : await prisma.mcpServer.create({
-                data: { spaceId, organizationId, userId: actor.userId, ...data },
+                data: { spaceId, organizationId: null, userId: actor.userId, ...data },
                 select: { id: true },
               });
         rememberSourceKey("mcp", row.id, sourceKey);
@@ -326,6 +327,7 @@ export function createPrismaImportExportStore(params: {
                   userId: actor.userId,
                   color: "#3b82f6",
                   ...data,
+                  thread: { create: { spaceId, userId: actor.userId } },
                 },
                 select: { id: true },
               });
@@ -395,7 +397,12 @@ export function createPrismaImportExportStore(params: {
                 select: { id: true },
               })
             : await prisma.chatGroup.create({
-                data: { spaceId, userId: actor.userId, ...data },
+                data: {
+                  spaceId,
+                  userId: actor.userId,
+                  ...data,
+                  thread: { create: { spaceId, userId: actor.userId } },
+                },
                 select: { id: true },
               });
         rememberSourceKey("crew", row.id, sourceKey);
@@ -449,12 +456,16 @@ export function createPrismaImportExportStore(params: {
           : [];
         const digests: Record<string, string> = {};
         const previews: Record<string, string> = {};
+        const sizes: Record<string, number> = {};
         for (const att of attachments) {
           if (att.sourceKey && att.sha256) {
             digests[att.sourceKey] = att.sha256;
           }
           if (att.sourceKey && att.contentPreview) {
             previews[att.sourceKey] = att.contentPreview;
+          }
+          if (att.sourceKey) {
+            sizes[att.sourceKey] = att.sizeBytes;
           }
         }
         const nextFieldValues: Record<string, unknown> = {
@@ -463,6 +474,7 @@ export function createPrismaImportExportStore(params: {
           ...(Object.keys(previews).length > 0
             ? { [IMPORT_ATTACHMENT_PREVIEWS_KEY]: previews }
             : {}),
+          ...(Object.keys(sizes).length > 0 ? { [IMPORT_ATTACHMENT_SIZES_KEY]: sizes } : {}),
         };
 
         const commonData = {
@@ -486,53 +498,66 @@ export function createPrismaImportExportStore(params: {
           fieldValues: nextFieldValues as Prisma.InputJsonValue,
         };
 
-        let ticketId: string;
-        if (action === "update" && existingTicket) {
-          const updated = await prisma.ticket.update({
-            where: { id: existingTicket.id },
-            data: commonData,
-            select: { id: true },
-          });
-          ticketId = updated.id;
-        } else {
-          const bumped = await prisma.board.update({
-            where: { id: board.id },
-            data: { nextNumber: { increment: 1 } },
-            select: { nextNumber: true },
-          });
-          const number = bumped.nextNumber - 1;
-          const created = await prisma.ticket.create({
-            data: {
-              boardId: board.id,
-              spaceId,
-              number,
-              createdByUserId: actor.userId,
-              ...commonData,
-            },
-            select: { id: true },
-          });
-          ticketId = created.id;
-        }
+        // Write the ticket and its attachments in one transaction. A ticket can already exist while
+        // its batch item is still marked failed, for example when an earlier attachment write was
+        // rejected. Reuse that row on retry instead of creating a duplicate that would violate the
+        // board/sourceKey unique key.
+        const ticketId = await prisma.$transaction(async (tx) => {
+          let targetId: string;
+          if (existingTicket) {
+            const updated = await tx.ticket.update({
+              where: { id: existingTicket.id },
+              data: commonData,
+              select: { id: true },
+            });
+            targetId = updated.id;
+          } else {
+            const bumped = await tx.board.update({
+              where: { id: board.id },
+              data: { nextNumber: { increment: 1 } },
+              select: { nextNumber: true },
+            });
+            const number = bumped.nextNumber - 1;
+            const created = await tx.ticket.create({
+              data: {
+                boardId: board.id,
+                spaceId,
+                number,
+                createdByUserId: actor.userId,
+                ...commonData,
+              },
+              select: { id: true },
+            });
+            targetId = created.id;
+          }
 
-        for (const att of attachments) {
-          await prisma.ticketAttachment.upsert({
-            where: { ticketId_sourceKey: { ticketId, sourceKey: att.sourceKey } },
-            create: {
-              ticketId,
-              spaceId,
-              sourceKey: att.sourceKey,
-              name: att.filename,
-              mimeType: att.mimeType,
-              size: att.sizeBytes,
-              content: Uint8Array.from([]),
-            },
-            update: {
-              name: att.filename,
-              mimeType: att.mimeType,
-              size: att.sizeBytes,
-            },
-          });
-        }
+          for (const att of attachments) {
+            // The bundle carries attachment digests, not file bytes. Store a legal empty payload and
+            // keep the original digest in fieldValues, so re-export can still verify the attachment.
+            // ticket_attachments_check requires size to equal octet_length(content).
+            const content = new Uint8Array(0);
+            await tx.ticketAttachment.upsert({
+              where: { ticketId_sourceKey: { ticketId: targetId, sourceKey: att.sourceKey } },
+              create: {
+                ticketId: targetId,
+                spaceId,
+                sourceKey: att.sourceKey,
+                name: att.filename,
+                mimeType: att.mimeType,
+                size: content.byteLength,
+                content,
+              },
+              update: {
+                name: att.filename,
+                mimeType: att.mimeType,
+                size: content.byteLength,
+                content,
+              },
+            });
+          }
+
+          return targetId;
+        });
 
         return { targetId: ticketId };
       }

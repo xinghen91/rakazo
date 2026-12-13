@@ -557,6 +557,68 @@ describe("inspection-service", () => {
         }),
       ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "FORBIDDEN" });
     });
+
+    it("returns a sanitized snapshot to same-space non-drill callers while keeping cross-space, cross-org, and drill blocked", async () => {
+      const { service } = createDeterministicService();
+      const stored = await service.runOrganizationInspection({
+        source: "manufacturing",
+        scope: BASE_SCOPE,
+        asOf: AS_OF,
+        timeZone: "Asia/Shanghai",
+        roster: [makeOrderObject("A")],
+        facts: [makeOrderFact("A", 120, 4, 450, 130)],
+      });
+      expect(stored.snapshot.contributions.length).toBeGreaterThan(0);
+      expect(stored.snapshot.risks.length).toBeGreaterThan(0);
+
+      const memberScope: InspectionScope = { ...BASE_SCOPE, canDrill: false };
+      const sanitized = await service.getSnapshot({
+        snapshotId: stored.snapshotId,
+        scope: memberScope,
+      });
+      expect(sanitized.id).toBe(stored.snapshotId);
+      expect(sanitized.snapshot.cards).toEqual(stored.snapshot.cards);
+      expect(sanitized.snapshot.contributions).toEqual([]);
+      expect(sanitized.snapshot.risks).toEqual([]);
+      expect(sanitized.snapshot.passed).toEqual([]);
+
+      await expect(
+        service.drillSnapshotMetric({
+          snapshotId: stored.snapshotId,
+          metricKey: "schedule_rate",
+          scope: memberScope,
+        }),
+      ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "FORBIDDEN" });
+
+      await expect(
+        service.getSnapshot({
+          snapshotId: stored.snapshotId,
+          scope: { ...memberScope, spaceIds: ["plant-b"] },
+        }),
+      ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "FORBIDDEN" });
+
+      await expect(
+        service.getSnapshot({
+          snapshotId: stored.snapshotId,
+          scope: { ...memberScope, organizationId: "org-other" },
+        }),
+      ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "FORBIDDEN" });
+
+      const multiSpace = await service.runOrganizationInspection({
+        source: "manufacturing",
+        scope: { ...BASE_SCOPE, spaceIds: ["plant-a", "plant-b"] },
+        asOf: AS_OF,
+        timeZone: "Asia/Shanghai",
+        roster: [makeOrderObject("A")],
+        facts: [makeOrderFact("A", 120, 4, 450, 130)],
+      });
+      await expect(
+        service.getSnapshot({
+          snapshotId: multiSpace.snapshotId,
+          scope: memberScope,
+        }),
+      ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "FORBIDDEN" });
+    });
   });
 
   describe("organization inspection deduplication and verification closure", () => {

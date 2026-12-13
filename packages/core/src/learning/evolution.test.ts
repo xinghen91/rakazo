@@ -24,6 +24,7 @@ import {
   runInventoryRegressionSuite,
   summarizeRevisionFeedback,
 } from "./index.js";
+import { isId, safeText } from "./validation.js";
 
 const projectAlpha: LearningSource = {
   id: "proj-alpha",
@@ -780,6 +781,106 @@ describe("E1 feedback evolution across six asset kinds", () => {
         audienceId: "trial-group-a",
       }),
     ).toEqual({ allowed: false, reasons: ["withdrawn"] });
+  });
+
+  it("accepts real 32-char mixed-case Better Auth user IDs in review records while still blocking random tokens in published text", () => {
+    const suite = buildPublishedV1Suite();
+    const skillV1 = suite.find((item) => item.candidate.kind === "skill")!;
+    const skillV2Published: LearningRevision = {
+      revisionId: "rev-skill-v2-real-user",
+      state: "published",
+      candidate: {
+        ...skillV1.candidate,
+        baseRevisionId: skillV1.revisionId,
+      },
+    };
+    const authorUserId = "aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY";
+    const reviewerUserId = "25mV0UIX5NlRnDRkfUoArQZGzXG3kXxo";
+
+    expect(isId(authorUserId)).toBe(true);
+    expect(isId(reviewerUserId)).toBe(true);
+
+    expect(
+      canActivateRevision({
+        revision: skillV2Published,
+        review: {
+          revisionId: skillV2Published.revisionId,
+          authorUserId,
+          reviewerUserId,
+          decision: "approved",
+          publishedAt: "2026-12-13T08:00:00Z",
+        },
+      }),
+    ).toEqual({ allowed: true, reasons: [] });
+
+    expect(
+      canActivateRevision({
+        revision: skillV2Published,
+        review: {
+          revisionId: skillV2Published.revisionId,
+          authorUserId,
+          reviewerUserId: authorUserId,
+          decision: "approved",
+          publishedAt: "2026-12-13T08:00:00Z",
+        },
+      }),
+    ).toEqual({ allowed: false, reasons: ["self_review_forbidden"] });
+
+    expect(
+      canActivateRevision({
+        revision: skillV2Published,
+        review: {
+          revisionId: skillV2Published.revisionId,
+          authorUserId,
+          reviewerUserId: null,
+          decision: "pending",
+          publishedAt: null,
+        },
+      }),
+    ).toEqual({ allowed: false, reasons: ["unreviewed", "unpublished"] });
+
+    expect(
+      canActivateRevision({
+        revision: skillV2Published,
+        review: {
+          revisionId: skillV2Published.revisionId,
+          authorUserId,
+          reviewerUserId,
+          decision: "approved",
+          publishedAt: "2026-12-13T08:00:00Z",
+          withdrawnAt: "2026-12-13T09:00:00Z",
+        },
+      }),
+    ).toEqual({ allowed: false, reasons: ["withdrawn"] });
+
+    expect(safeText(`Use token ${reviewerUserId} in prompt`)).toBe(false);
+    expect(safeText("Configure sk-AbCdEfGhIjKlMnOpQrStUvWxYz123456 directly")).toBe(false);
+    expect(safeText("Subtract frozen stock before committing delivery dates.")).toBe(true);
+
+    const tokenInProposal = compileLearning(
+      { sources: [projectAlpha, projectBeta] },
+      {
+        candidates: [
+          {
+            kind: "experience",
+            topicKey: "token.guard.check",
+            title: `Do not leak ${reviewerUserId}`,
+            scope: "Public experience check",
+            exclusions: ["Never expose secrets"],
+            sourceIds: ["proj-alpha", "proj-beta"],
+            reason: "Verify published text still blocks bare random tokens",
+            body: {
+              situation: "Check token scanning on public text",
+              action: "Inspect title and body",
+              outcome: "Rejected by safeText",
+              lesson: "Random tokens cannot appear in public text",
+            },
+          },
+        ],
+      },
+    );
+    expect(tokenInProposal.candidates).toEqual([]);
+    expect(tokenInProposal.issues).toEqual([{ index: 0, code: "invalid_candidate" }]);
   });
 });
 

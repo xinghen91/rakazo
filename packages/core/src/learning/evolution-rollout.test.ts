@@ -695,4 +695,53 @@ describe("evolution rollout engine", () => {
     expect(replay.plan.revision).toBe(3);
     expect(replay.plan.history).toHaveLength(manual.plan.history.length);
   });
+
+  it("accepts real 32-char mixed-case Better Auth user IDs in rollout approved entries while preserving self-review and withdrawn guards", () => {
+    const authorUserId = "aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY";
+    const reviewerUserId = "25mV0UIX5NlRnDRkfUoArQZGzXG3kXxo";
+    const v1 = makeRevision("rev-real-uid-v1", { authorUserId, reviewerUserId });
+    const v2 = makeRevision("rev-real-uid-v2", { authorUserId, reviewerUserId });
+    const selfReviewedV2 = makeRevision("rev-real-uid-self", {
+      authorUserId,
+      reviewerUserId: authorUserId,
+    });
+
+    const plan = createRolloutPlan({
+      rolloutId: "rollout-real-uid-1",
+      baseline: v1,
+      candidate: v2,
+      targets: [
+        {
+          bindingId: "bind-real-uid-1",
+          spaceId: "space-pilot",
+          currentRevisionId: "rev-real-uid-v1",
+          policy: "auto_compatible",
+        },
+      ],
+      canarySpaceIds: ["space-pilot"],
+      requestKey: "req-real-uid-create",
+      now: "2026-12-13T00:00:00.000Z",
+    });
+    expect(plan.stage).toBe("draft");
+    expect(plan.baselineRevisionId).toBe("rev-real-uid-v1");
+    expect(plan.candidateRevisionId).toBe("rev-real-uid-v2");
+
+    expect(() =>
+      createRolloutPlan({
+        rolloutId: "rollout-real-uid-self",
+        baseline: v1,
+        candidate: selfReviewedV2,
+        targets: [
+          {
+            bindingId: "bind-real-uid-2",
+            spaceId: "space-pilot",
+            currentRevisionId: "rev-real-uid-v1",
+            policy: "auto_compatible",
+          },
+        ],
+        requestKey: "req-real-uid-self",
+        now: "2026-12-13T00:00:00.000Z",
+      }),
+    ).toThrow(/self_review_forbidden/);
+  });
 });

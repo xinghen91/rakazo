@@ -152,6 +152,7 @@ async function agents(prisma: PrismaClient, scope: Scope) {
       computer: {
         select: {
           spaceId: true,
+          kind: true,
           state: true,
           restorePending: true,
           controlHolder: true,
@@ -171,6 +172,7 @@ async function agents(prisma: PrismaClient, scope: Scope) {
 }
 
 type Agent = Awaited<ReturnType<typeof agents>>[number];
+const DISPATCHABLE_COMPUTER_STATES = new Set(["running", "stopped", "suspended"]);
 type ResourceContext = {
   limits?: CoordinationResourceLimits;
   computerRuns: ReadonlyMap<string, number>;
@@ -206,7 +208,7 @@ function blocked(bot: Agent, scope: Scope, funded: boolean, resources: ResourceC
     (bot.computerId &&
       (!pc ||
         pc.spaceId !== scope.spaceId ||
-        pc.state !== "running" ||
+        (pc.kind !== "none" && !DISPATCHABLE_COMPUTER_STATES.has(pc.state)) ||
         pc.restorePending ||
         (pc.controlHolder === "user" &&
           (!pc.controlLeaseExpiresAt || pc.controlLeaseExpiresAt.getTime() > resources.now))))

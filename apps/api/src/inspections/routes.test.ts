@@ -281,6 +281,15 @@ describe("inspectionRoutes", () => {
     expect(memberList.items[0]?.snapshot.cards.length).toBeGreaterThan(0);
     expect(memberList.items[0]?.snapshot.contributions).toEqual([]);
     expect(memberList.items[0]?.snapshot.risks).toEqual([]);
+    expect(memberList.items[0]?.snapshot.passed).toEqual([]);
+
+    // Summary-only member in the same space can also read the snapshot via getSnapshot with detail rows stripped.
+    const memberSnapshot = await api.getSnapshot(member, { snapshotId: runResult.snapshotId });
+    expect(memberSnapshot.id).toBe(runResult.snapshotId);
+    expect(memberSnapshot.snapshot.cards).toEqual(runResult.snapshot.cards);
+    expect(memberSnapshot.snapshot.contributions).toEqual([]);
+    expect(memberSnapshot.snapshot.risks).toEqual([]);
+    expect(memberSnapshot.snapshot.passed).toEqual([]);
 
     await expect(
       api.drillMetric(member, {
@@ -326,6 +335,64 @@ describe("inspectionRoutes", () => {
     await expect(api.suggestMetrics(rogue, { source: "manufacturing" })).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
+    await expect(
+      api.getSnapshot(rogue, { snapshotId: runResult.snapshotId }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects getSnapshot for same-organization members lacking access to the snapshot's space", async () => {
+    const fixture = baseFixture();
+    fixture.members.push({ organizationId: "org-1", userId: "member-b", role: "member" });
+    fixture.spaceMembers.push({
+      organizationId: "org-1",
+      spaceId: "space-b",
+      userId: "member-b",
+      role: "member",
+    });
+    const api = mountRoutes(fixture, { repository: createInMemoryInspectionRepository() });
+    const owner = makeActor("owner-1", "space-a");
+    const memberA = makeActor("member-1", "space-a");
+    const memberB = makeActor("member-b", "space-b");
+
+    const spaceASnapshot = await api.run(owner, { useSyntheticDemo: true });
+    const multiSpaceSnapshot = await api.run(owner, {
+      source: "manufacturing",
+      spaceIds: ["space-a", "space-b"],
+      asOf: "2026-12-12T12:00:00+08:00",
+      roster: [
+        { spaceId: "space-a", objectId: "A" },
+        { spaceId: "space-b", objectId: "B" },
+      ],
+      facts: [
+        {
+          spaceId: "space-a",
+          objectId: "A",
+          version: 1,
+          occurredAt: "2026-12-12T10:00:00+08:00",
+          fields: { qty: 100, perUnit: 2, stock: 200, capacity: 100, unit: "把" },
+        },
+        {
+          spaceId: "space-b",
+          objectId: "B",
+          version: 1,
+          occurredAt: "2026-12-12T10:00:00+08:00",
+          fields: { qty: 50, perUnit: 4, stock: 120, capacity: 50, unit: "把" },
+        },
+      ],
+    });
+
+    await expect(
+      api.getSnapshot(memberB, { snapshotId: spaceASnapshot.snapshotId }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      api.getSnapshot(memberB, {
+        spaceIds: ["space-a"],
+        snapshotId: spaceASnapshot.snapshotId,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      api.getSnapshot(memberA, { snapshotId: multiSpaceSnapshot.snapshotId }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("supports multi-space real runs and rejects facts targeting unauthorized spaces", async () => {

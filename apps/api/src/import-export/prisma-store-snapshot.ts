@@ -20,6 +20,7 @@ import type { PrismaClient } from "@rakazo/db";
 const VALID_TICKET_STATUS_SET = new Set<string>(TICKET_STATUSES);
 export const IMPORT_ATTACHMENT_DIGESTS_KEY = "_importAttachmentDigests";
 export const IMPORT_ATTACHMENT_PREVIEWS_KEY = "_importAttachmentPreviews";
+export const IMPORT_ATTACHMENT_SIZES_KEY = "_importAttachmentSizes";
 
 export function slugifyKeySegment(value: string): string {
   const normalized = value
@@ -66,6 +67,17 @@ function readStringRecord(value: unknown): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, entry] of Object.entries(raw)) {
     if (typeof entry === "string") {
+      result[key] = entry;
+    }
+  }
+  return result;
+}
+
+function readNumberRecord(value: unknown): Record<string, number> {
+  const raw = asRecord(value);
+  const result: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(raw)) {
+    if (typeof entry === "number" && Number.isFinite(entry)) {
       result[key] = entry;
     }
   }
@@ -395,6 +407,7 @@ export async function loadSpaceSnapshot(
     const fieldValues = asRecord(row.fieldValues);
     const storedDigests = readStringRecord(fieldValues[IMPORT_ATTACHMENT_DIGESTS_KEY]);
     const storedPreviews = readStringRecord(fieldValues[IMPORT_ATTACHMENT_PREVIEWS_KEY]);
+    const storedSizes = readNumberRecord(fieldValues[IMPORT_ATTACHMENT_SIZES_KEY]);
 
     const attachments: ExportedAttachmentSummary[] = row.attachments.map((att) => {
       const digest =
@@ -408,7 +421,7 @@ export async function loadSpaceSnapshot(
         sourceKey: attSourceKey,
         filename: att.name,
         mimeType: att.mimeType,
-        sizeBytes: att.size,
+        sizeBytes: storedSizes[attSourceKey] ?? att.size,
         sha256: digest,
         ...(preview ? { contentPreview: preview } : {}),
       };

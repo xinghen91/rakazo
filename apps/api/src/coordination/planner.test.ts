@@ -192,4 +192,41 @@ describe("coordination planner", () => {
       message: expect.not.stringContaining(marker),
     });
   });
+
+  it("allows slow reasoning models past 60 seconds and times out at the 240s budget", async () => {
+    const controller = new AbortController();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
+    const { plan, run } = fixture();
+    run.mockImplementationOnce(async function* (_request, context) {
+      expect(context?.signal?.aborted).toBe(false);
+      yield { type: "done", text: JSON.stringify(draft) };
+    });
+    try {
+      await expect(plan(scope, input)).resolves.toEqual(draft);
+      expect(timeoutSpy).toHaveBeenCalledWith(240_000);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+
+    const timeoutController = new AbortController();
+    const abortSpy = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeoutController.signal);
+    run.mockImplementationOnce(async function* (_request, context) {
+      await new Promise((_resolve, reject) => {
+        context?.signal?.addEventListener("abort", () => reject(context.signal?.reason), {
+          once: true,
+        });
+        timeoutController.abort(
+          new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+        );
+      });
+    });
+    try {
+      await expect(plan(scope, input)).rejects.toMatchObject({
+        code: "COORDINATION_MODEL_UNAVAILABLE",
+        message: "The planning model timed out. Try again.",
+      });
+    } finally {
+      abortSpy.mockRestore();
+    }
+  });
 });

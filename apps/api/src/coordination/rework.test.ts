@@ -12,7 +12,9 @@ describe("external actions in a previous round", () => {
   const local = [
     { kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND },
     { kind: "ticket_get", status: "completed" },
+    { kind: "ticket_list", status: "completed" },
     { kind: "ticket_comment", status: "completed" },
+    { kind: "ticket_update", status: "completed" },
   ];
   it("permits a checkpoint and local ticket evidence", () => {
     expect(assessReworkEffects(local)).toBeNull();

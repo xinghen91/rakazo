@@ -519,7 +519,7 @@ export async function dispatchInTransaction(
         AND: {
           OR: [{ triageSnoozedUntil: null }, { triageSnoozedUntil: { lte: new Date() } }],
         },
-        status: { in: ["todo", "doing", "done"] },
+        status: { in: ["todo", "doing", "review", "done"] },
         OR: [
           { statusRow: null },
           {

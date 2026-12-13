@@ -290,7 +290,14 @@ export function assessReworkEffects(effects: readonly { kind: string; status: st
   if (effects.some(({ status }) => status === "denied")) return blocked("approval_rejected");
   for (const { kind, status } of effects) {
     if (kind === RUN_TURN_CHECKPOINT_KIND && status === RUN_TURN_CHECKPOINT_KIND) continue;
-    if (status === "completed" && (kind === "ticket_get" || kind === "ticket_comment")) continue;
+    if (
+      status === "completed" &&
+      (kind === "ticket_get" ||
+        kind === "ticket_list" ||
+        kind === "ticket_comment" ||
+        kind === "ticket_update")
+    )
+      continue;
     return { status: "manual", reason: "verify_effects" } as const;
   }
   return null;
@@ -310,7 +317,7 @@ async function checkPrevious(
       assigneeBotId: item.botId,
       archivedAt: null,
       triagePending: false,
-      status: { in: ["todo", "doing", "done"] },
+      status: { in: ["todo", "doing", "review", "done"] },
       outgoingLinks: { some: { kind: "parent", toTicketId: rootTicketId } },
       OR: [
         { statusRow: null },

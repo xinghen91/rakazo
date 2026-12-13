@@ -8,7 +8,6 @@ import type {
   CoordinationNode,
   CoordinationPlan,
   CoordinationState,
-  CoordinationValue,
 } from "@rakazo/core";
 import {
   ClientError,
@@ -21,6 +20,7 @@ import type { Prisma } from "@rakazo/db";
 import { readMessageBlocks } from "@rakazo/db";
 import { inspectArtifactEvidence } from "./artifact-evidence.js";
 import { commentEvidence } from "./comment-evidence.js";
+import { fieldsOf } from "./evidence-fields.js";
 import type { Progress, Scope } from "./execution.js";
 import { factState } from "./facts.js";
 import { assessRunTimeout, currentAssignments } from "./shared-execution.js";
@@ -39,30 +39,6 @@ function messageEvidence(row: Source, runId: string) {
     .update(stableJsonValue([runId, row.id, row.blocks]))
     .digest("hex");
   return { version, text };
-}
-
-// Quantitative checks consume only the actual output. A reviewer cannot supply a different value.
-function fieldsOf(node: CoordinationNode, text: string) {
-  if (!node.fields?.length) return;
-  const json = text.match(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i)?.[1] ?? text;
-  let record: unknown;
-  try {
-    record = JSON.parse(json);
-  } catch {
-    return;
-  }
-  if (!record || typeof record !== "object" || Array.isArray(record)) return;
-  const entries = new Map(Object.entries(record));
-  const fields: Record<string, CoordinationValue> = {};
-  for (const { key, type } of node.fields) {
-    const value = entries.get(key);
-    if (
-      typeof value === type &&
-      (typeof value === "number" || typeof value === "string" || typeof value === "boolean")
-    )
-      fields[key] = value;
-  }
-  return fields;
 }
 
 function verifiedEvidence(
@@ -207,7 +183,7 @@ export async function inspectAssignments(
             run.thread.ticket.statusRow.category,
           ))) &&
       run.thread.ticket.outgoingLinks.some((edge) => edge.toTicketId === rootTicketId) &&
-      ["todo", "doing", "done"].includes(run.thread.ticket.status);
+      ["todo", "doing", "review", "done"].includes(run.thread.ticket.status);
     const comment = eligible ? comments.get(item.runId) : undefined;
     const message =
       eligible && comment === undefined

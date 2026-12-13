@@ -117,9 +117,9 @@ interface MockSkillRow {
 
 interface MockMcpRow {
   id: string;
-  spaceId: string;
-  organizationId: string;
-  userId: string;
+  spaceId: string | null;
+  organizationId: string | null;
+  userId: string | null;
   slug: string;
   name: string;
   description: string;
@@ -127,6 +127,14 @@ interface MockMcpRow {
   endpoint: string | null;
   enabled: boolean;
   secretId: string | null;
+}
+
+interface MockThreadRow {
+  id: string;
+  spaceId: string;
+  userId: string;
+  botId: string | null;
+  groupId: string | null;
 }
 
 interface MockBotRow {
@@ -441,9 +449,11 @@ function createFakePrismaDb() {
         kind: "blocks",
       },
     ] as MockLinkRow[],
+    threads: [] as MockThreadRow[],
   };
 
   let failTicketSourceKeyOnce: string | null = null;
+  let attachmentFailuresRemaining = 0;
 
   const prisma = {
     spaceMember: {
@@ -538,6 +548,14 @@ function createFakePrismaDb() {
         return state.skills.filter((s) => s.spaceId === spaceId);
       },
       create: async ({ data }: { data: Omit<MockSkillRow, "id"> }) => {
+        const spaceOwned =
+          data.organizationId == null && data.spaceId != null && data.userId != null;
+        const orgOwned = data.organizationId != null && data.spaceId == null && data.userId == null;
+        if (!spaceOwned && !orgOwned) {
+          throw new Error(
+            'new row for relation "agent_skills" violates check constraint "agent_skills_ownership_check"',
+          );
+        }
         const row: MockSkillRow = { id: nextId("sk"), ...data };
         state.skills.push(row);
         return { id: row.id };
@@ -571,6 +589,14 @@ function createFakePrismaDb() {
       findMany: async ({ where }: { where: { spaceId: string } }) =>
         state.mcpServers.filter((m) => m.spaceId === where.spaceId),
       create: async ({ data }: { data: Omit<MockMcpRow, "id" | "description" | "secretId"> }) => {
+        const spaceOwned =
+          data.organizationId == null && data.spaceId != null && data.userId != null;
+        const orgOwned = data.organizationId != null && data.spaceId == null && data.userId == null;
+        if (!spaceOwned && !orgOwned) {
+          throw new Error(
+            'new row for relation "mcp_servers" violates check constraint "mcp_servers_owner_check"',
+          );
+        }
         const row: MockMcpRow = {
           id: nextId("mcp"),
           description: "",
@@ -617,16 +643,28 @@ function createFakePrismaDb() {
       create: async ({
         data,
       }: {
-        data: Omit<MockBotRow, "id" | "modelCredentialId" | "webhookSecretId" | "archivedAt">;
+        data: Omit<MockBotRow, "id" | "modelCredentialId" | "webhookSecretId" | "archivedAt"> & {
+          thread?: { create: { spaceId: string; userId: string } };
+        };
       }) => {
+        const { thread, ...botData } = data;
         const row: MockBotRow = {
           id: nextId("bot"),
           modelCredentialId: null,
           webhookSecretId: null,
           archivedAt: null,
-          ...data,
+          ...botData,
         };
         state.bots.push(row);
+        if (thread?.create) {
+          state.threads.push({
+            id: nextId("thr"),
+            spaceId: thread.create.spaceId,
+            userId: thread.create.userId,
+            botId: row.id,
+            groupId: null,
+          });
+        }
         return { id: row.id };
       },
       update: async ({ where, data }: { where: { id: string }; data: Partial<MockBotRow> }) => {
@@ -645,9 +683,25 @@ function createFakePrismaDb() {
               .filter((gm) => gm.groupId === g.id)
               .map((gm) => ({ botId: gm.botId })),
           })),
-      create: async ({ data }: { data: Omit<MockGroupRow, "id" | "archivedAt"> }) => {
-        const row: MockGroupRow = { id: nextId("grp"), archivedAt: null, ...data };
+      create: async ({
+        data,
+      }: {
+        data: Omit<MockGroupRow, "id" | "archivedAt"> & {
+          thread?: { create: { spaceId: string; userId: string } };
+        };
+      }) => {
+        const { thread, ...groupData } = data;
+        const row: MockGroupRow = { id: nextId("grp"), archivedAt: null, ...groupData };
         state.groups.push(row);
+        if (thread?.create) {
+          state.threads.push({
+            id: nextId("thr"),
+            spaceId: thread.create.spaceId,
+            userId: thread.create.userId,
+            botId: null,
+            groupId: row.id,
+          });
+        }
         return { id: row.id };
       },
       update: async ({ where, data }: { where: { id: string }; data: Partial<MockGroupRow> }) => {
@@ -689,6 +743,13 @@ function createFakePrismaDb() {
           failTicketSourceKeyOnce = null;
           throw new Error(`Simulated transient failure while creating ${data.sourceKey}`);
         }
+        if (
+          state.tickets.some((t) => t.boardId === data.boardId && t.sourceKey === data.sourceKey)
+        ) {
+          throw new Error(
+            "Unique constraint failed on the constraint: tickets_boardId_sourceKey_key",
+          );
+        }
         const row: MockTicketRow = { id: nextId("t"), ...data };
         state.tickets.push(row);
         return { id: row.id };
@@ -709,6 +770,20 @@ function createFakePrismaDb() {
         create: Omit<MockAttachmentRow, "id">;
         update: Partial<MockAttachmentRow>;
       }) => {
+        if (attachmentFailuresRemaining > 0) {
+          attachmentFailuresRemaining -= 1;
+          throw new Error(
+            'new row for relation "ticket_attachments" violates check constraint "ticket_attachments_check"',
+          );
+        }
+        // ticket_attachments_check requires size to equal octet_length(content).
+        const size = create.size ?? update.size;
+        const content = create.content ?? update.content;
+        if (content !== undefined && size !== undefined && size !== content.byteLength) {
+          throw new Error(
+            'new row for relation "ticket_attachments" violates check constraint "ticket_attachments_check"',
+          );
+        }
         const existing = state.attachments.find(
           (att) =>
             att.ticketId === where.ticketId_sourceKey.ticketId &&
@@ -738,6 +813,7 @@ function createFakePrismaDb() {
         return create;
       },
     },
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
   } as unknown as PrismaClient;
 
   return {
@@ -746,6 +822,9 @@ function createFakePrismaDb() {
     expectedAttachmentSha,
     failTicketOnce: (sourceKey: string) => {
       failTicketSourceKeyOnce = sourceKey;
+    },
+    failNextAttachmentWrites: (count: number) => {
+      attachmentFailuresRemaining = count;
     },
   };
 }
@@ -848,6 +927,30 @@ describe("importExportRoutes", () => {
 
     const spaceBTicketsAfterFirst = db.state.tickets.filter((t) => t.spaceId === "space-b");
     expect(spaceBTicketsAfterFirst).toHaveLength(2);
+    const spaceBSkill = db.state.skills.find((s) => s.spaceId === "space-b");
+    expect(spaceBSkill).toMatchObject({
+      spaceId: "space-b",
+      organizationId: null,
+      userId: "owner-b",
+    });
+    const spaceBMcp = db.state.mcpServers.find((m) => m.spaceId === "space-b");
+    expect(spaceBMcp).toMatchObject({
+      spaceId: "space-b",
+      organizationId: null,
+      userId: "owner-b",
+    });
+    const spaceBBot = db.state.bots.find((b) => b.spaceId === "space-b");
+    const spaceBCrew = db.state.groups.find((g) => g.spaceId === "space-b");
+    expect(
+      db.state.threads.some(
+        (t) => t.spaceId === "space-b" && t.botId === spaceBBot?.id && t.userId === "owner-b",
+      ),
+    ).toBe(true);
+    expect(
+      db.state.threads.some(
+        (t) => t.spaceId === "space-b" && t.groupId === spaceBCrew?.id && t.userId === "owner-b",
+      ),
+    ).toBe(true);
 
     // 4. Re-exporting Space B preserves references, priority "lowest", ticket links, and exact attachment SHA-256 digests.
     const exportedB = await targetClient.importExport.exportBundle({
@@ -945,6 +1048,52 @@ describe("importExportRoutes", () => {
     expect(db.state.tickets.filter((t) => t.spaceId === "space-b")).toHaveLength(2);
   });
 
+  it("keeps a partially failed batch out of completed when a retry still fails, and matches readback", async () => {
+    const { clientFor, db } = createHarness();
+    const sourceClient = clientFor(spaceAOwner);
+    const targetClient = clientFor(spaceBOrgAdmin);
+
+    const exportedA = await sourceClient.importExport.exportBundle({
+      includeArchivedTickets: false,
+    });
+
+    // Both the first import and its retry fail on the attachment write.
+    db.failNextAttachmentWrites(2);
+    const firstExec = await targetClient.importExport.execute({
+      bundle: exportedA,
+      batchId: "batch-attachment-still-failing",
+      conflictStrategy: "skip",
+    });
+    expect(firstExec.batch.status).toBe("partial_failed");
+    expect(firstExec.batch.counts.failed).toBe(1);
+
+    const retried = await targetClient.importExport.retryBatch({
+      batchId: "batch-attachment-still-failing",
+    });
+    expect(retried.retriedItemCount).toBe(1);
+    expect(retried.resolvedItemCount).toBe(0);
+    expect(retried.batch.status).toBe("partial_failed");
+    expect(retried.batch.counts.failed).toBe(1);
+
+    const readBack = await targetClient.importExport.getBatch({
+      batchId: "batch-attachment-still-failing",
+    });
+    expect(readBack.status).toBe(retried.batch.status);
+    expect(readBack.counts).toEqual(retried.batch.counts);
+    expect(
+      readBack.items.filter((item) => item.status === "failed").map((item) => item.sourceKey),
+    ).toEqual(["ticket:ALP-1"]);
+
+    // A later retry succeeds once the attachment write is healthy again, still without duplicates.
+    const retriedAgain = await targetClient.importExport.retryBatch({
+      batchId: "batch-attachment-still-failing",
+    });
+    expect(retriedAgain.resolvedItemCount).toBe(1);
+    expect(retriedAgain.batch.status).toBe("completed");
+    expect(retriedAgain.batch.counts.failed).toBe(0);
+    expect(db.state.tickets.filter((t) => t.spaceId === "space-b")).toHaveLength(2);
+  });
+
   it("supports CSV ticket export, preflight row-level error reporting, and idempotent CSV import", async () => {
     const { clientFor, db } = createHarness();
     const sourceClient = clientFor(spaceAOwner);
@@ -953,6 +1102,8 @@ describe("importExportRoutes", () => {
     const exportedCsv = await sourceClient.importExport.exportTicketsCsv({});
     expect(exportedCsv.ticketCount).toBe(2);
     expect(exportedCsv.csv).not.toContain(TEST_PEM_MARKER);
+    expect(exportedCsv.redactionAudit.totalRedactedCount).toBeGreaterThan(0);
+    expect(exportedCsv.redactionAudit.redactedPatternCount).toBeGreaterThanOrEqual(3);
 
     const badCsvPreflight = await targetClient.importExport.preflight({
       csv: "sourceKey,title,status,priority\nticket:CSV-1,,todo,lowest",
@@ -981,6 +1132,111 @@ describe("importExportRoutes", () => {
     expect(importedCsv.batch.status).toBe("completed");
     expect(importedCsv.batch.counts.created).toBe(2);
     expect(db.state.tickets.filter((t) => t.spaceId === "space-b")).toHaveLength(2);
+  });
+
+  it("imports ticket attachments with legal payloads and keeps retry idempotent after a failed attachment write", async () => {
+    const { clientFor, db } = createHarness();
+    const sourceClient = clientFor(spaceAOwner);
+    const targetClient = clientFor(spaceBOrgAdmin);
+
+    const exportedA = await sourceClient.importExport.exportBundle({
+      includeArchivedTickets: false,
+    });
+    const exportedTicket = exportedA.tickets.find((t) => t.sourceKey === "ticket:ALP-1");
+    expect(exportedTicket?.attachments).toHaveLength(1);
+
+    // First attempt: the ticket row is created, but its attachment write is rejected.
+    db.failNextAttachmentWrites(1);
+    const firstExec = await targetClient.importExport.execute({
+      bundle: exportedA,
+      batchId: "batch-attachment-partial",
+      conflictStrategy: "skip",
+    });
+    expect(firstExec.batch.status).toBe("partial_failed");
+    expect(firstExec.batch.counts.failed).toBe(1);
+
+    const failedItem = firstExec.batch.items.find((item) => item.status === "failed");
+    expect(failedItem?.sourceKey).toBe("ticket:ALP-1");
+    expect(failedItem?.error).toContain("ticket_attachments_check");
+
+    // Retry reuses the already created ticket row instead of hitting the board/sourceKey unique key.
+    const retried = await targetClient.importExport.retryBatch({
+      batchId: "batch-attachment-partial",
+    });
+    expect(retried.retriedItemCount).toBe(1);
+    expect(retried.resolvedItemCount).toBe(1);
+    expect(retried.batch.status).toBe("completed");
+    expect(retried.batch.counts).toEqual({
+      total: 9,
+      created: 9,
+      updated: 0,
+      skippedDuplicate: 0,
+      failed: 0,
+    });
+
+    const readBack = await targetClient.importExport.getBatch({
+      batchId: "batch-attachment-partial",
+    });
+    expect(readBack.status).toBe("completed");
+    expect(readBack.counts).toEqual(retried.batch.counts);
+    expect(readBack.items.filter((item) => item.status === "failed")).toHaveLength(0);
+
+    // No duplicate ticket, and the attachment round-trips with the original digest.
+    const targetTickets = db.state.tickets.filter((t) => t.spaceId === "space-b");
+    expect(targetTickets).toHaveLength(2);
+    const targetTicket = targetTickets.find((t) => t.sourceKey === "ticket:ALP-1");
+    const targetAttachment = db.state.attachments.find((att) => att.ticketId === targetTicket?.id);
+    expect(targetAttachment).toMatchObject({
+      spaceId: "space-b",
+      sourceKey: "att:spec-v1",
+      name: "delivery-spec.pdf",
+      mimeType: "application/pdf",
+      size: 0,
+    });
+    expect(targetAttachment?.content.byteLength).toBe(0);
+
+    const reExported = await targetClient.importExport.exportBundle({
+      includeArchivedTickets: false,
+    });
+    const reExportedTicket = reExported.tickets.find((t) => t.sourceKey === "ticket:ALP-1");
+    expect(reExportedTicket?.attachments).toEqual([
+      {
+        sourceKey: "att:spec-v1",
+        filename: "delivery-spec.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: Buffer.from("Spec v1 binary payload for delivery promise").byteLength,
+        sha256: db.expectedAttachmentSha,
+      },
+    ]);
+  });
+
+  it("defaults imported MCP server transport to streamable_http when omitted", async () => {
+    const { clientFor, db } = createHarness();
+    const targetClient = clientFor(spaceBOwner);
+    const executed = await targetClient.importExport.execute({
+      requestId: "req-mcp-default-transport",
+      bundle: {
+        schemaVersion: "rakazo.space-package/v1",
+        space: { sourceSpaceId: "space-a", name: "Alpha" },
+        mcpServers: [
+          {
+            sourceKey: "mcp:default-remote",
+            name: "Default Remote MCP",
+            serverUrl: "https://mcp.example.test/default",
+          },
+        ],
+      },
+    });
+    expect(executed.batch.status).toBe("completed");
+    const created = db.state.mcpServers.find(
+      (m) => m.spaceId === "space-b" && m.slug === "default-remote",
+    );
+    expect(created).toMatchObject({
+      spaceId: "space-b",
+      organizationId: null,
+      userId: "owner-b",
+      transport: "streamable_http",
+    });
   });
 
   it("enforces authentication, space membership, guest restrictions, member read-only limits, and tenant isolation", async () => {

@@ -556,6 +556,28 @@ describe("C4 running timeout stop, reassignment, and stale callback protection",
       evidence: { text: "Fresh round-2 result" },
     });
 
+    // Completed ticket transitioned to "review" remains eligible for evidence inspection.
+    const reviewRun = {
+      ...round2Run,
+      thread: {
+        ...round2Run.thread,
+        ticket: { ...round2Run.thread.ticket, status: "review" },
+      },
+    };
+    const reviewTx = {
+      ...lateTx,
+      run: { findFirst: async () => reviewRun, findMany: async () => [reviewRun] },
+    } as unknown as Prisma.TransactionClient;
+    const inspectedReview = await runAsTenant(scope, () =>
+      inspectAssignments(reviewTx, scope, plan, nextProgress, row.rootTicketId, {} as never),
+    );
+    expect(inspectedReview.assignments[0]).toMatchObject({
+      nodeKey: "stock",
+      round: 2,
+      status: "completed",
+      evidence: { text: "Fresh round-2 result" },
+    });
+
     // Stale review for round 1 is rejected; stale stop for round 1 is rejected.
     const staleVersion = createHash("sha256")
       .update(stableJsonValue(["run-1", "msg-1", lateBlocks]))

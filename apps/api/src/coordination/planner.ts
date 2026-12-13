@@ -16,6 +16,7 @@ import type { PrismaClient } from "@rakazo/db";
 import { memberHasModelAccess, recordUsage } from "@rakazo/db";
 
 type Scope = Pick<Actor, "userId" | "spaceId">;
+const PLANNING_TIMEOUT_MS = 240_000;
 
 export interface CoordinationPlannerDeps {
   prisma: PrismaClient;
@@ -51,7 +52,7 @@ export function createCoordinationPlanner(deps: CoordinationPlannerDeps): Coordi
     }
 
     const { system, user } = buildCoordinationPrompt(input);
-    const budget = deadlineSignal(60_000, signal);
+    const budget = deadlineSignal(PLANNING_TIMEOUT_MS, signal);
     const id = `coordination-plan:${randomUUID()}`;
     const onUsage: NonNullable<AgentRunRequest["onUsage"]> = async (event) => {
       await recordUsage(deps.prisma, event, { ...scope, operationId: id, operationKind: "answer" });

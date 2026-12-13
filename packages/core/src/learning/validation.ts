@@ -16,8 +16,12 @@ export function safeText(value: unknown, max = 2000): value is string {
 }
 
 export function isId(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 160) return false;
   return (
-    safeText(value, 160) && /^[\p{L}\p{N}][\p{L}\p{N}_.:/-]*$/u.test(value) && !value.includes("//")
+    value.trim() === value &&
+    !value.includes("\0") &&
+    /^[\p{L}\p{N}][\p{L}\p{N}_.:/-]*$/u.test(value) &&
+    !value.includes("//")
   );
 }
 

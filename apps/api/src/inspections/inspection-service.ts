@@ -707,10 +707,25 @@ export function createInspectionService(deps: InspectionServiceDependencies): In
       if (!record) {
         throw new InspectionError("NOT_FOUND", "Inspection snapshot was not found.");
       }
-      if (!sameScope(record.snapshot.scope, scope)) {
+      const snapshotScope = normalizeScope(record.snapshot.scope);
+      if (
+        snapshotScope.organizationId !== scope.organizationId ||
+        !spacesAuthorized(snapshotScope.spaceIds, scope.spaceIds)
+      ) {
         forbidden();
       }
-      return record;
+      if (scope.canDrill) {
+        return record;
+      }
+      return {
+        ...record,
+        snapshot: {
+          ...record.snapshot,
+          contributions: [],
+          risks: [],
+          passed: [],
+        },
+      };
     },
 
     async listSnapshots(input) {
