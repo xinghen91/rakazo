@@ -19,6 +19,7 @@ import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
+import { InboxDiagnosticsBanner } from "./InboxDiagnosticsBanner";
 
 type Filter = "all" | "unread" | "snoozed" | "cleared";
 const FILTERS: Filter[] = ["all", "unread", "snoozed", "cleared"];
@@ -173,6 +174,8 @@ export function InboxPage() {
           </div>
         </button>
       </div>
+
+      <InboxDiagnosticsBanner className="mx-4 mt-3" />
 
       <div className="rk-page-subbar">
         {isPrimaryTab ? (
