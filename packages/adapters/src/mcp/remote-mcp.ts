@@ -310,12 +310,12 @@ async function withRemoteMcpClient<T>(
     MCP_HTTP_TIMEOUTS,
   );
   const transport = new StreamableHTTPClientTransport(endpoint, {
-    requestInit: {
-      headers: options.headers,
-      redirect: "manual",
-      signal,
+    requestInit: { headers: options.headers, redirect: "manual", signal },
+    // StreamableHTTPClientTransport overrides requestInit.signal with its own abort controller.
+    fetch: async (input, init) => {
+      const merged = { ...init, signal: combineSignals(signal, init?.signal ?? undefined) };
+      return limitMcpResponseBody(await safeFetch(input, merged), init?.headers);
     },
-    fetch: async (input, init) => limitMcpResponseBody(await safeFetch(input, init), init?.headers),
   });
   const router = options.elicitation ? new McpElicitationRouter() : undefined;
   const client = newRemoteMcpClient(router);

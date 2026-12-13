@@ -329,13 +329,26 @@ function mutationDeps(initial = ticket()) {
   const changes = vi.fn(async (_change: { wakeAssignee: boolean }) => {});
   const events = vi.fn();
   let eventNumber = 0;
+  const spaceBoard = boardSpace();
+  const chatGroup = {
+    findFirst: vi.fn(async () => ({
+      leaderBotId: "leader",
+      leaderConfirmed: true,
+      members: [{ botId: "other" }, { botId: "leader" }],
+    })),
+  };
   const tx = {
+    ...spaceBoard,
+    board: {
+      ...spaceBoard.board,
+      update: vi.fn(async () => ({ nextNumber: 2 })),
+    },
+    chatGroup,
     ticketEvent: { create: vi.fn(async () => ({ id: `event-${++eventNumber}` })) },
     spaceMember: { findMany: vi.fn(async () => []) },
     run: { updateManyAndReturn: vi.fn(async () => []) },
     spaceTaskSettings: { findUnique: vi.fn().mockResolvedValue({ triageEnabled: true }) },
     ticketWorkflow: { findFirst: vi.fn().mockResolvedValue(null) },
-    board: { update: vi.fn(async () => ({ nextNumber: 2 })) },
     ticket: {
       findFirst: vi.fn(async () => current),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -357,18 +370,17 @@ function mutationDeps(initial = ticket()) {
         ...data,
       })),
     },
-    $queryRaw: vi.fn(async () => []),
+    $queryRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join(" ");
+      if (sql.includes("FROM chat_groups")) return [{ id: String(values[0] ?? "group-1") }];
+      if (sql.includes("JOIN chat_group_members")) return [{ id: String(values[1] ?? "leader") }];
+      return [];
+    }),
   };
   const prisma = {
-    ...boardSpace(),
+    ...spaceBoard,
     bot: { findFirst: vi.fn(async () => ({ id: "bot-2" })) },
-    chatGroup: {
-      findFirst: vi.fn(async () => ({
-        leaderBotId: "leader",
-        leaderConfirmed: true,
-        members: [{ botId: "other" }, { botId: "leader" }],
-      })),
-    },
+    chatGroup,
     ticket: tx.ticket,
     ticketComment: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
