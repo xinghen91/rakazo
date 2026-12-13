@@ -462,6 +462,11 @@ function ActivityRow({
               {preview}
             </span>
           ) : null}
+          {detailed && run.modelId ? (
+            <span className="shrink-0 truncate text-label text-muted-foreground/80">
+              {run.modelId}
+            </span>
+          ) : null}
           {detailed ? (
             <span className={`ms-auto shrink-0 text-label ${statusTone(run.status)}`}>{label}</span>
           ) : null}

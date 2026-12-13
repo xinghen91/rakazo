@@ -1,6 +1,7 @@
 import { deploymentModelChangesScope } from "@rakazo/db";
 import { managedAppCatalog } from "../account/onboarding.js";
 import { requireAdmin } from "../auth/admins.js";
+import { enrichBot } from "../bots/bot-metadata.js";
 import {
   botTemplateSharing,
   listBotTemplateShares,
@@ -19,15 +20,19 @@ export function botTemplateRoutes(ctx: RouterContext) {
       listBotTemplates(agentImportServices, context.actor),
     ),
     // Like an import, the bot starts inert: no intro run, and its routines are paused.
-    createFromTemplate: authed.bots.createFromTemplate.handler(async ({ context, input }) =>
-      createBotFromTemplate(
+    createFromTemplate: authed.bots.createFromTemplate.handler(async ({ context, input }) => {
+      const result = await createBotFromTemplate(
         agentImportServices,
         () => managedAppCatalog(deps.connectors, context.actor, "bots.createFromTemplate"),
         context.actor,
         input,
         context.signal,
-      ),
-    ),
+      );
+      return {
+        ...result,
+        bot: await enrichBot(deps.prisma, context.actor, result.bot),
+      };
+    }),
     templateSharing: authed.bots.templateSharing.handler(async ({ context, input }) =>
       botTemplateSharing(deps.prisma, context.actor, input.botId),
     ),

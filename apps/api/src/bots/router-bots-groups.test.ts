@@ -2,7 +2,11 @@ import { createRouterClient, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { screenLeaseIdForRun } from "@rakazo/adapters";
 import type { Actor, Bot } from "@rakazo/contracts";
-import { FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
+import {
+  BOT_TASK_ASSIGNMENT_PAUSED_FLAG,
+  BOT_TEMPLATE_IMPORT_KEY_PREFIX,
+  FIRST_BOT_SPAWN_KEY,
+} from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { deploymentModelChangesScope } from "@rakazo/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -982,5 +986,170 @@ describe("shared space bot permissions", () => {
       webhookConfigured: true,
     });
     expect(secrets.put).not.toHaveBeenCalled();
+  });
+});
+
+describe("bots metadata and taskAssignmentPaused", () => {
+  const actor = {
+    userId: "user-1",
+    spaceId: "space-1",
+    email: "user@rakazo.test",
+    isDeploymentOwner: true,
+  } satisfies Actor;
+
+  it("persists taskAssignmentPaused independently of archive and preserves disabledBuiltinTools", async () => {
+    const now = new Date("2026-12-13T08:00:00.000Z");
+    const storedBot = {
+      id: "bot-1",
+      spaceId: "space-1",
+      userId: "user-1",
+      name: "Ops Runner",
+      description: "",
+      instructions: "Handle scheduled briefings.",
+      instructionHistory: [],
+      color: "#2563eb",
+      avatarSet: "organic",
+      avatarSetPinned: false,
+      notifyOnFinish: true,
+      pinned: false,
+      position: 0,
+      sectionId: null,
+      archivedAt: null as Date | null,
+      parentBotId: null,
+      memoryScope: null,
+      createdAt: now,
+      updatedAt: now,
+      thread: { id: "thread-1", reads: [{ unread: false, snoozedUntil: null }] },
+      memberThreads: [],
+      runs: [],
+      computer: null,
+      voiceId: null,
+      autoSpeak: false,
+      modelProvider: "openai",
+      modelId: "gpt-4.1",
+      modelCredentialId: null,
+      thinkingLevel: null,
+      teamChatAmbientEnabled: false,
+      teamChatRules: "",
+      crossSpaceCommunication: true,
+      dailyCheckIns: true,
+      fleetManagement: true,
+      replyMode: "chat",
+      disabledBuiltinTools: ["web_search"] as string[],
+      maxTaskConcurrency: 50,
+      maxChatConcurrency: 10,
+      maxRunMinutes: 60,
+      queueTimeoutHours: 24,
+      webhookSecretId: null,
+      spawnKey: null,
+      conversationMode: "shared",
+    };
+
+    const tx = {
+      $queryRaw: vi.fn(async () => [{ id: "thread-1" }]),
+      bot: {
+        findUnique: vi.fn(async () => ({
+          userId: storedBot.userId,
+          conversationMode: storedBot.conversationMode,
+        })),
+        update: vi.fn(async ({ data }: { data: { disabledBuiltinTools?: string[] } }) => {
+          if (data.disabledBuiltinTools) storedBot.disabledBuiltinTools = data.disabledBuiltinTools;
+          return {
+            id: storedBot.id,
+            name: storedBot.name,
+            description: storedBot.description,
+            userId: storedBot.userId,
+          };
+        }),
+      },
+      spacePolicy: { findUnique: vi.fn(async () => null) },
+      event: {
+        aggregate: vi.fn(async () => ({ _max: { seq: 0 } })),
+        create: vi.fn(async () => ({ id: "evt-1", seq: 1 })),
+      },
+      thread: { update: vi.fn(async () => ({ id: "thread-1" })) },
+    };
+
+    const prisma = {
+      $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      $queryRaw: vi.fn(async () => []),
+      bot: {
+        findFirst: vi.fn(async () => storedBot),
+        findMany: vi.fn(async () => [storedBot]),
+        findUnique: vi.fn(async () => storedBot),
+        update: vi.fn(async ({ data }: { data: { disabledBuiltinTools?: string[] } }) => {
+          if (data.disabledBuiltinTools) storedBot.disabledBuiltinTools = data.disabledBuiltinTools;
+          return {
+            id: storedBot.id,
+            name: storedBot.name,
+            description: storedBot.description,
+          };
+        }),
+      },
+      agentImport: {
+        findMany: vi.fn(async () => [
+          {
+            botId: "bot-1",
+            source: "template",
+            importKey: `${BOT_TEMPLATE_IMPORT_KEY_PREFIX}morning-briefing`,
+          },
+        ]),
+      },
+      spacePolicy: { findUnique: vi.fn(async () => null) },
+      spaceMember: { findUnique: vi.fn(async () => ({ role: "owner" })) },
+      run: { findMany: vi.fn(async () => []) },
+      message: { findMany: vi.fn(async () => []) },
+    } as unknown as PrismaClient;
+
+    const client = createRouterClient(
+      createRouter({
+        prisma,
+        events: { notify: vi.fn(async () => undefined) },
+        env: {},
+      } as unknown as RouterDeps),
+      { context: { actor } as never },
+    );
+
+    const paused = await client.bots.update({ botId: "bot-1", taskAssignmentPaused: true });
+    expect(paused.archivedAt).toBeNull();
+    expect(paused.taskAssignmentPaused).toBe(true);
+    expect(paused.disabledBuiltinTools).toEqual(["web_search"]);
+    expect(storedBot.disabledBuiltinTools).toEqual(["web_search", BOT_TASK_ASSIGNMENT_PAUSED_FLAG]);
+    expect(paused.templateOrigin).toMatchObject({
+      kind: "template",
+      templateId: "morning-briefing",
+      label: "Morning briefing",
+      community: false,
+    });
+
+    // Updating built-in tools keeps the pause state intact.
+    const updatedTools = await client.bots.update({
+      botId: "bot-1",
+      disabledBuiltinTools: ["web_search", "shell"],
+    });
+    expect(updatedTools.taskAssignmentPaused).toBe(true);
+    expect(updatedTools.disabledBuiltinTools).toEqual(["web_search", "shell"]);
+    expect(storedBot.disabledBuiltinTools).toEqual([
+      "web_search",
+      "shell",
+      BOT_TASK_ASSIGNMENT_PAUSED_FLAG,
+    ]);
+
+    const listed = await client.bots.list();
+    expect(listed[0]).toMatchObject({
+      id: "bot-1",
+      archivedAt: null,
+      taskAssignmentPaused: true,
+      disabledBuiltinTools: ["web_search", "shell"],
+      templateOrigin: expect.objectContaining({
+        kind: "template",
+        templateId: "morning-briefing",
+      }),
+    });
+
+    const resumed = await client.bots.update({ botId: "bot-1", taskAssignmentPaused: false });
+    expect(resumed.taskAssignmentPaused).toBe(false);
+    expect(resumed.disabledBuiltinTools).toEqual(["web_search", "shell"]);
+    expect(storedBot.disabledBuiltinTools).toEqual(["web_search", "shell"]);
   });
 });

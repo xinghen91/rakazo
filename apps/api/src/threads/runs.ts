@@ -5,7 +5,7 @@ import type {
   RunStatus,
   RunTrigger,
 } from "@rakazo/contracts";
-import { MessageBlock } from "@rakazo/contracts";
+import { canonicalPiProviderId, MessageBlock } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
@@ -78,6 +78,27 @@ export function activityNotificationsEnabled(
   return groupId !== null || notifyOnFinish;
 }
 
+export function resolveRunActivityModel(input: {
+  modelProvider?: string | null;
+  modelId?: string | null;
+  routine?: { modelProvider?: string | null; modelId?: string | null } | null;
+  bot?: { modelProvider?: string | null; modelId?: string | null } | null;
+}): { modelProvider: string | null; modelId: string | null } {
+  for (const source of [input, input.routine, input.bot]) {
+    const provider = source?.modelProvider?.trim() ?? "";
+    const modelId = source?.modelId?.trim() ?? "";
+    if (provider && modelId) {
+      return { modelProvider: canonicalPiProviderId(provider), modelId };
+    }
+  }
+  const ownProvider = input.modelProvider?.trim() ?? "";
+  const ownModelId = input.modelId?.trim() ?? "";
+  return {
+    modelProvider: ownProvider ? canonicalPiProviderId(ownProvider) : null,
+    modelId: ownModelId || null,
+  };
+}
+
 export async function listSpaceRuns(
   prisma: PrismaClient,
   actor: Actor,
@@ -119,7 +140,16 @@ export async function listSpaceRuns(
           : {}),
     },
     include: {
-      bot: { select: { name: true, archivedAt: true, notifyOnFinish: true } },
+      bot: {
+        select: {
+          name: true,
+          archivedAt: true,
+          notifyOnFinish: true,
+          modelProvider: true,
+          modelId: true,
+        },
+      },
+      routine: { select: { modelProvider: true, modelId: true } },
       task: { select: { prompt: true } },
       sourceMessage: { select: { blocks: true } },
       thread: {
@@ -144,6 +174,12 @@ export async function listSpaceRuns(
     threadId: row.threadId,
     status: row.status as RunActivityRow["status"],
     trigger: row.trigger as RunActivityRow["trigger"],
+    ...resolveRunActivityModel({
+      modelProvider: row.modelProvider,
+      modelId: row.modelId,
+      routine: row.routine,
+      bot: row.bot,
+    }),
     browserEgressRoute:
       row.userId === actor.userId &&
       (row.browserEgressRoute === "desktop" || row.browserEgressRoute === "cloud")

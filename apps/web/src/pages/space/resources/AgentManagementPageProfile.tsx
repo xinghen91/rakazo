@@ -57,6 +57,9 @@ type ProfileProps = {
   editable: boolean;
   view: "profile" | "history" | "assign";
   board: boolean;
+  formatRunModel?: (provider?: string | null, modelId?: string | null) => string | null;
+  togglingTaskAssignment?: boolean;
+  onToggleTaskAssignment?: () => void;
   onEdit: () => void;
   onRestore?: () => void;
   onClose: () => void;
@@ -75,6 +78,9 @@ export function AgentProfile({
   editable,
   view,
   board,
+  formatRunModel,
+  togglingTaskAssignment,
+  onToggleTaskAssignment,
   onEdit,
   onRestore,
   onClose,
@@ -143,9 +149,33 @@ export function AgentProfile({
               description={
                 bot.archivedAt
                   ? t`Archived agents cannot be assigned tasks until restored.`
-                  : t`Available for task assignment in this space.`
+                  : bot.taskAssignmentPaused
+                    ? t`Task assignment is paused. Direct chats remain available.`
+                    : t`Available for task assignment in this space.`
               }
-              control={bot.archivedAt ? t`Paused (archived)` : t`Accepting tasks`}
+              control={
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <span>
+                    {bot.archivedAt
+                      ? t`Paused (archived)`
+                      : bot.taskAssignmentPaused
+                        ? t`Paused`
+                        : t`Accepting tasks`}
+                  </span>
+                  {!bot.archivedAt && editable && onToggleTaskAssignment ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={togglingTaskAssignment}
+                      onClick={onToggleTaskAssignment}
+                    >
+                      {bot.taskAssignmentPaused
+                        ? t`Resume task assignment`
+                        : t`Pause task assignment`}
+                    </Button>
+                  ) : null}
+                </div>
+              }
             />
             <SettingsRow label={t`Concurrent tasks`} control={bot.maxTaskConcurrency} />
             <SettingsRow label={t`Run time limit`} control={t`${bot.maxRunMinutes} min`} />
@@ -191,12 +221,13 @@ export function AgentProfile({
               model={model}
               modelSource={modelSource}
               instructionSource={instructionSource}
+              formatRunModel={formatRunModel}
             />
           )}
         </TabsContent>
         {board ? (
           <TabsContent value="tasks">
-            {assign && !bot.archivedAt ? (
+            {assign && !bot.archivedAt && !bot.taskAssignmentPaused ? (
               <AssignTask bot={bot} onPending={setSaving} onClose={() => setAssign(false)} />
             ) : (
               <AgentTasks bot={bot} onAssign={() => setAssign(true)} />
@@ -213,11 +244,13 @@ function AgentRuns({
   model,
   modelSource,
   instructionSource,
+  formatRunModel,
 }: {
   bot: ListedBot;
   model: string;
   modelSource: string;
   instructionSource: string;
+  formatRunModel?: (provider?: string | null, modelId?: string | null) => string | null;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
@@ -279,22 +312,32 @@ function AgentRuns({
           </Empty>
         ) : (
           <ul className="divide-y divide-border">
-            {[...unique.values()].map((run) => (
-              <li key={run.runId}>
-                <Link
-                  to={`/app/${encodeURIComponent(bot.id)}`}
-                  className="flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-accent"
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {activityPreview(run) || t`Open conversation`}
-                  </span>
-                  <span className="text-body-sm">{runStatusLabel(run.status)}</span>
-                  <time className="text-label text-muted-foreground" dateTime={run.updatedAt}>
-                    {formatRelativeTime(run.updatedAt)}
-                  </time>
-                </Link>
-              </li>
-            ))}
+            {[...unique.values()].map((run) => {
+              const runModel = formatRunModel?.(run.modelProvider, run.modelId) ?? run.modelId;
+              return (
+                <li key={run.runId}>
+                  <Link
+                    to={`/app/${encodeURIComponent(bot.id)}`}
+                    className="flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-accent"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        {activityPreview(run) || t`Open conversation`}
+                      </span>
+                      {runModel ? (
+                        <span className="block truncate text-label text-muted-foreground">
+                          {runModel}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="text-body-sm">{runStatusLabel(run.status)}</span>
+                    <time className="text-label text-muted-foreground" dateTime={run.updatedAt}>
+                      {formatRelativeTime(run.updatedAt)}
+                    </time>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -349,13 +392,18 @@ function AgentTasks({ bot, onAssign }: { bot: ListedBot; onAssign: () => void })
         <Button variant="text" onClick={() => setArchived(!archived)}>
           {archived ? t`Show current tasks` : t`Show archived tasks`}
         </Button>
-        {!bot.archivedAt ? (
+        {!bot.archivedAt && !bot.taskAssignmentPaused ? (
           <Button variant="secondary" onClick={onAssign}>
             <Plus data-icon="inline-start" />
             <Trans>Assign task</Trans>
           </Button>
         ) : null}
       </div>
+      {!bot.archivedAt && bot.taskAssignmentPaused ? (
+        <Notice tone="warning">
+          <Trans>Task assignment is paused for this agent.</Trans>
+        </Notice>
+      ) : null}
       {tasks.error ? (
         <Notice tone="error">
           {errorText(tasks.error)}{" "}

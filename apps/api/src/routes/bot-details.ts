@@ -3,12 +3,17 @@ import { browserEgressBotScope, browserEgressDeviceScope } from "@rakazo/adapter
 import { BrowserEgressSettings } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import { runAsSystem } from "@rakazo/db";
+import { enrichBot } from "../bots/bot-metadata.js";
 import type { RouterContext } from "./context.js";
 
 export function botDetailsRoutes({ authed, deps, repos }: RouterContext) {
   return {
     get: authed.bots.get.handler(async ({ context, input }) => {
-      const found = await repos.getBotView(context.actor, input.botId);
+      const found = await enrichBot(
+        deps.prisma,
+        context.actor,
+        await repos.getBotView(context.actor, input.botId),
+      );
       return { ...found, meetingsEnabled: await deps.meetings?.visible(context.actor, found.id) };
     }),
     browserEgress: authed.bots.browserEgress.handler(async ({ context, input }) => {

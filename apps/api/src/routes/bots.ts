@@ -37,11 +37,13 @@ import type {
   VaultPutInput,
 } from "@rakazo/contracts";
 import {
+  applyTaskAssignmentPausedFlag,
   BotAvatarSetSchema,
   BotSecretAuth,
   botInboundPath,
   botInboundUrl,
   disabledBuiltinToolSet,
+  hasTaskAssignmentPausedFlag,
   noneSkipped,
   resolveBotAvatarSet,
   VaultPolicy,
@@ -74,6 +76,7 @@ import {
 import { createImportedGroups } from "../bots/agent-import-groups.js";
 import { deleteAgentSecret, listAgentSecrets, putAgentSecret } from "../bots/agent-secrets.js";
 import { enqueueBotIntroRun } from "../bots/bot-intro.js";
+import { enrichBot, enrichListedBots } from "../bots/bot-metadata.js";
 import { validateBotModelUpdate } from "../bots/bot-model-update.js";
 import { loadBotForRemoval, memberComputersOnModeSwitch } from "../bots/bot-removal.js";
 import { anySharedAsTemplate } from "../bots/bot-template-shares.js";
@@ -301,9 +304,15 @@ export function botsRoutes(ctx: RouterContext) {
   };
   return {
     bots: {
-      list: authed.bots.list.handler(async ({ context }) => repos.listBots(context.actor)),
+      list: authed.bots.list.handler(async ({ context }) =>
+        enrichListedBots(deps.prisma, context.actor, await repos.listBots(context.actor)),
+      ),
       listArchived: authed.bots.listArchived.handler(async ({ context }) =>
-        repos.listBots(context.actor, { archived: true }),
+        enrichListedBots(
+          deps.prisma,
+          context.actor,
+          await repos.listBots(context.actor, { archived: true }),
+        ),
       ),
       ...botDetailsRoutes(ctx),
       create: authed.bots.create.handler(async ({ context, input }) => {
@@ -313,7 +322,7 @@ export function botsRoutes(ctx: RouterContext) {
         await enqueueBotIntroRun(deps, context.actor, bot).catch((error) => {
           getLogger().error("bot intro run enqueue", error);
         });
-        return bot;
+        return enrichBot(deps.prisma, context.actor, bot);
       }),
       importPreview: authed.bots.importPreview.handler(async ({ context, input }) =>
         previewAgentImport(agentImportServices as AgentImportServices, context.actor, input),
@@ -350,7 +359,7 @@ export function botsRoutes(ctx: RouterContext) {
           avatarSetPinned: source.avatarSetPinned,
           computerMode: source.computer?.scope === "dedicated" ? "dedicated" : "team",
           ...carriedBotModelPin(source),
-          disabledBuiltinTools: source.disabledBuiltinTools,
+          disabledBuiltinTools: [...disabledBuiltinToolSet(source.disabledBuiltinTools)],
           replyMode: source.replyMode,
           conversationMode: conversationModeOf(source),
         });
@@ -373,7 +382,7 @@ export function botsRoutes(ctx: RouterContext) {
             })),
           });
         }
-        return duplicate;
+        return enrichBot(deps.prisma, context.actor, duplicate);
       }),
       reorder: authed.bots.reorder.handler(async ({ context, input }) => {
         await repos.reorderBots(context.actor, input.botIds, input.expectedBotIds);
@@ -434,6 +443,17 @@ export function botsRoutes(ctx: RouterContext) {
                 thinkingLevel: existing.thinkingLevel,
               }
             : undefined;
+        const shouldWriteDisabledBuiltinTools =
+          input.disabledBuiltinTools !== undefined || input.taskAssignmentPaused !== undefined;
+        const nextDisabledBuiltinTools = shouldWriteDisabledBuiltinTools
+          ? applyTaskAssignmentPausedFlag(
+              input.disabledBuiltinTools ?? [
+                ...disabledBuiltinToolSet(existing.disabledBuiltinTools),
+              ],
+              input.taskAssignmentPaused ??
+                hasTaskAssignmentPausedFlag(existing.disabledBuiltinTools),
+            )
+          : undefined;
         const updated = await commitBotUpdate({
           onModeSwitch: memberComputersOnModeSwitch(deps, context.actor, input),
           actor: context.actor,
@@ -447,6 +467,7 @@ export function botsRoutes(ctx: RouterContext) {
             input.expectedSettings !== undefined ||
             input.dailyCheckIns !== undefined ||
             input.replyMode !== undefined ||
+            input.taskAssignmentPaused !== undefined ||
             modeChange,
           expectedInstructions: input.expectedInstructions,
           expectedModel,
@@ -487,8 +508,8 @@ export function botsRoutes(ctx: RouterContext) {
               : {}),
             ...(input.replyMode !== undefined ? { replyMode: input.replyMode } : {}),
             ...(modeChange ? { conversationMode: input.conversationMode } : {}),
-            ...(input.disabledBuiltinTools !== undefined
-              ? { disabledBuiltinTools: input.disabledBuiltinTools }
+            ...(nextDisabledBuiltinTools !== undefined
+              ? { disabledBuiltinTools: nextDisabledBuiltinTools }
               : {}),
             ...(input.maxTaskConcurrency !== undefined
               ? { maxTaskConcurrency: input.maxTaskConcurrency }
@@ -519,7 +540,11 @@ export function botsRoutes(ctx: RouterContext) {
         for (const setting of changedBotSettings(existing, input)) {
           deps.analytics?.capture(context.actor.userId, { name: "bot_setting_changed", setting });
         }
-        return repos.getBotView(context.actor, input.botId);
+        return enrichBot(
+          deps.prisma,
+          context.actor,
+          await repos.getBotView(context.actor, input.botId),
+        );
       }),
       restoreInstructions: authed.bots.restoreInstructions.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
@@ -537,7 +562,11 @@ export function botsRoutes(ctx: RouterContext) {
           expectedInstructions: input.expectedInstructions,
           instructionRestore: { versionId: input.versionId, undo: input.undo },
         });
-        return repos.getBotView(context.actor, input.botId);
+        return enrichBot(
+          deps.prisma,
+          context.actor,
+          await repos.getBotView(context.actor, input.botId),
+        );
       }),
       setComputer: authed.bots.setComputer.handler(async ({ context, input }) => {
         const { bot, switched } = await switchBotComputer(
@@ -553,7 +582,7 @@ export function botsRoutes(ctx: RouterContext) {
             setting: "computer",
           });
         }
-        return bot;
+        return enrichBot(deps.prisma, context.actor, bot);
       }),
       archive: authed.bots.archive.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId, { includeArchived: true });

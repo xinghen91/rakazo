@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { activityNotificationsEnabled, activityPreview } from "./runs.js";
+import type { Actor } from "@rakazo/contracts";
+import type { PrismaClient } from "@rakazo/db";
+import { describe, expect, it, vi } from "vitest";
+import {
+  activityNotificationsEnabled,
+  activityPreview,
+  listSpaceRuns,
+  resolveRunActivityModel,
+} from "./runs.js";
 
 describe("run activity copy", () => {
   it.each([
@@ -146,5 +153,126 @@ it("hides opaque sender names in Activity previews", () => {
   ).toEqual({
     promptSnippet: "Update from Another agent: Ready",
     agentMessage: { fromBotName: "", kind: "update", text: "Ready" },
+  });
+});
+
+describe("resolveRunActivityModel", () => {
+  it("prefers the run's recorded model, then falls back to routine and bot config", () => {
+    expect(
+      resolveRunActivityModel({
+        modelProvider: "openai",
+        modelId: "gpt-4.1",
+        routine: { modelProvider: "anthropic", modelId: "claude-sonnet-4" },
+        bot: { modelProvider: "deepseek", modelId: "deepseek-chat" },
+      }),
+    ).toEqual({ modelProvider: "openai", modelId: "gpt-4.1" });
+
+    expect(
+      resolveRunActivityModel({
+        modelProvider: null,
+        modelId: null,
+        routine: { modelProvider: "anthropic", modelId: "claude-sonnet-4" },
+        bot: { modelProvider: "deepseek", modelId: "deepseek-chat" },
+      }),
+    ).toEqual({ modelProvider: "anthropic", modelId: "claude-sonnet-4" });
+
+    expect(
+      resolveRunActivityModel({
+        modelProvider: null,
+        modelId: null,
+        routine: null,
+        bot: { modelProvider: "deepseek", modelId: "deepseek-chat" },
+      }),
+    ).toEqual({ modelProvider: "deepseek", modelId: "deepseek-chat" });
+
+    expect(
+      resolveRunActivityModel({
+        modelProvider: null,
+        modelId: null,
+        routine: null,
+        bot: { modelProvider: null, modelId: null },
+      }),
+    ).toEqual({ modelProvider: null, modelId: null });
+  });
+});
+
+describe("listSpaceRuns model metadata", () => {
+  const actor = {
+    spaceId: "space-1",
+    userId: "user-1",
+    email: "user@rakazo.test",
+    isDeploymentOwner: false,
+  } satisfies Actor;
+
+  it("populates modelProvider and modelId from run records with bot fallback", async () => {
+    const now = new Date("2026-12-13T08:00:00.000Z");
+    const prisma = {
+      run: {
+        findMany: vi.fn(async () => [
+          {
+            id: "run-1",
+            botId: "bot-1",
+            threadId: "thread-1",
+            userId: "user-1",
+            status: "running",
+            trigger: "user",
+            modelProvider: "openai",
+            modelId: "gpt-4.1",
+            browserEgressRoute: null,
+            updatedAt: now,
+            completedAt: null,
+            bot: {
+              name: "Analyst",
+              archivedAt: null,
+              notifyOnFinish: true,
+              modelProvider: "deepseek",
+              modelId: "deepseek-chat",
+            },
+            routine: null,
+            task: { prompt: "Summarize quarterly pipeline" },
+            sourceMessage: null,
+            thread: { groupId: null, group: null },
+          },
+          {
+            id: "run-2",
+            botId: "bot-2",
+            threadId: "thread-2",
+            userId: "user-1",
+            status: "queued",
+            trigger: "user",
+            modelProvider: null,
+            modelId: null,
+            browserEgressRoute: null,
+            updatedAt: now,
+            completedAt: null,
+            bot: {
+              name: "Planner",
+              archivedAt: null,
+              notifyOnFinish: false,
+              modelProvider: "deepseek",
+              modelId: "deepseek-chat",
+            },
+            routine: null,
+            task: { prompt: "Draft launch checklist" },
+            sourceMessage: null,
+            thread: { groupId: null, group: null },
+          },
+        ]),
+      },
+    } as unknown as PrismaClient;
+
+    const rows = await listSpaceRuns(prisma, actor, "active");
+    expect(rows).toEqual([
+      expect.objectContaining({
+        runId: "run-1",
+        modelProvider: "openai",
+        modelId: "gpt-4.1",
+      }),
+      expect.objectContaining({
+        runId: "run-2",
+        modelProvider: "deepseek",
+        modelId: "deepseek-chat",
+      }),
+    ]);
   });
 });

@@ -207,6 +207,16 @@ function AgentRoster({
     failed: t`Could not update the agent`,
   });
 
+  const toggleTaskAssignment = useSave({
+    save: ({ id, paused }: { id: string; paused: boolean }, rpc) =>
+      rpc.bots.update({ botId: id, taskAssignmentPaused: paused }),
+    stale: [queries.bots.list.key(), queries.bots.get.key()],
+    onSaved: (_, input) => {
+      toast.success(input.paused ? t`Task assignment paused` : t`Task assignment resumed`);
+    },
+    failed: t`Could not update task assignment`,
+  });
+
   const owners = new Map(
     members.data?.members.map((member) => [member.userId, accountDisplay(member, t`Member`).label]),
   );
@@ -253,6 +263,13 @@ function AgentRoster({
     };
   };
   const spaceModel = resolveModel();
+  const formatRunModel = (provider?: string | null, modelId?: string | null) => {
+    if (!modelId) return null;
+    const matched = models.data?.find(
+      (entry) => (!provider || entry.provider === provider) && entry.id === modelId,
+    );
+    return matched?.label || modelId;
+  };
   const instructionSourceOf = (bot: ListedBot) => {
     const cached = cachedTemplates?.find((item) => item.botId === bot.id);
     const origin =
@@ -271,6 +288,29 @@ function AgentRoster({
       return currentInstructions === origin.instructions.trim()
         ? t`Template · ${origin.name} (v${origin.version})`
         : t`Customized from template · ${origin.name} (v${origin.version})`;
+    }
+    if (bot.templateOrigin?.kind === "template") {
+      const label = bot.templateOrigin.label || bot.templateOrigin.templateId || t`Template`;
+      const version = bot.templateOrigin.version;
+      if (!currentInstructions) {
+        return version
+          ? t`Cleared (from template · ${label} v${version})`
+          : t`Cleared (from template · ${label})`;
+      }
+      if (bot.templateOrigin.customized) {
+        return version
+          ? t`Customized from template · ${label} (v${version})`
+          : t`Customized from template · ${label}`;
+      }
+      return version ? t`Template · ${label} (v${version})` : t`Template · ${label}`;
+    }
+    if (bot.templateOrigin?.kind === "preset") {
+      if (!currentInstructions) return t`Default system prompt`;
+      if (bot.templateOrigin.templateId === FIRST_BOT_SPAWN_KEY)
+        return t`Default onboarding instructions`;
+      return bot.templateOrigin.label
+        ? t`Preset · ${bot.templateOrigin.label}`
+        : t`Default onboarding instructions`;
     }
     if (currentInstructions) {
       if (bot.spawnKey === FIRST_BOT_SPAWN_KEY) return t`Default onboarding instructions`;
@@ -540,11 +580,18 @@ function AgentRoster({
                             </Link>
                           </IconTooltip>
                           {board ? (
-                            <IconTooltip label={t`Assign to ${bot.name}`}>
+                            <IconTooltip
+                              label={
+                                bot.taskAssignmentPaused
+                                  ? t`Task assignment paused for ${bot.name}`
+                                  : t`Assign to ${bot.name}`
+                              }
+                            >
                               <Button
                                 className="hidden @lg:inline-flex"
                                 variant="ghost"
                                 size="icon"
+                                disabled={Boolean(bot.taskAssignmentPaused)}
                                 aria-label={t`Assign to ${bot.name}`}
                                 onClick={() => show(bot, "assign")}
                               >
@@ -584,6 +631,7 @@ function AgentRoster({
                               {board ? (
                                 <DropdownMenuItem
                                   className="@lg:hidden"
+                                  disabled={Boolean(bot.taskAssignmentPaused)}
                                   onClick={() => show(bot, "assign")}
                                 >
                                   <TicketPlus />
@@ -667,6 +715,20 @@ function AgentRoster({
           spaceName={space.name}
           view={selected.action}
           board={board}
+          formatRunModel={formatRunModel}
+          togglingTaskAssignment={toggleTaskAssignment.pending}
+          onToggleTaskAssignment={
+            !target.archivedAt && details(target).editable
+              ? () => {
+                  if (!toggleTaskAssignment.pending) {
+                    toggleTaskAssignment.run({
+                      id: target.id,
+                      paused: !target.taskAssignmentPaused,
+                    });
+                  }
+                }
+              : undefined
+          }
           onClose={close}
           onEdit={() => show(target, "settings")}
           onRestore={target.archivedAt ? () => show(target, "restore") : undefined}

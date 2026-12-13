@@ -15,6 +15,41 @@ import { DisabledBuiltinToolsSchema } from "./builtin-tools.js";
 /** The spawn key of the bot a new account starts with. */
 export const FIRST_BOT_SPAWN_KEY = "onboarding:first";
 
+/**
+ * Internal setting marker persisted inside `bots.disabledBuiltinTools` so pausing task
+ * assignment works without a schema migration and never leaks into built-in tool names.
+ */
+export const BOT_TASK_ASSIGNMENT_PAUSED_FLAG = "setting:task_assignment_paused";
+
+export function hasTaskAssignmentPausedFlag(
+  rawDisabledTools: readonly string[] | null | undefined,
+): boolean {
+  return Boolean(rawDisabledTools?.includes(BOT_TASK_ASSIGNMENT_PAUSED_FLAG));
+}
+
+export function applyTaskAssignmentPausedFlag(
+  builtinTools: readonly string[],
+  paused: boolean,
+): string[] {
+  const cleaned = builtinTools.filter((name) => name !== BOT_TASK_ASSIGNMENT_PAUSED_FLAG);
+  return paused ? [...cleaned, BOT_TASK_ASSIGNMENT_PAUSED_FLAG] : cleaned;
+}
+
+export const BotTemplateOriginKindSchema = z.enum(["template", "preset", "custom"]);
+export type BotTemplateOriginKind = z.infer<typeof BotTemplateOriginKindSchema>;
+
+export const BotTemplateOriginSchema = z.object({
+  kind: BotTemplateOriginKindSchema,
+  templateId: z.string().optional(),
+  label: z.string().optional(),
+  version: z.number().int().positive().optional(),
+  /** True when the bot's instructions differ from the source template snapshot. */
+  customized: z.boolean().optional(),
+  /** True when the template originated from a shared community template on this server. */
+  community: z.boolean().optional(),
+});
+export type BotTemplateOrigin = z.infer<typeof BotTemplateOriginSchema>;
+
 export const AgentSecretSchema = z.object({
   id: Id,
   name: z.string().regex(AGENT_SECRET_NAME_PATTERN),
@@ -93,6 +128,10 @@ export const BotSchema = z.object({
   webhookConfigured: z.boolean(),
   /** Present when created with an idempotency key (e.g. onboarding:first). */
   spawnKey: z.string().nullable(),
+  /** Origin metadata describing whether the bot came from a template, preset, or custom setup. */
+  templateOrigin: BotTemplateOriginSchema.optional(),
+  /** Independent task-assignment pause toggle, distinct from archiving the bot. */
+  taskAssignmentPaused: z.boolean().optional(),
   /** The bot is ringing the user right now. */
   incomingCall: z
     .object({
@@ -207,6 +246,7 @@ export const UpdateBotInput = z
     replyMode: ReplyModeSchema.optional(),
     conversationMode: ConversationModeSchema.optional(),
     disabledBuiltinTools: DisabledBuiltinToolsSchema.optional(),
+    taskAssignmentPaused: z.boolean().optional(),
     maxTaskConcurrency: z.number().int().min(1).max(200).optional(),
     maxChatConcurrency: z.number().int().min(1).max(100).optional(),
     maxRunMinutes: z.number().int().min(1).max(1440).optional(),

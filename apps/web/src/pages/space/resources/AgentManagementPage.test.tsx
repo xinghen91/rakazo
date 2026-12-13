@@ -442,3 +442,78 @@ it("archives an agent once on double click, surfaces errors inline, and removes 
   expect(archivedProfile).toContain("Paused (archived)");
   expect(archivedProfile).toContain("Restore");
 });
+
+it("renders backend templateOrigin, run model metadata, and toggles taskAssignmentPaused without archiving", async () => {
+  const templatedBot = {
+    ...bot,
+    id: "templated-bot",
+    name: "Morning Desk",
+    conversationMode: "shared",
+    canChangeConversationMode: true,
+    instructions: "Custom morning summary",
+    templateOrigin: {
+      kind: "template" as const,
+      templateId: "morning-briefing",
+      label: "Morning briefing",
+      version: 2,
+      customized: true,
+      community: false,
+    },
+    taskAssignmentPaused: false,
+  };
+  replies["spacePolicy/get"] = { canEdit: true, membersCreateBots: true, model: null };
+  replies.me = { spaceId: current.id, defaultProvider: "openai", defaultModel: "gpt-4.1" };
+  replies["models/list"] = [
+    { provider: "openai", id: "gpt-4.1", label: "GPT-4.1" },
+    { provider: "deepseek", id: "deepseek-chat", label: "DeepSeek Chat" },
+  ];
+  replies["bots/list"] = [templatedBot];
+  replies["routines/list"] = [];
+  replies["runs/list"] = {
+    runs: [
+      {
+        runId: "run-model-1",
+        botId: templatedBot.id,
+        botName: templatedBot.name,
+        groupId: null,
+        groupName: null,
+        threadId: "thread-1",
+        status: "completed",
+        trigger: "user",
+        modelProvider: "deepseek",
+        modelId: "deepseek-chat",
+        notificationsEnabled: true,
+        promptSnippet: "Generate morning digest",
+        agentMessage: null,
+        updatedAt: "2026-12-13T08:00:00Z",
+      },
+    ],
+  };
+  replies["bots/update"] = { ...templatedBot, taskAssignmentPaused: true };
+
+  await mount(true);
+  await click("Profile of Morning Desk");
+  const initialProfile = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(initialProfile).toContain("Customized from template · Morning briefing (v2)");
+  expect(initialProfile).toContain("Accepting tasks");
+
+  replies["bots/list"] = [{ ...templatedBot, taskAssignmentPaused: true }];
+  await click("Pause task assignment");
+  expect(calls.filter(({ path }) => path === "bots/update")).toEqual([
+    {
+      path: "bots/update",
+      space: current.id,
+      input: { botId: templatedBot.id, taskAssignmentPaused: true },
+    },
+  ]);
+  expect(calls.some(({ path }) => path === "bots/archive")).toBe(false);
+  const pausedProfile = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(pausedProfile).toContain("Paused");
+  expect(pausedProfile).toContain("Resume task assignment");
+  expect(pausedProfile).not.toContain("Paused (archived)");
+
+  await click("Run history");
+  const historyText = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(historyText).toContain("Generate morning digest");
+  expect(historyText).toContain("DeepSeek Chat");
+});

@@ -224,3 +224,36 @@ it("shows the latest matching run for a chat when the status changes", async () 
     client.clear();
   }
 });
+
+it("renders run modelId when provided on recent activity rows", async () => {
+  runs.list.mockImplementation(async ({ filter }: { filter: string }) => ({
+    runs:
+      filter === "recent"
+        ? [
+            {
+              ...run,
+              promptSnippet: "Reviewed metrics",
+              modelProvider: "openai",
+              modelId: "gpt-4.1",
+            },
+          ]
+        : [],
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ActivityList {...listProps} />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(() => expect(container.textContent).toContain("Reviewed metrics"));
+    expect(container.textContent).toContain("gpt-4.1");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});

@@ -127,7 +127,7 @@ export const RunActivityChatFilterSchema = z.object({
 });
 export type RunActivityChatFilter = z.infer<typeof RunActivityChatFilterSchema>;
 
-const RunActivityRowSchema = z.object({
+export const RunActivityRowSchema = z.object({
   runId: Id,
   botId: Id,
   botName: z.string(),
@@ -136,6 +136,8 @@ const RunActivityRowSchema = z.object({
   threadId: Id,
   status: RunStatus,
   trigger: RunTriggerSchema,
+  modelProvider: z.string().nullable().optional(),
+  modelId: z.string().nullable().optional(),
   browserEgressRoute: z.enum(["desktop", "cloud"]).optional(),
   notificationsEnabled: z.boolean(),
   promptSnippet: z.string(),

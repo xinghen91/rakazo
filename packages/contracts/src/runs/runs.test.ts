@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { providerQuotaResetAt } from "./runs.js";
+import { providerQuotaResetAt, RunActivityRowSchema } from "./runs.js";
 
 describe("providerQuotaResetAt", () => {
   const now = Date.parse("2026-10-30T12:00:00Z");
@@ -27,5 +27,40 @@ describe("providerQuotaResetAt", () => {
     ["no reset", '429: {"message":"Rate limit reached"}'],
   ])("ignores %s", (_label, text) => {
     expect(providerQuotaResetAt(text, now)).toBeUndefined();
+  });
+});
+
+describe("RunActivityRowSchema", () => {
+  const baseRow = {
+    runId: "run-1",
+    botId: "bot-1",
+    botName: "Scout",
+    groupId: null,
+    groupName: null,
+    threadId: "thread-1",
+    status: "completed" as const,
+    trigger: "user" as const,
+    notificationsEnabled: true,
+    promptSnippet: "Check metrics",
+    agentMessage: null,
+    updatedAt: "2026-12-13T00:00:00.000Z",
+  };
+
+  it("allows optional and nullable modelProvider and modelId", () => {
+    expect(RunActivityRowSchema.parse(baseRow)).toMatchObject({ runId: "run-1" });
+    expect(
+      RunActivityRowSchema.parse({
+        ...baseRow,
+        modelProvider: "openai",
+        modelId: "gpt-4.1",
+      }),
+    ).toMatchObject({ modelProvider: "openai", modelId: "gpt-4.1" });
+    expect(
+      RunActivityRowSchema.parse({
+        ...baseRow,
+        modelProvider: null,
+        modelId: null,
+      }),
+    ).toMatchObject({ modelProvider: null, modelId: null });
   });
 });
