@@ -90,9 +90,14 @@ const LearningSettingsPanel = lazyComponent(() =>
 const CoordinationPage = lazyComponent(() =>
   import("./resources/CoordinationPage").then((module) => module.CoordinationPage),
 );
+const ExternalSyncSettingsPanel = lazyComponent(() =>
+  import("./resources/ExternalSyncSettingsPanel").then(
+    (module) => module.ExternalSyncSettingsPanel,
+  ),
+);
 const SETTINGS_ROOT = "/app/board/settings";
 
-const resourcePaths = ["agents", "skills", "mcp", "coordination", "learning"];
+const resourcePaths = ["agents", "skills", "mcp", "coordination", "learning", "external-sync"];
 
 function SettingsNavigation({
   spaces,
@@ -118,6 +123,7 @@ function SettingsNavigation({
         { id: "people", label: t`成员`, icon: Users },
         { id: "models", label: t`模型与连接`, icon: Cpu },
         { id: "learning", label: t`能力提炼授权`, icon: BookOpenCheck },
+        { id: "external-sync", label: t`外部同步与通道`, icon: Link2 },
       ],
     },
     {
@@ -311,6 +317,7 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
                   <Route path="spaces" element={<SpaceDirectory />} />
                   <Route path="models" element={<ModelsSettingsSection />} />
                   <Route path="learning" element={<LearningSettingsPanel />} />
+                  <Route path="external-sync" element={<ExternalSyncSettingsPanel />} />
                   <Route
                     path="agents"
                     element={<AgentManagementPage key={visit ? key : undefined} visit={visit} />}
