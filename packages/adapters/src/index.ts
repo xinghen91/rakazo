@@ -242,6 +242,7 @@ export * from "./providers/integration/pipedream/pipedream-connector.js";
 export * from "./providers/key/aws-kms/aws-kms-key-provider.js";
 export * from "./providers/mail/bot/index.js";
 export { HindsightMemoryProvider } from "./providers/memory/hindsight/hindsight-memory-provider.js";
+export type * from "./providers/memory/hindsight/knowledge-memory.js";
 export { HonchoMemoryProvider } from "./providers/memory/honcho/honcho-memory-provider.js";
 export { MnemoverseMemoryProvider } from "./providers/memory/mnemoverse/mnemoverse-memory-provider.js";
 export { SerenityMemoryProvider } from "./providers/memory/serenity/serenity-memory-provider.js";
