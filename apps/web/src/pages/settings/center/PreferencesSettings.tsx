@@ -49,6 +49,7 @@ export function PreferencesSettings() {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const query = useQuery(queries.workspaceSettings.user.get.queryOptions());
+  const orgQuery = useQuery(queries.workspaceSettings.org.get.queryOptions());
   const [draft, setDraft] = useState<UserWorkspaceSettings | null>(null);
   const titleId = useId();
   useEffect(() => {
@@ -59,7 +60,7 @@ export function PreferencesSettings() {
     save: (input: UserWorkspaceSettings, rpc) => rpc.workspaceSettings.user.save(input),
     stale: [key],
     onSaved: (saved) => {
-      applyWorkspacePreferences(saved);
+      applyWorkspacePreferences(saved, orgQuery.data?.defaultLanguage);
     },
     failed: t`Could not save preferences.`,
   });

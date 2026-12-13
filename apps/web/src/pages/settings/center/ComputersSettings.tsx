@@ -10,6 +10,32 @@ import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { SettingsCardBlock, SettingsSection } from "./SettingsSection";
 
+const LOCAL_RUNTIMES = ["OpenCode", "Codex", "Hermes", "Pi", "ZCode"] as const;
+const RUNTIME_SELECTION_KEY = "rakazo.computers.runtimeSelection";
+
+function readStoredRuntimeSelection(): string[] {
+  try {
+    const raw = localStorage.getItem(RUNTIME_SELECTION_KEY);
+    if (!raw) return [...LOCAL_RUNTIMES];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...LOCAL_RUNTIMES];
+    const allowed = new Set<string>(LOCAL_RUNTIMES);
+    return parsed.filter(
+      (value): value is string => typeof value === "string" && allowed.has(value),
+    );
+  } catch {
+    return [...LOCAL_RUNTIMES];
+  }
+}
+
+function writeStoredRuntimeSelection(selection: string[]): void {
+  try {
+    localStorage.setItem(RUNTIME_SELECTION_KEY, JSON.stringify(selection));
+  } catch {
+    // Ignore storage write errors in private browsing mode.
+  }
+}
+
 /**
  * Machines connected to this workspace: the local host when the desktop app provides one,
  * and the cloud Team Computers this Space's agents run on.
@@ -52,8 +78,7 @@ export function ComputersSettings() {
   const spaceName = (spaceId: string) =>
     spacesQuery.data?.spaces.find((space) => space.id === spaceId)?.name ?? spaceId;
   const _runningLocally = me?.computerHost === "this-mac";
-  const localRuntimes = ["OpenCode", "Codex", "Hermes", "Pi", "ZCode"] as const;
-  const [runtimeSelection, setRuntimeSelection] = useState<string[]>([...localRuntimes]);
+  const [runtimeSelection, setRuntimeSelection] = useState<string[]>(readStoredRuntimeSelection);
   return (
     <SettingsSection
       title={<Trans>机器</Trans>}
@@ -77,7 +102,7 @@ export function ComputersSettings() {
             <Trans>可用 Runtime</Trans>
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {localRuntimes.map((runtime) => {
+            {LOCAL_RUNTIMES.map((runtime) => {
               const selected = runtimeSelection.includes(runtime);
               return (
                 <button
@@ -90,11 +115,13 @@ export function ComputersSettings() {
                       : "border-border text-muted-foreground hover:bg-muted"
                   }`}
                   onClick={() =>
-                    setRuntimeSelection((current) =>
-                      current.includes(runtime)
+                    setRuntimeSelection((current) => {
+                      const next = current.includes(runtime)
                         ? current.filter((value) => value !== runtime)
-                        : [...current, runtime],
-                    )
+                        : [...current, runtime];
+                      writeStoredRuntimeSelection(next);
+                      return next;
+                    })
                   }
                 >
                   {runtime}

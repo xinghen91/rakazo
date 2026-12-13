@@ -1,9 +1,15 @@
-import type { UserWorkspaceSettings, WorkspaceDensity, WorkspaceTheme } from "@rakazo/contracts";
-import { setUiLocale } from "../../../lib/locale/i18n";
+import type {
+  OrgLanguage,
+  UserWorkspaceSettings,
+  WorkspaceDensity,
+  WorkspaceTheme,
+} from "@rakazo/contracts";
+import { activateUiLocale, setUiLocale } from "../../../lib/locale/i18n";
 import { uiAppearancePreference } from "../../../lib/preferences/ui-appearance";
 
 const THEME_VARIANT_KEY = "rakazo.themeVariant";
 const DENSITY_KEY = "rakazo.workspaceDensity";
+const ORG_DEFAULT_LANGUAGE_KEY = "rakazo.orgDefaultLanguage";
 
 function themeToAppearance(theme: WorkspaceTheme): "light" | "dark" | "system" {
   if (theme === "light") return "light";
@@ -31,11 +37,47 @@ function applyWorkspaceVisualPreferences(theme: WorkspaceTheme, density: Workspa
   }
 }
 
+/**
+ * Resolves the active UI locale from the member's own preference and the organization default.
+ * An explicit member choice (`en` or `zh-CN`) always overrides the organization default;
+ * when no explicit member preference exists yet, the organization's default language takes effect.
+ */
+export function resolveEffectiveWorkspaceLocale(
+  userLanguage?: UserWorkspaceSettings["language"] | null,
+  orgDefaultLanguage?: OrgLanguage | null,
+): OrgLanguage | null {
+  if (userLanguage === "en" || userLanguage === "zh-CN") return userLanguage;
+  if (orgDefaultLanguage === "en" || orgDefaultLanguage === "zh-CN") return orgDefaultLanguage;
+  return null;
+}
+
+/** Applies the organization default language whenever the member has not set an explicit locale. */
+export function applyOrgDefaultLanguage(
+  orgDefaultLanguage: OrgLanguage,
+  hasExplicitUserLocale = false,
+): void {
+  try {
+    localStorage.setItem(ORG_DEFAULT_LANGUAGE_KEY, orgDefaultLanguage);
+  } catch {
+    // Ignore storage write errors in private browsing mode.
+  }
+  if (hasExplicitUserLocale) return;
+  void activateUiLocale(orgDefaultLanguage);
+}
+
 /** Applies all visual and locale preferences from a saved UserWorkspaceSettings object. */
-export function applyWorkspacePreferences(settings: UserWorkspaceSettings): void {
+export function applyWorkspacePreferences(
+  settings: UserWorkspaceSettings,
+  orgDefaultLanguage?: OrgLanguage | null,
+): void {
   applyWorkspaceVisualPreferences(settings.theme, settings.density);
   if (settings.language === "en" || settings.language === "zh-CN") {
     void setUiLocale(settings.language);
+    return;
+  }
+  const fallback = resolveEffectiveWorkspaceLocale(settings.language, orgDefaultLanguage);
+  if (fallback) {
+    void activateUiLocale(fallback);
   }
 }
 

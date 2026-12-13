@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { Notice } from "../../../components/Notice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
+import { applyOrgDefaultLanguage } from "./apply-workspace-preferences";
 import { ReadOnlyNotice, SettingsCardBlock, SettingsSection } from "./SettingsSection";
 
 const LANGUAGE_OPTIONS: ReadonlyArray<{ value: OrgLanguage; label: string }> = [
@@ -46,6 +47,15 @@ export function OrgGeneralSettings() {
   const save = useSave({
     save: (input: SaveOrgProfileSettings, rpc) => rpc.workspaceSettings.org.save(input),
     stale: [queries.workspaceSettings.org.get.queryKey()],
+    onSaved: (saved) => {
+      let hasExplicitUserLocale = false;
+      try {
+        hasExplicitUserLocale = Boolean(localStorage.getItem("rakazo:ui-locale"));
+      } catch {
+        hasExplicitUserLocale = false;
+      }
+      applyOrgDefaultLanguage(saved.defaultLanguage, hasExplicitUserLocale);
+    },
     failed: t`Could not save organization settings.`,
   });
   if (query.isPending || !draft) return null;

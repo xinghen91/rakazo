@@ -546,7 +546,24 @@ export async function userWorkspaceSettings(
   scope: Scope,
 ): Promise<UserWorkspaceSettings> {
   const row = await db.userWorkspaceSettings.findUnique({ where: { userId: scope.userId } });
-  if (!row) return DEFAULT_USER_WORKSPACE_SETTINGS;
+  if (!row) {
+    let language = DEFAULT_USER_WORKSPACE_SETTINGS.language;
+    const space = db.space?.findUnique
+      ? await db.space.findUnique({
+          where: { id: scope.spaceId },
+          select: { organizationId: true },
+        })
+      : null;
+    if (space?.organizationId && db.organization?.findUnique) {
+      const organization = await db.organization.findUnique({
+        where: { id: space.organizationId },
+        select: { defaultLanguage: true },
+      });
+      const parsed = OrgLanguageSchema.safeParse(organization?.defaultLanguage);
+      if (parsed.success) language = parsed.data;
+    }
+    return { ...DEFAULT_USER_WORKSPACE_SETTINGS, language };
+  }
   return {
     theme: row.theme as UserWorkspaceSettings["theme"],
     language: row.language as UserWorkspaceSettings["language"],

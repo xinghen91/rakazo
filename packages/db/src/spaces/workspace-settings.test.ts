@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../database/client.js";
-import { resolveEffectiveGitWorkspaceConfig } from "./workspace-settings.js";
+import { resolveEffectiveGitWorkspaceConfig, userWorkspaceSettings } from "./workspace-settings.js";
 
 type GitSettingsRow = {
   id: string;
@@ -334,5 +334,39 @@ describe("resolveEffectiveGitWorkspaceConfig", () => {
     expect(serialized).not.toContain("access_token");
     expect(serialized).not.toContain("supersecret");
     expect(serialized).not.toContain("secretpass");
+  });
+});
+
+describe("userWorkspaceSettings defaultLanguage inheritance", () => {
+  it("inherits organization defaultLanguage for members without saved personal preferences", async () => {
+    const db = {
+      userWorkspaceSettings: { findUnique: async () => null },
+      space: { findUnique: async () => ({ organizationId: "org-1" }) },
+      organization: { findUnique: async () => ({ defaultLanguage: "en" }) },
+    } as unknown as Parameters<typeof userWorkspaceSettings>[0];
+
+    const result = await userWorkspaceSettings(db, { spaceId: "space-1", userId: "user-1" });
+    expect(result.language).toBe("en");
+  });
+
+  it("keeps explicit member language when personal preferences already exist", async () => {
+    const db = {
+      userWorkspaceSettings: {
+        findUnique: async () => ({
+          theme: "dark",
+          language: "zh-CN",
+          density: "compact",
+          autoOpenSessionOnAssign: false,
+          autoOpenSessionOnCommand: true,
+          notificationChannels: {},
+        }),
+      },
+      space: { findUnique: async () => ({ organizationId: "org-1" }) },
+      organization: { findUnique: async () => ({ defaultLanguage: "en" }) },
+    } as unknown as Parameters<typeof userWorkspaceSettings>[0];
+
+    const result = await userWorkspaceSettings(db, { spaceId: "space-1", userId: "user-1" });
+    expect(result.language).toBe("zh-CN");
+    expect(result.theme).toBe("dark");
   });
 });
