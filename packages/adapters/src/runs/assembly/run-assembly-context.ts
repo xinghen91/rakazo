@@ -34,6 +34,7 @@ import { withLatestStepScreenshot, withRecentTurnImages } from "../turn/run-turn
 import { missingTurnImagesInstruction } from "../turn/run-turn-images.prompt.js";
 import { checkpointAnswerHistory } from "./checkpoint-answer-history.js";
 import { formatCurrentTimeInstruction, unknownTimeZoneInstruction } from "./current-time.prompt.js";
+import { loadGitWorkspaceNote } from "./git-workspace-note.js";
 import { loadReplyContext } from "./reply-context.js";
 import type {
   PreparedRunComputer,
@@ -398,46 +399,57 @@ export async function buildTurnPrompt(
         { exposedToolNames: new Set(partitionTools(tools).listed.map((tool) => tool.name)) },
       );
   const lateSince = current.lateSince ?? firstLateSince;
-  const [replyContextRow, userTimeZone, routine, sharedSpaceNote] = await Promise.all([
-    loadReplyContext(deps.prisma, thread.id, run.sourceMessageId),
-    deps.prisma.user
-      .findUnique({
-        where: { id: run.userId },
-        select: { timezone: true },
-      })
-      .then(
-        (row) => row?.timezone,
-        () => undefined,
-      ),
-    // Daily check-ins share the routine trigger but belong to no routine.
-    run.trigger === "routine" && run.routineId
-      ? bestEffort(
-          "load the routine for its run's prompt",
-          deps.prisma.routine.findUnique({
-            where: { id: run.routineId },
-            select: {
-              name: true,
-              timezone: true,
-              crons: true,
-              watch: true,
-              endsAt: true,
-              active: true,
-              nextRunAt: true,
-            },
-          }),
-        )
-      : Promise.resolve(undefined),
-    // Other members' account names are text the owner of a routine with their computer never approved.
-    (people || parts.records.privateMemberUserId) && !ownerComputerRoutine
-      ? loadSharedSpaceNote(
-          deps.prisma,
-          run.spaceId,
-          parts.records.privateMemberUserId ?? run.userId,
-          Boolean(parts.records.privateMemberUserId),
-          !parts.records.computerOff,
-        )
-      : Promise.resolve(undefined),
-  ]);
+  const [replyContextRow, userTimeZone, routine, sharedSpaceNote, gitWorkspaceNote] =
+    await Promise.all([
+      loadReplyContext(deps.prisma, thread.id, run.sourceMessageId),
+      deps.prisma.user
+        .findUnique({
+          where: { id: run.userId },
+          select: { timezone: true },
+        })
+        .then(
+          (row) => row?.timezone,
+          () => undefined,
+        ),
+      // Daily check-ins share the routine trigger but belong to no routine.
+      run.trigger === "routine" && run.routineId
+        ? bestEffort(
+            "load the routine for its run's prompt",
+            deps.prisma.routine.findUnique({
+              where: { id: run.routineId },
+              select: {
+                name: true,
+                timezone: true,
+                crons: true,
+                watch: true,
+                endsAt: true,
+                active: true,
+                nextRunAt: true,
+              },
+            }),
+          )
+        : Promise.resolve(undefined),
+      // Other members' account names are text the owner of a routine with their computer never approved.
+      (people || parts.records.privateMemberUserId) && !ownerComputerRoutine
+        ? loadSharedSpaceNote(
+            deps.prisma,
+            run.spaceId,
+            parts.records.privateMemberUserId ?? run.userId,
+            Boolean(parts.records.privateMemberUserId),
+            !parts.records.computerOff,
+          )
+        : Promise.resolve(undefined),
+      !nonOwnerChatRun && !ownerComputerRoutine
+        ? bestEffort(
+            "load Git workspace settings for run prompt",
+            loadGitWorkspaceNote(deps.prisma, {
+              organizationId: thread.space?.organizationId,
+              spaceId: run.spaceId,
+              botId: parts.records.bot.id,
+            }),
+          )
+        : Promise.resolve(undefined),
+    ]);
   const replyContext = replyContextRow?.note;
   let routineNote: string | undefined;
   let lateRoutineNote: string | undefined;
@@ -480,6 +492,7 @@ export async function buildTurnPrompt(
       : `<user_computer>\n${userComputerTurnInstruction(userComputerConnected)}\n</user_computer>`,
     lateRoutineNote,
     sharedSpaceNote,
+    gitWorkspaceNote ? redactSecrets(gitWorkspaceNote, runSecrets) : undefined,
     parts.ctx.tools.routineItems
       ? routineItemsPrompt(
           (await bestEffort(

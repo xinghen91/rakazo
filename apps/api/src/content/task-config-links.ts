@@ -35,7 +35,7 @@ export async function lockOrganization(tx: TaskConfigTransaction, organizationId
 }
 
 /** The link types every organization starts with, matching how HiFox relates tickets. */
-const BUILTIN_LINK_TYPES = [
+export const BUILTIN_LINK_TYPES = [
   {
     linkKey: "blocks",
     name: "阻塞",
@@ -62,11 +62,23 @@ const BUILTIN_LINK_TYPES = [
   },
 ] as const;
 
+export interface SpaceTaskLinkType {
+  id: string;
+  linkKey: string;
+  name: string;
+  outwardDescription: string;
+  inwardDescription: string;
+  isBuiltin: boolean;
+}
+
 /**
  * Seeds the builtin link types. Safe to call on every read: organizations that already had the
  * first three only receive the ones they are missing, so a new builtin reaches existing data.
  */
-async function seedBuiltinLinkTypes(prisma: PrismaClient, organizationId: string) {
+async function seedBuiltinLinkTypes(
+  prisma: Pick<PrismaClient, "taskLinkType">,
+  organizationId: string,
+) {
   const existing = await prisma.taskLinkType.findMany({
     where: { organizationId },
     select: { linkKey: true },
@@ -85,6 +97,41 @@ async function seedBuiltinLinkTypes(prisma: PrismaClient, organizationId: string
       isBuiltin: true,
       position: nextPosition + index,
     })),
+    skipDuplicates: true,
+  });
+}
+
+export async function loadSpaceTaskLinkTypes(
+  db: Pick<PrismaClient, "space" | "taskLinkType">,
+  spaceId: string,
+  options: { seedBuiltins?: boolean } = {},
+): Promise<SpaceTaskLinkType[]> {
+  if (
+    typeof db.space?.findUnique !== "function" ||
+    typeof db.taskLinkType?.findMany !== "function"
+  ) {
+    return [];
+  }
+  const space = await db.space.findUnique({
+    where: { id: spaceId },
+    select: { organizationId: true },
+  });
+  const organizationId = space?.organizationId;
+  if (!organizationId) return [];
+  if (options.seedBuiltins) {
+    await seedBuiltinLinkTypes(db, organizationId);
+  }
+  return db.taskLinkType.findMany({
+    where: { organizationId },
+    orderBy: { position: "asc" },
+    select: {
+      id: true,
+      linkKey: true,
+      name: true,
+      outwardDescription: true,
+      inwardDescription: true,
+      isBuiltin: true,
+    },
   });
 }
 
@@ -161,7 +208,13 @@ export async function archiveLinkType(prisma: PrismaClient, actor: Actor, id: st
     if (!row) throw new ClientError("NOT_FOUND", "Link type not found.");
     if (row.isBuiltin)
       throw new ClientError("BAD_REQUEST", "Built-in link types cannot be removed.");
+    const affected = await tx.ticketLink.count({
+      where: {
+        kind: `custom:${row.linkKey}`,
+        board: { space: { organizationId } },
+      },
+    });
     await tx.taskLinkType.delete({ where: { id } });
-    return { archived: true, affected: 0 };
+    return { archived: true, affected };
   });
 }

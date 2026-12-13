@@ -197,6 +197,22 @@ export async function removeLabelGroup(db: SettingsDb, scope: Scope, id: string)
 
 type GitOwnerScope = { ownerType: "organization" | "space" | "bot"; ownerId: string };
 
+type GitWorkspaceSettingsDb = Pick<PrismaClient, "gitSettings" | "gitRepository"> &
+  Partial<Pick<PrismaClient, "space">>;
+
+export type EffectiveGitWorkspaceConfig = {
+  organizationId: string | null;
+  spaceId: string;
+  botId: string | null;
+  settingsSource: "bot" | "space" | "organization" | null;
+  committerName: string;
+  committerEmail: string;
+  useMachineGitConfig: boolean;
+  coAuthoredByTrailer: boolean;
+  defaultRepository: GitRepository | null;
+  repositories: GitRepository[];
+};
+
 /** The settings owner this member asked for, resolved and checked against their reach. */
 async function gitOwnerScope(
   db: SettingsDb,
@@ -277,6 +293,185 @@ function repositoryDto(row: {
     description: row.description,
     defaultBranch: row.defaultBranch,
     position: row.position,
+  };
+}
+
+const SENSITIVE_QUERY_KEY = /(token|secret|pass|pwd|auth|key|cred|sig|jwt|bearer)/i;
+const SCHEME_WITH_AUTHORITY = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
+
+/** Strips embedded userinfo credentials and token query params from repository URLs. */
+function sanitizeGitRepositoryUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  if (SCHEME_WITH_AUTHORITY.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const protocol = parsed.protocol.toLowerCase();
+      if (protocol === "http:" || protocol === "https:") {
+        parsed.username = "";
+        parsed.password = "";
+      } else if (parsed.password) {
+        parsed.username = "";
+        parsed.password = "";
+      }
+      for (const key of [...parsed.searchParams.keys()]) {
+        if (SENSITIVE_QUERY_KEY.test(key)) {
+          parsed.searchParams.delete(key);
+        }
+      }
+      if (parsed.hash && (parsed.hash.includes("=") || SENSITIVE_QUERY_KEY.test(parsed.hash))) {
+        parsed.hash = "";
+      }
+      return parsed.toString();
+    } catch {
+      // Fall through to non-URL scrubbing below.
+    }
+  }
+  // SCP-like syntax such as user:secret@github.com:org/repo.git
+  const withoutScpPassword = trimmed.replace(/^[^/\s:@]+:[^@\s]+@(.+)$/, "$1");
+  const queryIndex = withoutScpPassword.indexOf("?");
+  if (queryIndex === -1) return withoutScpPassword;
+  const base = withoutScpPassword.slice(0, queryIndex);
+  const query = withoutScpPassword.slice(queryIndex + 1);
+  const keptParams = query
+    .split("&")
+    .filter((entry) => entry && !SENSITIVE_QUERY_KEY.test(entry.split("=")[0] ?? ""));
+  return keptParams.length > 0 ? `${base}?${keptParams.join("&")}` : base;
+}
+
+function normalizeGitRepositoryKey(sanitizedUrl: string): string {
+  return sanitizedUrl
+    .trim()
+    .toLowerCase()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "");
+}
+
+/**
+ * Resolves effective Git settings and repositories for runtime consumption within a space.
+ * Precedence is bot > space > organization; repositories are merged and deduplicated in that
+ * same order with credentials stripped from URLs. Returns null when nothing is configured.
+ */
+export async function resolveEffectiveGitWorkspaceConfig(
+  db: GitWorkspaceSettingsDb,
+  scope: {
+    organizationId?: string | null;
+    spaceId: string;
+    botId?: string | null;
+  },
+): Promise<EffectiveGitWorkspaceConfig | null> {
+  const spaceId = scope.spaceId.trim();
+  if (!spaceId) return null;
+  const botId = scope.botId?.trim() || null;
+
+  let organizationId = scope.organizationId?.trim() || null;
+  if (!organizationId && db.space?.findUnique) {
+    const space = await db.space.findUnique({
+      where: { id: spaceId },
+      select: { organizationId: true },
+    });
+    if (!space) return null;
+    organizationId = space.organizationId?.trim() || null;
+  }
+
+  const [botSettings, spaceSettings, orgSettings, botRepos, spaceRepos, orgRepos] =
+    await Promise.all([
+      botId
+        ? db.gitSettings.findUnique({
+            where: { ownerType_ownerId: { ownerType: "bot", ownerId: botId } },
+          })
+        : Promise.resolve(null),
+      db.gitSettings.findUnique({
+        where: { ownerType_ownerId: { ownerType: "space", ownerId: spaceId } },
+      }),
+      organizationId
+        ? db.gitSettings.findUnique({
+            where: { ownerType_ownerId: { ownerType: "organization", ownerId: organizationId } },
+          })
+        : Promise.resolve(null),
+      botId
+        ? db.gitRepository.findMany({
+            where: { ownerType: "bot", ownerId: botId },
+            orderBy: [{ position: "asc" }, { name: "asc" }],
+          })
+        : Promise.resolve([]),
+      db.gitRepository.findMany({
+        where: { ownerType: "space", ownerId: spaceId },
+        orderBy: [{ position: "asc" }, { name: "asc" }],
+      }),
+      organizationId
+        ? db.gitRepository.findMany({
+            where: { ownerType: "organization", ownerId: organizationId },
+            orderBy: [{ position: "asc" }, { name: "asc" }],
+          })
+        : Promise.resolve([]),
+    ]);
+
+  const seenIds = new Set<string>();
+  const seenUrls = new Set<string>();
+  const repositories: GitRepository[] = [];
+  for (const row of [...botRepos, ...spaceRepos, ...orgRepos]) {
+    if (seenIds.has(row.id)) continue;
+    const sanitizedUrl = sanitizeGitRepositoryUrl(row.url);
+    if (!sanitizedUrl) continue;
+    const normalizedUrl = normalizeGitRepositoryKey(sanitizedUrl);
+    if (seenUrls.has(normalizedUrl)) continue;
+    seenIds.add(row.id);
+    seenUrls.add(normalizedUrl);
+    repositories.push({
+      ...repositoryDto(row),
+      name: row.name.trim(),
+      url: sanitizedUrl,
+      description: row.description.trim(),
+      defaultBranch: row.defaultBranch.trim() || "main",
+    });
+  }
+
+  const winningSettings = botSettings ?? spaceSettings ?? orgSettings;
+  if (!winningSettings && repositories.length === 0) {
+    return null;
+  }
+
+  const settingsSource: EffectiveGitWorkspaceConfig["settingsSource"] = botSettings
+    ? "bot"
+    : spaceSettings
+      ? "space"
+      : orgSettings
+        ? "organization"
+        : null;
+
+  const committerName =
+    botSettings?.committerName.trim() ||
+    spaceSettings?.committerName.trim() ||
+    orgSettings?.committerName.trim() ||
+    "";
+  const committerEmail =
+    botSettings?.committerEmail.trim() ||
+    spaceSettings?.committerEmail.trim() ||
+    orgSettings?.committerEmail.trim() ||
+    "";
+  const useMachineGitConfig =
+    botSettings?.useMachineGitConfig ??
+    spaceSettings?.useMachineGitConfig ??
+    orgSettings?.useMachineGitConfig ??
+    true;
+  const coAuthoredByTrailer =
+    botSettings?.coAuthoredByTrailer ??
+    spaceSettings?.coAuthoredByTrailer ??
+    orgSettings?.coAuthoredByTrailer ??
+    true;
+
+  return {
+    organizationId,
+    spaceId,
+    botId,
+    settingsSource,
+    committerName,
+    committerEmail,
+    useMachineGitConfig,
+    coAuthoredByTrailer,
+    defaultRepository: repositories[0] ?? null,
+    repositories,
   };
 }
 

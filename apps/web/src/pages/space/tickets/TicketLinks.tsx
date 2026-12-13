@@ -1,11 +1,65 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ChangeTicketLink, TicketLinkDirection } from "@rakazo/contracts";
+import type { ChangeTicketLink, OrgTaskLinkType, TicketLinkDirection } from "@rakazo/contracts";
+import { customTicketLinkDirection } from "@rakazo/contracts";
 import { Button, Input, OptionSelect, Spinner } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Notice } from "../../../components/Notice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
+
+type LinkOption = { value: TicketLinkDirection; label: string };
+
+function buildDirectionOptions(
+  builtinLabels: {
+    parent: string;
+    child: string;
+    blocks: string;
+    blockedBy: string;
+    related: string;
+  },
+  orgLinkTypes: readonly OrgTaskLinkType[],
+): LinkOption[] {
+  const blocksType = orgLinkTypes.find((item) => item.linkKey === "blocks");
+  const relatesType = orgLinkTypes.find((item) => item.linkKey === "relates_to");
+  const blocksOutward = blocksType?.outwardDescription.trim();
+  const blocksInward = blocksType?.inwardDescription.trim();
+  const relatesOutward = relatesType?.outwardDescription.trim();
+
+  const options: LinkOption[] = [
+    { value: "parent", label: builtinLabels.parent },
+    { value: "child", label: builtinLabels.child },
+    {
+      value: "blocks",
+      label: blocksOutward && blocksOutward !== "阻塞" ? blocksOutward : builtinLabels.blocks,
+    },
+    {
+      value: "blockedBy",
+      label: blocksInward && blocksInward !== "被阻塞" ? blocksInward : builtinLabels.blockedBy,
+    },
+    {
+      value: "related",
+      label: relatesOutward && relatesOutward !== "关联" ? relatesOutward : builtinLabels.related,
+    },
+  ];
+
+  for (const item of orgLinkTypes) {
+    if (item.linkKey === "blocks" || item.linkKey === "relates_to") continue;
+    const outwardLabel = item.outwardDescription.trim() || item.name.trim() || item.linkKey;
+    const inwardLabel = item.inwardDescription.trim();
+    options.push({
+      value: customTicketLinkDirection(item.linkKey, "outward"),
+      label: outwardLabel,
+    });
+    if (inwardLabel && inwardLabel !== outwardLabel) {
+      options.push({
+        value: customTicketLinkDirection(item.linkKey, "inward"),
+        label: inwardLabel,
+      });
+    }
+  }
+  return options;
+}
 
 export function TicketLinks({
   ticketId,
@@ -22,17 +76,31 @@ export function TicketLinks({
   const [search, setSearch] = useState("");
   const [direction, setDirection] = useState<TicketLinkDirection>("parent");
   const [targetId, setTargetId] = useState<string | null>(null);
-  const labels: Record<TicketLinkDirection, string> = {
-    parent: t`Parent ticket`,
-    child: t`Child ticket`,
-    blocks: t`Blocks`,
-    blockedBy: t`Blocked by`,
-    related: t`Related ticket`,
-  };
   const links = useQuery({
     ...queries.tickets.links.queryOptions({ input: { ticketId } }),
     enabled: expanded,
   });
+  const linkTypesQuery = queries.boards?.linkTypes?.queryOptions();
+  const linkTypes = useQuery(
+    linkTypesQuery
+      ? { ...linkTypesQuery, enabled: expanded }
+      : {
+          queryKey: ["boards", "linkTypes", "unavailable"] as const,
+          queryFn: async () => ({ canManage: false, linkTypes: [] as OrgTaskLinkType[] }),
+          enabled: false,
+        },
+  );
+  const directionOptions = buildDirectionOptions(
+    {
+      parent: t`Parent ticket`,
+      child: t`Child ticket`,
+      blocks: t`Blocks`,
+      blockedBy: t`Blocked by`,
+      related: t`Related ticket`,
+    },
+    linkTypes.data?.linkTypes ?? [],
+  );
+  const optionLabels = new Map(directionOptions.map((option) => [option.value, option.label]));
   const candidates = useQuery({
     ...queries.tickets.list.queryOptions({ input: { q: search } }),
     enabled: expanded && editing && Boolean(search),
@@ -66,7 +134,12 @@ export function TicketLinks({
               key={`${link.direction}:${link.target.id}`}
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="text-label text-muted-foreground">{labels[link.direction]}</span>
+              <span className="text-label text-muted-foreground">
+                {link.label ||
+                  optionLabels.get(link.direction) ||
+                  link.linkTypeKey ||
+                  link.direction}
+              </span>
               <Button type="button" variant="link" onClick={() => onOpen(link.target.id)}>
                 <span className="text-muted-foreground">{link.target.ref}</span>
                 {link.target.title}
@@ -93,13 +166,7 @@ export function TicketLinks({
               <OptionSelect<TicketLinkDirection>
                 value={direction}
                 aria-label={t`Relationship type`}
-                options={[
-                  { value: "parent", label: labels.parent },
-                  { value: "child", label: labels.child },
-                  { value: "blocks", label: labels.blocks },
-                  { value: "blockedBy", label: labels.blockedBy },
-                  { value: "related", label: labels.related },
-                ]}
+                options={directionOptions}
                 onValueChange={setDirection}
               />
               <form
