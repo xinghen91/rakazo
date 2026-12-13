@@ -4,6 +4,7 @@ import { CHANGELOG_URL } from "@rakazo/contracts";
 import { Button, Disclosure, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeftRight,
   Bell,
   Blocks,
   BookOpenCheck,
@@ -95,9 +96,22 @@ const ExternalSyncSettingsPanel = lazyComponent(() =>
     (module) => module.ExternalSyncSettingsPanel,
   ),
 );
+const ImportExportSettingsPanel = lazyComponent(() =>
+  import("./resources/ImportExportSettingsPanel").then(
+    (module) => module.ImportExportSettingsPanel,
+  ),
+);
 const SETTINGS_ROOT = "/app/board/settings";
 
-const resourcePaths = ["agents", "skills", "mcp", "coordination", "learning", "external-sync"];
+const resourcePaths = [
+  "agents",
+  "skills",
+  "mcp",
+  "coordination",
+  "learning",
+  "external-sync",
+  "import-export",
+];
 
 function SettingsNavigation({
   spaces,
@@ -124,6 +138,7 @@ function SettingsNavigation({
         { id: "models", label: t`模型与连接`, icon: Cpu },
         { id: "learning", label: t`能力提炼授权`, icon: BookOpenCheck },
         { id: "external-sync", label: t`外部同步与通道`, icon: Link2 },
+        { id: "import-export", label: t`导入与导出`, icon: ArrowLeftRight },
       ],
     },
     {
@@ -318,6 +333,7 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
                   <Route path="models" element={<ModelsSettingsSection />} />
                   <Route path="learning" element={<LearningSettingsPanel />} />
                   <Route path="external-sync" element={<ExternalSyncSettingsPanel />} />
+                  <Route path="import-export" element={<ImportExportSettingsPanel />} />
                   <Route
                     path="agents"
                     element={<AgentManagementPage key={visit ? key : undefined} visit={visit} />}
