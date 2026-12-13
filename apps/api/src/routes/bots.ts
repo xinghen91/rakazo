@@ -37,7 +37,7 @@ import type {
   VaultPutInput,
 } from "@rakazo/contracts";
 import {
-  applyTaskAssignmentPausedFlag,
+  applyBotInternalSettingFlags,
   BotAvatarSetSchema,
   BotSecretAuth,
   botInboundPath,
@@ -45,6 +45,7 @@ import {
   disabledBuiltinToolSet,
   hasTaskAssignmentPausedFlag,
   noneSkipped,
+  readPlanningRoleFlag,
   resolveBotAvatarSet,
   VaultPolicy,
   vaultImportLogin,
@@ -317,8 +318,14 @@ export function botsRoutes(ctx: RouterContext) {
       ...botDetailsRoutes(ctx),
       create: authed.bots.create.handler(async ({ context, input }) => {
         // Older apps always send Original, which would pin every new bot to it.
-        const { avatarSet: _ignored, ...request } = input;
-        const bot = await repos.createBot(context.actor, request);
+        const { avatarSet: _ignored, planningRole, ...request } = input;
+        const disabledBuiltinTools = planningRole
+          ? applyBotInternalSettingFlags([], { planningRole, spawnKey: request.spawnKey })
+          : undefined;
+        const bot = await repos.createBot(context.actor, {
+          ...request,
+          ...(disabledBuiltinTools ? { disabledBuiltinTools } : {}),
+        });
         await enqueueBotIntroRun(deps, context.actor, bot).catch((error) => {
           getLogger().error("bot intro run enqueue", error);
         });
@@ -444,14 +451,24 @@ export function botsRoutes(ctx: RouterContext) {
               }
             : undefined;
         const shouldWriteDisabledBuiltinTools =
-          input.disabledBuiltinTools !== undefined || input.taskAssignmentPaused !== undefined;
+          input.disabledBuiltinTools !== undefined ||
+          input.taskAssignmentPaused !== undefined ||
+          input.planningRole !== undefined;
         const nextDisabledBuiltinTools = shouldWriteDisabledBuiltinTools
-          ? applyTaskAssignmentPausedFlag(
+          ? applyBotInternalSettingFlags(
               input.disabledBuiltinTools ?? [
                 ...disabledBuiltinToolSet(existing.disabledBuiltinTools),
               ],
-              input.taskAssignmentPaused ??
-                hasTaskAssignmentPausedFlag(existing.disabledBuiltinTools),
+              {
+                taskAssignmentPaused:
+                  input.taskAssignmentPaused ??
+                  hasTaskAssignmentPausedFlag(existing.disabledBuiltinTools),
+                planningRole:
+                  input.planningRole === undefined
+                    ? readPlanningRoleFlag(existing.disabledBuiltinTools, existing.spawnKey)
+                    : input.planningRole,
+                spawnKey: existing.spawnKey,
+              },
             )
           : undefined;
         const updated = await commitBotUpdate({
@@ -468,6 +485,7 @@ export function botsRoutes(ctx: RouterContext) {
             input.dailyCheckIns !== undefined ||
             input.replyMode !== undefined ||
             input.taskAssignmentPaused !== undefined ||
+            input.planningRole !== undefined ||
             modeChange,
           expectedInstructions: input.expectedInstructions,
           expectedModel,

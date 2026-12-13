@@ -21,6 +21,134 @@ export const FIRST_BOT_SPAWN_KEY = "onboarding:first";
  */
 export const BOT_TASK_ASSIGNMENT_PAUSED_FLAG = "setting:task_assignment_paused";
 
+/**
+ * Internal setting marker persisted inside `bots.disabledBuiltinTools` so each business
+ * planning & design agent is persisted and surfaced in Agent settings without a schema migration.
+ */
+export const BOT_PLANNING_ROLE_FLAG_PREFIX = "setting:business_planner:";
+export const BOT_PLANNING_ROLE_CLEARED_FLAG = "setting:business_planner:none";
+export const BOT_PLANNING_SPAWN_KEY_PREFIX = "planner:";
+export const DEFAULT_PLANNING_ROLE_LABEL = "规划设计智能体";
+
+export const BotPlanningRoleSchema = z.object({
+  businessKey: z.string().trim().min(1).max(60),
+  businessLabel: z.string().trim().min(1).max(80),
+  roleLabel: z.string().trim().min(1).max(80).default(DEFAULT_PLANNING_ROLE_LABEL),
+});
+export type BotPlanningRole = z.infer<typeof BotPlanningRoleSchema>;
+
+export interface BusinessPlanningPreset {
+  businessKey: string;
+  businessLabel: string;
+  roleLabel: string;
+  defaultName: string;
+  description: string;
+  instructions: string;
+  color: string;
+  spawnKey: string;
+}
+
+export const BUSINESS_PLANNING_PRESETS: readonly BusinessPlanningPreset[] = [
+  {
+    businessKey: "software",
+    businessLabel: "软件研发",
+    roleLabel: DEFAULT_PLANNING_ROLE_LABEL,
+    defaultName: "软件研发规划设计智能体",
+    description:
+      "负责软件研发业务的架构设计、接口契约规划、任务拆解、依赖编排、代码与测试验收及版本汇总交付。",
+    instructions:
+      "你是软件研发业务的规划设计智能体。接收需求后先提炼业务目标、系统边界、关键数据结构与接口契约，再拆解为前后端、测试与发布子任务并建立明确依赖和验收标准，监督子智能体执行并在偏差出现时给出局部返工方案。",
+    color: "#2563EB",
+    spawnKey: "planner:software",
+  },
+  {
+    businessKey: "manufacturing",
+    businessLabel: "制造业排产",
+    roleLabel: DEFAULT_PLANNING_ROLE_LABEL,
+    defaultName: "制造业排产规划设计智能体",
+    description:
+      "负责制造业订单排产、BOM 齐套与库存核查、工序依赖编排、缺料预警与交期审批约束规划。",
+    instructions:
+      "你是制造业排产业务的规划设计智能体。接收订单与工艺规则后，先核查可用库存（区分冻结库存与在库量）、BOM 单位用量与产线约束；存在缺料时触发缺料分析分支，严禁未经经理审批做出对外交期承诺。",
+    color: "#D97706",
+    spawnKey: "planner:manufacturing",
+  },
+  {
+    businessKey: "service",
+    businessLabel: "服务业履约",
+    roleLabel: DEFAULT_PLANNING_ROLE_LABEL,
+    defaultName: "服务业履约规划设计智能体",
+    description:
+      "负责服务业客户交付方案规划、SLA 时效与合规检查、跨岗位排班调度、异常升级与复盘汇总。",
+    instructions:
+      "你是服务业履约业务的规划设计智能体。接收客户诉求与服务规则后，提取服务级别协议、合规边界与所需岗位能力，拆解为接待、执行、质检与回访节点，对超时或客户风险自动升级并汇总交付报告。",
+    color: "#059669",
+    spawnKey: "planner:service",
+  },
+  {
+    businessKey: "general",
+    businessLabel: "通用业务",
+    roleLabel: DEFAULT_PLANNING_ROLE_LABEL,
+    defaultName: "通用业务规划设计智能体",
+    description:
+      "面向跨行业新业务的通用指挥规划智能体，从自然语言业务规则中提炼事实、设计方案、编排任务并统筹验收交付。",
+    instructions:
+      "你是通用业务的规划设计智能体。无需预设行业模板，直接从用户输入的业务目标、规则和参考资料中提取可检验事实、角色能力需求与交付物清单，规划并行/串行任务图并持续监督验收与最终汇总。",
+    color: "#7C3AED",
+    spawnKey: "planner:general",
+  },
+] as const;
+
+function decodePlanningSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment).trim();
+  } catch {
+    return segment.trim();
+  }
+}
+
+export function formatPlanningRoleFlag(role: BotPlanningRole): string {
+  const businessKey = encodeURIComponent(role.businessKey.trim());
+  const businessLabel = encodeURIComponent(role.businessLabel.trim());
+  const roleLabel = encodeURIComponent((role.roleLabel || DEFAULT_PLANNING_ROLE_LABEL).trim());
+  return `${BOT_PLANNING_ROLE_FLAG_PREFIX}${businessKey}:${businessLabel}:${roleLabel}`;
+}
+
+export function readPlanningRoleFlag(
+  rawDisabledTools: readonly string[] | null | undefined,
+  spawnKey?: string | null,
+): BotPlanningRole | null {
+  if (rawDisabledTools?.includes(BOT_PLANNING_ROLE_CLEARED_FLAG)) {
+    return null;
+  }
+  const flag = rawDisabledTools?.find(
+    (entry) =>
+      entry.startsWith(BOT_PLANNING_ROLE_FLAG_PREFIX) && entry !== BOT_PLANNING_ROLE_CLEARED_FLAG,
+  );
+  if (flag) {
+    const payload = flag.slice(BOT_PLANNING_ROLE_FLAG_PREFIX.length);
+    const [rawKey = "", rawLabel = "", rawRole = ""] = payload.split(":");
+    const businessKey = decodePlanningSegment(rawKey);
+    const businessLabel = decodePlanningSegment(rawLabel) || businessKey;
+    const roleLabel = decodePlanningSegment(rawRole) || DEFAULT_PLANNING_ROLE_LABEL;
+    if (businessKey && businessLabel) {
+      return { businessKey, businessLabel, roleLabel };
+    }
+  }
+  if (spawnKey?.startsWith(BOT_PLANNING_SPAWN_KEY_PREFIX)) {
+    const key = spawnKey.slice(BOT_PLANNING_SPAWN_KEY_PREFIX.length).trim();
+    if (key) {
+      const preset = BUSINESS_PLANNING_PRESETS.find((item) => item.businessKey === key);
+      return {
+        businessKey: key,
+        businessLabel: preset?.businessLabel ?? key,
+        roleLabel: preset?.roleLabel ?? DEFAULT_PLANNING_ROLE_LABEL,
+      };
+    }
+  }
+  return null;
+}
+
 export function hasTaskAssignmentPausedFlag(
   rawDisabledTools: readonly string[] | null | undefined,
 ): boolean {
@@ -33,6 +161,33 @@ export function applyTaskAssignmentPausedFlag(
 ): string[] {
   const cleaned = builtinTools.filter((name) => name !== BOT_TASK_ASSIGNMENT_PAUSED_FLAG);
   return paused ? [...cleaned, BOT_TASK_ASSIGNMENT_PAUSED_FLAG] : cleaned;
+}
+
+export function applyBotInternalSettingFlags(
+  builtinTools: readonly string[],
+  options: {
+    taskAssignmentPaused?: boolean;
+    planningRole?: BotPlanningRole | null;
+    spawnKey?: string | null;
+  },
+): string[] {
+  const cleaned = builtinTools.filter(
+    (name) =>
+      name !== BOT_TASK_ASSIGNMENT_PAUSED_FLAG && !name.startsWith(BOT_PLANNING_ROLE_FLAG_PREFIX),
+  );
+  const next = [...cleaned];
+  if (options.taskAssignmentPaused) {
+    next.push(BOT_TASK_ASSIGNMENT_PAUSED_FLAG);
+  }
+  if (options.planningRole) {
+    next.push(formatPlanningRoleFlag(options.planningRole));
+  } else if (
+    options.planningRole === null &&
+    options.spawnKey?.startsWith(BOT_PLANNING_SPAWN_KEY_PREFIX)
+  ) {
+    next.push(BOT_PLANNING_ROLE_CLEARED_FLAG);
+  }
+  return next;
 }
 
 export const BotTemplateOriginKindSchema = z.enum(["template", "preset", "custom"]);
@@ -132,6 +287,8 @@ export const BotSchema = z.object({
   templateOrigin: BotTemplateOriginSchema.optional(),
   /** Independent task-assignment pause toggle, distinct from archiving the bot. */
   taskAssignmentPaused: z.boolean().optional(),
+  /** Designates this agent as the planning & design lead for a specific business domain. */
+  planningRole: BotPlanningRoleSchema.nullable().optional(),
   /** The bot is ringing the user right now. */
   incomingCall: z
     .object({
@@ -209,6 +366,8 @@ export const CreateBotInput = z.object({
   /** Idempotency key within a space (unique with spaceId). */
   spawnKey: z.string().trim().min(1).max(120).optional(),
   conversationMode: ConversationModeSchema.optional(),
+  /** Designate a newly created bot as the planning & design agent for a business domain. */
+  planningRole: BotPlanningRoleSchema.nullable().optional(),
 });
 export type CreateBotInput = z.infer<typeof CreateBotInput>;
 
@@ -247,6 +406,7 @@ export const UpdateBotInput = z
     conversationMode: ConversationModeSchema.optional(),
     disabledBuiltinTools: DisabledBuiltinToolsSchema.optional(),
     taskAssignmentPaused: z.boolean().optional(),
+    planningRole: BotPlanningRoleSchema.nullable().optional(),
     maxTaskConcurrency: z.number().int().min(1).max(200).optional(),
     maxChatConcurrency: z.number().int().min(1).max(100).optional(),
     maxRunMinutes: z.number().int().min(1).max(1440).optional(),

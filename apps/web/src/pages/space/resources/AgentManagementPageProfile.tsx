@@ -4,6 +4,7 @@ import { TICKET_DESCRIPTION_MAX_LENGTH, TICKET_TITLE_MAX_LENGTH } from "@rakazo/
 import { accountDisplay } from "@rakazo/core";
 import { activityPreview, runStatusLabel } from "@rakazo/i18n/activity";
 import {
+  Badge,
   Button,
   buttonVariants,
   Disclosure,
@@ -24,7 +25,7 @@ import {
   toast,
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { ArchiveRestore, Plus, Settings2 } from "lucide-react";
+import { ArchiveRestore, Compass, Plus, Settings2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../../components/Notice";
@@ -101,6 +102,14 @@ export function AgentProfile({
         <>
           {spaceName}
           <span className="ms-2">{status}</span>
+          {bot.planningRole ? (
+            <Badge variant="secondary" className="ms-2 gap-1 bg-primary/10 text-primary">
+              <Compass className="size-3" />
+              <span>
+                {bot.planningRole.roleLabel} · {bot.planningRole.businessLabel}
+              </span>
+            </Badge>
+          ) : null}
         </>
       }
       onClose={onClose}
@@ -127,6 +136,20 @@ export function AgentProfile({
           ) : null}
           <SettingsGroup>
             <SettingsRow label={t`Owner`} control={owner} />
+            {bot.planningRole ? (
+              <SettingsRow
+                label={t`业务规划设计角色`}
+                description={t`负责该业务线的需求理解、方案规划、任务拆解与验收汇总。`}
+                control={
+                  <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary">
+                    <Compass className="size-3" />
+                    <span>
+                      {bot.planningRole.roleLabel} · {bot.planningRole.businessLabel}
+                    </span>
+                  </Badge>
+                }
+              />
+            ) : null}
             <SettingsRow
               label={t`Conversations`}
               description={

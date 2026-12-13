@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyBotInternalSettingFlags,
   applyTaskAssignmentPausedFlag,
   BOT_TASK_ASSIGNMENT_PAUSED_FLAG,
   FIRST_BOT_SPAWN_KEY,
+  formatPlanningRoleFlag,
   hasTaskAssignmentPausedFlag,
   ListedBotSchema,
+  readPlanningRoleFlag,
   UpdateBotInput,
 } from "./bot.js";
 
@@ -91,5 +94,33 @@ describe("bot metadata contracts", () => {
     const resumed = applyTaskAssignmentPausedFlag(paused, false);
     expect(hasTaskAssignmentPausedFlag(resumed)).toBe(false);
     expect(resumed).toEqual(["web_search", "shell"]);
+  });
+
+  it("persists and clears business planning role flags independently of taskAssignmentPaused", () => {
+    const role = {
+      businessKey: "manufacturing",
+      businessLabel: "制造业排产",
+      roleLabel: "规划设计智能体",
+    };
+    const encoded = applyBotInternalSettingFlags(["web_search"], {
+      taskAssignmentPaused: true,
+      planningRole: role,
+    });
+    expect(encoded).toContain(formatPlanningRoleFlag(role));
+    expect(hasTaskAssignmentPausedFlag(encoded)).toBe(true);
+    expect(readPlanningRoleFlag(encoded)).toEqual(role);
+
+    const cleared = applyBotInternalSettingFlags(encoded, {
+      taskAssignmentPaused: true,
+      planningRole: null,
+      spawnKey: "planner:manufacturing",
+    });
+    expect(hasTaskAssignmentPausedFlag(cleared)).toBe(true);
+    expect(readPlanningRoleFlag(cleared, "planner:manufacturing")).toBeNull();
+    expect(readPlanningRoleFlag([], "planner:software")).toEqual({
+      businessKey: "software",
+      businessLabel: "软件研发",
+      roleLabel: "规划设计智能体",
+    });
   });
 });

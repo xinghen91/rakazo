@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BotTemplateListing, ListedBot, Space } from "@rakazo/contracts";
 import {
+  BUSINESS_PLANNING_PRESETS,
   DEFAULT_NEW_BOT_AVATAR_SET,
   FIRST_BOT_SPAWN_KEY,
   memberLimits,
@@ -9,6 +10,7 @@ import {
 import { accountDisplay, followStream, refreshQueriesAfterSignal } from "@rakazo/core";
 import { runStatusLabel } from "@rakazo/i18n/activity";
 import {
+  Badge,
   BotAvatar,
   Button,
   buttonVariants,
@@ -37,6 +39,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
+  Compass,
   History,
   LayoutTemplate,
   LockKeyhole,
@@ -67,7 +70,7 @@ import { AgentTemplateMarket } from "./AgentManagementPageTemplates";
 import type { MarketVisit } from "./MarketplacePageLinks";
 import { marketplaceEntry } from "./MarketplacePageLinks";
 
-type View = "all" | "shared" | "private" | "archived";
+type View = "all" | "planners" | "shared" | "private" | "archived";
 type Action = "profile" | "history" | "assign" | "settings" | "archive" | "restore";
 type TemplateOrigin = { name: string; version: number; instructions: string };
 
@@ -217,11 +220,46 @@ function AgentRoster({
     failed: t`Could not update task assignment`,
   });
 
+  const provisionBusinessPlanners = useSave({
+    save: async (presets: readonly (typeof BUSINESS_PLANNING_PRESETS)[number][], rpc) => {
+      for (const preset of presets) {
+        await rpc.bots.create({
+          name: preset.defaultName,
+          description: preset.description,
+          instructions: preset.instructions,
+          color: preset.color,
+          spawnKey: preset.spawnKey,
+          conversationMode: "shared",
+          fleetManagement: true,
+          planningRole: {
+            businessKey: preset.businessKey,
+            businessLabel: preset.businessLabel,
+            roleLabel: preset.roleLabel,
+          },
+        });
+      }
+      return presets.length;
+    },
+    stale: [queries.bots.list.key(), queries.spaces.list.key()],
+    onSaved: (count) => {
+      toast.success(t`已补齐 ${count} 个业务规划设计智能体`);
+    },
+    failed: t`补齐业务规划设计智能体失败`,
+  });
+
   const owners = new Map(
     members.data?.members.map((member) => [member.userId, accountDisplay(member, t`Member`).label]),
   );
   const bots = (active.data ?? []).filter((bot) => bot.spaceId === space.id && !bot.archivedAt);
   const past = (archived.data ?? []).filter((bot) => bot.spaceId === space.id && bot.archivedAt);
+  const plannerBots = bots.filter((bot) => Boolean(bot.planningRole));
+  const missingPlanningPresets = BUSINESS_PLANNING_PRESETS.filter(
+    (preset) =>
+      !bots.some(
+        (bot) =>
+          bot.planningRole?.businessKey === preset.businessKey || bot.spawnKey === preset.spawnKey,
+      ),
+  );
   const selected = modal && typeof modal === "object" ? modal : null;
   const target = selected && [...bots, ...past].find((bot) => bot.id === selected.id);
   const cachedTemplates = client.getQueryData<BotTemplateListing[]>(
@@ -342,14 +380,31 @@ function AgentRoster({
   };
   const query = search.trim().toLocaleLowerCase();
   const entries = (view === "archived" ? past : bots)
-    .filter((bot) => view === "all" || view === "archived" || view === bot.conversationMode)
+    .filter((bot) => {
+      if (view === "all" || view === "archived") return true;
+      if (view === "planners") return Boolean(bot.planningRole);
+      return view === bot.conversationMode;
+    })
     .map(details)
     .filter(
       ({ bot, owner, model, modelSource, visibility }) =>
         !query ||
-        [bot.name, bot.title, bot.description, owner, model, modelSource, visibility].some((text) =>
-          text?.toLocaleLowerCase().includes(query),
-        ),
+        [
+          bot.name,
+          bot.title,
+          bot.description,
+          bot.planningRole?.businessLabel,
+          bot.planningRole?.businessKey,
+          bot.planningRole?.roleLabel,
+          owner,
+          model,
+          modelSource,
+          visibility,
+        ].some((text) => text?.toLocaleLowerCase().includes(query)),
+    )
+    .sort(
+      (left, right) =>
+        Number(Boolean(right.bot.planningRole)) - Number(Boolean(left.bot.planningRole)),
     );
   const source = view === "archived" ? archived : active;
   const failures = [members, policy, models, me].filter((query) => query.isError);
@@ -450,6 +505,7 @@ function AgentRoster({
             {(
               [
                 ["all", t`Active`],
+                ["planners", t`规划设计 (${plannerBots.length})`],
                 ["shared", t`Shared`],
                 ["private", t`Private`],
                 ["archived", t`Archived`],
@@ -473,6 +529,64 @@ function AgentRoster({
           />
         </div>
       </div>
+      {view !== "archived" &&
+      (plannerBots.length > 0 || (canCreate && missingPlanningPresets.length > 0)) ? (
+        <div
+          className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3.5"
+          data-testid="business-planners-summary"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-body-sm font-medium">
+              <Compass className="size-4 text-primary" />
+              <span>
+                <Trans>各业务规划设计智能体</Trans>
+              </span>
+              <Badge variant="secondary">{plannerBots.length}</Badge>
+            </div>
+            {canCreate && missingPlanningPresets.length > 0 ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={provisionBusinessPlanners.pending}
+                onClick={() => provisionBusinessPlanners.run(missingPlanningPresets)}
+              >
+                <Plus data-icon="inline-start" />
+                <Trans>补齐默认业务规划智能体 ({missingPlanningPresets.length})</Trans>
+              </Button>
+            ) : null}
+          </div>
+          {plannerBots.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {plannerBots.map((bot) => (
+                <button
+                  key={bot.id}
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-background px-2.5 py-1 text-label transition hover:border-primary/50"
+                  onClick={() => show(bot, details(bot).editable ? "settings" : "profile")}
+                >
+                  <BotAvatar
+                    identity={bot.id}
+                    color={bot.color}
+                    avatarSet={bot.avatarSet}
+                    size={18}
+                  />
+                  <span className="font-medium text-foreground">{bot.name}</span>
+                  <Badge variant="secondary" className="bg-primary/10 text-primary">
+                    {bot.planningRole?.businessLabel}
+                  </Badge>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-label text-muted-foreground">
+              <Trans>
+                当前空间尚未标记各业务的规划设计智能体。点击右上角补齐，或在任意 Agent
+                设置中勾选“业务规划设计智能体”标记。
+              </Trans>
+            </p>
+          )}
+        </div>
+      ) : null}
       {source.isPending ? (
         <Spinner aria-label={t`Loading agents`} />
       ) : source.error ? (
@@ -531,7 +645,21 @@ function AgentRoster({
                         size={32}
                       />
                       <span className="min-w-0">
-                        <span className="block truncate font-medium">{bot.name}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate font-medium">{bot.name}</span>
+                          {bot.planningRole ? (
+                            <Badge
+                              variant="secondary"
+                              data-testid="agent-planning-badge"
+                              className="shrink-0 gap-1 border border-primary/30 bg-primary/10 text-primary"
+                            >
+                              <Compass className="size-3" />
+                              <span>
+                                {bot.planningRole.roleLabel} · {bot.planningRole.businessLabel}
+                              </span>
+                            </Badge>
+                          ) : null}
+                        </span>
                         <span className="block truncate text-label text-muted-foreground">
                           {bot.title || bot.description || visibility}
                           <span className="ms-2 @lg:hidden">{status}</span>

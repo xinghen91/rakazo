@@ -3,6 +3,7 @@ import {
   BOT_TASK_ASSIGNMENT_PAUSED_FLAG,
   BOT_TEMPLATE_IMPORT_KEY_PREFIX,
   FIRST_BOT_SPAWN_KEY,
+  formatPlanningRoleFlag,
 } from "@rakazo/contracts";
 import { findBotTemplate } from "@rakazo/core";
 import { describe, expect, it, vi } from "vitest";
@@ -133,7 +134,17 @@ describe("enrichListedBots", () => {
       bot: {
         findMany: vi.fn(async () => [
           { id: "bot-builtin", disabledBuiltinTools: [BOT_TASK_ASSIGNMENT_PAUSED_FLAG] },
-          { id: "bot-shared", disabledBuiltinTools: ["web_search"] },
+          {
+            id: "bot-shared",
+            disabledBuiltinTools: [
+              "web_search",
+              formatPlanningRoleFlag({
+                businessKey: "software",
+                businessLabel: "软件研发",
+                roleLabel: "规划设计智能体",
+              }),
+            ],
+          },
           { id: "bot-preset", disabledBuiltinTools: [] },
         ]),
       },
@@ -182,6 +193,11 @@ describe("enrichListedBots", () => {
       community: true,
     });
     expect(enriched[1]?.taskAssignmentPaused).toBe(false);
+    expect(enriched[1]?.planningRole).toEqual({
+      businessKey: "software",
+      businessLabel: "软件研发",
+      roleLabel: "规划设计智能体",
+    });
 
     expect(enriched[2]?.templateOrigin).toEqual({
       kind: "preset",
@@ -189,5 +205,6 @@ describe("enrichListedBots", () => {
       label: "Onboarding",
     });
     expect(enriched[2]?.taskAssignmentPaused).toBe(false);
+    expect(enriched[2]?.planningRole).toBeNull();
   });
 });

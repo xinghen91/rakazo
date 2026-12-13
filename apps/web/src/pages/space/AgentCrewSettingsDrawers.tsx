@@ -8,7 +8,12 @@ import type {
   UpdateBotInput,
   UpdateGroupInput,
 } from "@rakazo/contracts";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN } from "@rakazo/contracts";
+import {
+  BUSINESS_PLANNING_PRESETS,
+  DEFAULT_PLANNING_ROLE_LABEL,
+  GROUP_MEMBER_MAX,
+  GROUP_MEMBER_MIN,
+} from "@rakazo/contracts";
 import {
   Badge,
   Button,
@@ -31,6 +36,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   Bot,
+  Compass,
   Cpu,
   ExternalLink,
   MessageSquare,
@@ -95,6 +101,10 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
   const [fleetManagement, setFleetManagement] = useState(true);
   const [teamChatAmbientEnabled, setTeamChatAmbientEnabled] = useState(false);
   const [teamChatRules, setTeamChatRules] = useState("");
+  const [isBusinessPlanner, setIsBusinessPlanner] = useState(false);
+  const [planningBusinessKey, setPlanningBusinessKey] = useState("software");
+  const [planningBusinessLabel, setPlanningBusinessLabel] = useState("软件研发");
+  const [planningRoleLabel, setPlanningRoleLabel] = useState(DEFAULT_PLANNING_ROLE_LABEL);
 
   useEffect(() => {
     const bot = botQuery.data;
@@ -120,6 +130,16 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
     setFleetManagement(bot.fleetManagement ?? true);
     setTeamChatAmbientEnabled(Boolean(bot.teamChatAmbientEnabled));
     setTeamChatRules(bot.teamChatRules ?? "");
+    setIsBusinessPlanner(Boolean(bot.planningRole));
+    if (bot.planningRole) {
+      setPlanningBusinessKey(bot.planningRole.businessKey);
+      setPlanningBusinessLabel(bot.planningRole.businessLabel);
+      setPlanningRoleLabel(bot.planningRole.roleLabel || DEFAULT_PLANNING_ROLE_LABEL);
+    } else {
+      setPlanningBusinessKey("software");
+      setPlanningBusinessLabel("软件研发");
+      setPlanningRoleLabel(DEFAULT_PLANNING_ROLE_LABEL);
+    }
   }, [botQuery.data]);
 
   const modelOptions = useMemo(() => {
@@ -203,6 +223,18 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
       fleetManagement,
       teamChatAmbientEnabled,
       teamChatRules: teamChatRules.trim(),
+      planningRole:
+        isBusinessPlanner && planningBusinessLabel.trim()
+          ? {
+              businessKey:
+                planningBusinessKey === "__custom__"
+                  ? planningBusinessLabel.trim().toLowerCase().replace(/\s+/g, "-").slice(0, 60) ||
+                    "custom"
+                  : planningBusinessKey,
+              businessLabel: planningBusinessLabel.trim(),
+              roleLabel: planningRoleLabel.trim() || DEFAULT_PLANNING_ROLE_LABEL,
+            }
+          : null,
       ...(bot.canChangeConversationMode ? { conversationMode } : {}),
     };
     save.run(payload);
@@ -216,6 +248,15 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
             <DialogTitle className="flex items-center gap-2">
               <Bot className="size-4 text-primary" />
               <span>{bot ? t`Agent 设置 · ${bot.name}` : <Trans>Agent 设置</Trans>}</span>
+              {isBusinessPlanner && planningBusinessLabel.trim() ? (
+                <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary">
+                  <Compass className="size-3" />
+                  <span>
+                    {planningRoleLabel.trim() || DEFAULT_PLANNING_ROLE_LABEL} ·{" "}
+                    {planningBusinessLabel.trim()}
+                  </span>
+                </Badge>
+              ) : null}
             </DialogTitle>
             {bot ? (
               <Link
@@ -341,6 +382,87 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
                       onCheckedChange={setNotifyOnFinish}
                     />
                   </div>
+                </section>
+
+                <section className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-body-sm font-semibold">
+                      <Compass className="size-4 text-primary" />
+                      <Trans>业务规划设计智能体标记</Trans>
+                    </p>
+                    {isBusinessPlanner && planningBusinessLabel.trim() ? (
+                      <Badge variant="secondary" className="bg-primary/10 text-primary">
+                        {planningRoleLabel.trim() || DEFAULT_PLANNING_ROLE_LABEL} ·{" "}
+                        {planningBusinessLabel.trim()}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <SwitchField
+                    id={`${formId}-business-planner`}
+                    label={
+                      <Trans>标记为该业务的规划设计智能体（在 Agent 设置列表中高亮展示）</Trans>
+                    }
+                    checked={isBusinessPlanner}
+                    onCheckedChange={setIsBusinessPlanner}
+                  />
+                  {isBusinessPlanner ? (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <Field>
+                        <FieldLabel htmlFor={`${formId}-business-preset`}>
+                          <Trans>预设业务线</Trans>
+                        </FieldLabel>
+                        <OptionSelect
+                          id={`${formId}-business-preset`}
+                          value={
+                            BUSINESS_PLANNING_PRESETS.some(
+                              (item) => item.businessKey === planningBusinessKey,
+                            )
+                              ? planningBusinessKey
+                              : "__custom__"
+                          }
+                          options={[
+                            ...BUSINESS_PLANNING_PRESETS.map((item) => ({
+                              value: item.businessKey,
+                              label: item.businessLabel,
+                            })),
+                            { value: "__custom__", label: t`自定义业务` },
+                          ]}
+                          onValueChange={(value) => {
+                            setPlanningBusinessKey(value);
+                            const matched = BUSINESS_PLANNING_PRESETS.find(
+                              (item) => item.businessKey === value,
+                            );
+                            if (matched) {
+                              setPlanningBusinessLabel(matched.businessLabel);
+                            }
+                          }}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`${formId}-business-label`}>
+                          <Trans>所属业务名称</Trans>
+                        </FieldLabel>
+                        <Input
+                          id={`${formId}-business-label`}
+                          value={planningBusinessLabel}
+                          required={isBusinessPlanner}
+                          placeholder={t`例如：软件研发、供应链采购`}
+                          onChange={(event) => setPlanningBusinessLabel(event.currentTarget.value)}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`${formId}-role-label`}>
+                          <Trans>角色标记名称</Trans>
+                        </FieldLabel>
+                        <Input
+                          id={`${formId}-role-label`}
+                          value={planningRoleLabel}
+                          placeholder={DEFAULT_PLANNING_ROLE_LABEL}
+                          onChange={(event) => setPlanningRoleLabel(event.currentTarget.value)}
+                        />
+                      </Field>
+                    </div>
+                  ) : null}
                 </section>
 
                 <section className="space-y-3 rounded-lg border bg-card/50 p-4">

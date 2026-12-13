@@ -4,6 +4,7 @@ import {
   BotTemplateContentSchema,
   FIRST_BOT_SPAWN_KEY,
   hasTaskAssignmentPausedFlag,
+  readPlanningRoleFlag,
   SHARED_BOT_TEMPLATE_PREFIX,
 } from "@rakazo/contracts";
 import { findBotTemplate } from "@rakazo/core";
@@ -167,9 +168,11 @@ export async function enrichListedBots<T extends ListedBot>(
   const sharedTemplates = await readSharedTemplateMetadata(prisma, sharedTemplateIds);
 
   const pausedByBot = new Map<string, boolean>();
+  const rawToolsByBot = new Map<string, string[]>();
   if (Array.isArray(rawBots)) {
     for (const row of rawBots) {
       pausedByBot.set(row.id, hasTaskAssignmentPausedFlag(row.disabledBuiltinTools));
+      rawToolsByBot.set(row.id, row.disabledBuiltinTools);
     }
   }
 
@@ -182,6 +185,9 @@ export async function enrichListedBots<T extends ListedBot>(
       sharedTemplates,
     }),
     taskAssignmentPaused: pausedByBot.get(bot.id) ?? bot.taskAssignmentPaused ?? false,
+    planningRole: rawToolsByBot.has(bot.id)
+      ? readPlanningRoleFlag(rawToolsByBot.get(bot.id), bot.spawnKey)
+      : (bot.planningRole ?? readPlanningRoleFlag(undefined, bot.spawnKey)),
   }));
 }
 
