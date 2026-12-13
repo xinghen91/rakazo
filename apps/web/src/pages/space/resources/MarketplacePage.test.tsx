@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrgTaskSettingsPage } from "../OrgTaskSettings";
 import { WorkspaceShellLayout } from "../WorkspaceShellLayout";
 import { MarketplacePage } from "./MarketplacePage";
-import { marketplacePath, marketplaceReturn } from "./MarketplacePageLinks";
+import { marketplacePath, marketplaceReturn, marketVisit } from "./MarketplacePageLinks";
 
 const current = { id: "a", name: "Alpha" };
 const other = { id: "b", name: "Beta" };
@@ -95,10 +95,11 @@ async function settle() {
 }
 function Destination() {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { pathname, search, state } = useLocation();
   return (
     <>
       <output>{JSON.stringify(state?.marketSelection)}</output>
+      <data data-testid="dest-url">{`${pathname}${search}`}</data>
       <button type="button" onClick={() => navigate(-1)}>
         Back
       </button>
@@ -561,10 +562,361 @@ it("loads the reviewed catalog for the chosen space only when opened", async () 
   expect(refs()).toEqual([]);
   await click("公共资产");
   expect(refs()).toEqual([{ path: "assets/references", space: "b", input: { limit: 12 } }]);
+  expect(document.body.textContent).toContain("Beta");
+  expect(document.body.textContent).toContain("知识、经验、记忆");
   expect(document.body.textContent).toContain("我的引用与订阅");
   expect(requests()).toEqual([{ path: "assets/catalog", space: "b", input: { limit: 12 } }]);
   expect(document.body.textContent).toContain("暂无可查看的已发布资产");
   await click("收起公共资产");
   expect(document.body.textContent).not.toContain("我的引用与订阅");
   expect(document.body.textContent).not.toContain("暂无可查看的已发布资产");
+});
+
+it("validates MCP marketVisit context and rejects ambiguous multi-target links", () => {
+  const back = `${marketplacePath}?type=mcp&spaceId=a&q=report`;
+  const validServer = marketVisit(
+    "mcp",
+    "a",
+    `?${new URLSearchParams({ spaceId: "a", market: "mcp", returnTo: back, server: "srv-1" })}`,
+    null,
+  );
+  expect(validServer).toMatchObject({ back, server: "srv-1", query: "report" });
+
+  const validPublic = marketVisit(
+    "mcp",
+    "a",
+    `?${new URLSearchParams({ spaceId: "a", market: "mcp", returnTo: back })}`,
+    { marketSelection: { spaceId: "a", publicMcp: "Remote" } },
+  );
+  expect(validPublic).toMatchObject({ back, publicMcp: "Remote", query: "report" });
+
+  const ambiguous = marketVisit(
+    "mcp",
+    "a",
+    `?${new URLSearchParams({
+      spaceId: "a",
+      market: "mcp",
+      returnTo: back,
+      server: "srv-1",
+      preset: "preset-1",
+    })}`,
+    null,
+  );
+  expect(ambiguous).toBeUndefined();
+
+  const crossSpaceHint = marketVisit(
+    "mcp",
+    "a",
+    `?${new URLSearchParams({ spaceId: "a", market: "mcp", returnTo: back, preset: "preset-1" })}`,
+    { marketSelection: { spaceId: "a", publicMcp: "Remote" } },
+  );
+  expect(crossSpaceHint).toBeUndefined();
+});
+
+it("displays version, source, lock status and permission notices across Agent, Skill and MCP resources", async () => {
+  replies["bots/templates"] = [
+    {
+      id: "report",
+      version: 3,
+      name: "Reporter",
+      summary: "Review",
+      instructions: "Read the report",
+      description: "Weekly reporting",
+      routines: [],
+      apps: ["github"],
+      skills: [],
+      botId: "existing-bot",
+      community: true,
+    },
+  ];
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "1.2",
+      digest: `sha256:${"a".repeat(64)}`,
+      organization: true,
+      manageable: false,
+      config: { skills: [{ name: "report", description: "Reports" }] },
+    },
+  ];
+  replies["mcp/servers/list"] = [
+    {
+      id: "existing-mcp",
+      name: "Inventory MCP",
+      enabled: true,
+      revision: 4,
+      health: { status: "ok" },
+      oauthStatus: "reconnect",
+      endpoint: "https://inventory.example.org/mcp",
+    },
+  ];
+
+  await mount("type=agents&spaceId=a");
+  const agentRow = action("Reporter").closest("li")?.textContent ?? "";
+  for (const text of [
+    "社区模板",
+    "模板版本 3",
+    "已锁版（已有实例不自动覆盖）",
+    "已安装（已有实例）",
+    "权限提示：创建后需在配置页核对 1 项应用授权",
+  ])
+    expect(agentRow).toContain(text);
+
+  await click("Skill");
+  const skillRow = action("Analysis").closest("li")?.textContent ?? "";
+  for (const text of [
+    "Registry",
+    "已装版本 1.2",
+    "已锁版（摘要校验）",
+    "权限提示：组织共享技能包，仅管理员可变更权限或升级",
+  ])
+    expect(skillRow).toContain(text);
+  expect(skillRow).not.toContain("检查更新");
+  expect(skillRow).not.toContain("aaaaaa");
+
+  await click("MCP");
+  const mcpRow = action("Inventory MCP").closest("li")?.textContent ?? "";
+  for (const text of [
+    "空间连接",
+    "配置修订 r4",
+    "已锁版（配置修订）",
+    "权限变更或授权失效：需在 MCP 配置页重新审核并授权",
+  ])
+    expect(mcpRow).toContain(text);
+});
+
+it("clarifies existing instance vs new instance intent when recreating from an installed template and preserves the existing instance on conflict", async () => {
+  replies["bots/templates"] = [
+    {
+      id: "report",
+      version: 3,
+      name: "Reporter",
+      summary: "Review",
+      instructions: "Read the report",
+      description: "Weekly reporting",
+      routines: [{ name: "Daily", prompt: "Check", crons: ["0 9 * * *"] }],
+      apps: [],
+      skills: [],
+      botId: "existing-bot",
+    },
+  ];
+  replies["bots/create"] = Response.json(
+    { json: { defined: false, code: "CONFLICT", status: 409, message: "Name conflict" } },
+    { status: 409 },
+  );
+  await mount("type=agents&spaceId=a");
+  expect(new URL(action("Reporter").href).searchParams.get("bot")).toBe("existing-bot");
+  await click("另建新实例");
+
+  const dialog = document.querySelector('[role="alertdialog"]');
+  expect(dialog).toBeTruthy();
+  expect(dialog?.textContent).toContain("当前空间已有此模板实例");
+  expect(dialog?.textContent).toContain("避免误重复创建");
+  expect(dialog?.querySelector('a[href*="bot=existing-bot"]')).toBeTruthy();
+
+  const confirmButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+      (item) => item.textContent?.trim() === "确认另建新实例",
+    )!;
+  expect(confirmButton().disabled).toBe(true);
+
+  const nameInput = document.querySelector<HTMLInputElement>('[role="alertdialog"] input')!;
+  async function typeName(value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        nameInput,
+        value,
+      );
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+  }
+
+  await typeName("Reporter");
+  expect(confirmButton().disabled).toBe(true);
+  expect(dialog?.textContent).toContain("请使用与模板默认名称不同的实例名");
+
+  await typeName("Reporter 2");
+  expect(confirmButton().disabled).toBe(false);
+
+  await click("确认另建新实例");
+  const firstCreate = calls.filter((call) => call.path === "bots/create");
+  expect(firstCreate).toHaveLength(1);
+  expect(firstCreate[0]).toMatchObject({
+    path: "bots/create",
+    space: "a",
+    input: {
+      name: "Reporter 2",
+      description: "Weekly reporting",
+      instructions: "Read the report",
+      spawnKey: expect.stringContaining("template-copy:report:v3:"),
+    },
+  });
+  const firstSpawnKey = (firstCreate[0]!.input as { spawnKey: string }).spawnKey;
+  expect(dialog?.textContent).toContain("已保留已有实例正常运行");
+
+  await click("重新检查");
+  expect(calls.filter((call) => call.path === "bots/templates").length).toBeGreaterThanOrEqual(2);
+
+  replies["bots/create"] = {
+    id: "new-bot-id",
+    spaceId: "a",
+    name: "Reporter 2",
+  };
+  const button = confirmButton();
+  await act(async () => {
+    button.click();
+    button.click();
+  });
+  await settle();
+
+  const allCreates = calls.filter((call) => call.path === "bots/create");
+  expect(allCreates).toHaveLength(2);
+  expect((allCreates[1]!.input as { spawnKey: string }).spawnKey).toBe(firstSpawnKey);
+  const destUrl = document.querySelector('[data-testid="dest-url"]')?.textContent ?? "";
+  expect(destUrl).toContain("/app/board/settings/agents?");
+  expect(destUrl).toContain("spaceId=a");
+  expect(destUrl).toContain("bot=new-bot-id");
+  expect(destUrl).toContain("returnTo=");
+});
+
+it("requires permission re-review before upgrading, preserves the old version on conflict and supports re-checking", async () => {
+  const oldDigest = `sha256:${"a".repeat(64)}`;
+  const newDigest = `sha256:${"b".repeat(64)}`;
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "1.2",
+      digest: oldDigest,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+    },
+  ];
+  replies["capabilities/pluginPreview"] = {
+    format: "agent-plugins",
+    name: "Analysis",
+    version: "2.0",
+    description: "Reports v2",
+    author: null,
+    homepage: null,
+    repository: null,
+    license: null,
+    keywords: [],
+    resolvedSha: "c".repeat(40),
+    pinnedSource: `https://github.com/example/analysis@${"c".repeat(40)}`,
+    installedSource: "repo",
+    digest: newDigest,
+    skills: [
+      { name: "report", description: "Reports" },
+      { name: "audit", description: "Audit checks" },
+    ],
+    mcpServers: [
+      {
+        name: "Audit MCP",
+        transport: "streamable_http",
+        endpoint: "https://audit.example.org/mcp",
+        staticHeaderKeys: [],
+        oauthClientRequired: true,
+      },
+    ],
+    skipped: [],
+  };
+  replies["capabilities/install"] = Response.json(
+    { json: { defined: false, code: "CONFLICT", status: 409, message: "Version conflict" } },
+    { status: 409 },
+  );
+
+  await mount("type=skills&spaceId=a");
+  await click("检查更新");
+  expect(calls.filter((call) => call.path === "capabilities/pluginPreview")).toEqual([
+    { path: "capabilities/pluginPreview", space: "a", input: { source: "repo" } },
+  ]);
+
+  const rowText = () => action("Analysis").closest("li")?.textContent ?? "";
+  for (const text of [
+    "检测到新版本：1.2 → 2.0",
+    "权限变更需重审",
+    "新增技能（audit）",
+    "新增 MCP 连接（1 项）",
+    "需核对 OAuth 或凭据请求头授权",
+  ])
+    expect(rowText()).toContain(text);
+
+  const upgradeButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (item) => item.textContent?.trim() === "确认升级",
+    )!;
+  expect(upgradeButton().disabled).toBe(true);
+
+  const checkbox = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+  await act(async () => checkbox.click());
+  await settle();
+  expect(upgradeButton().disabled).toBe(false);
+
+  await click("确认升级");
+  expect(calls.filter((call) => call.path === "capabilities/install")).toHaveLength(1);
+  expect(rowText()).toContain("升级发生版本冲突");
+  expect(rowText()).toContain("已保留旧版本正常运行（1.2）");
+  expect(upgradeButton().disabled).toBe(true);
+
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "2.0",
+      digest: newDigest,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+    },
+  ];
+  await click("重新检查");
+  expect(calls.filter((call) => call.path === "capabilities/pluginPreview")).toHaveLength(2);
+  expect(rowText()).toContain("当前已是最新版本（2.0），已锁版正常运行");
+});
+
+it("keeps the old version running when update check fails and recovers on re-check", async () => {
+  const digest = `sha256:${"d".repeat(64)}`;
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "1.2",
+      digest,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+    },
+  ];
+  replies["capabilities/pluginPreview"] = new Response(null, { status: 500 });
+
+  await mount("type=skills&spaceId=a");
+  await click("检查更新");
+  const rowText = () => action("Analysis").closest("li")?.textContent ?? "";
+  expect(rowText()).toContain("检查更新失败");
+  expect(rowText()).toContain("已保留旧版本正常运行（1.2）");
+
+  replies["capabilities/pluginPreview"] = {
+    format: "agent-plugins",
+    name: "Analysis",
+    version: "1.2",
+    description: "Reports",
+    author: null,
+    homepage: null,
+    repository: null,
+    license: null,
+    keywords: [],
+    resolvedSha: "e".repeat(40),
+    digest,
+    skills: [{ name: "report", description: "Reports" }],
+    mcpServers: [],
+    skipped: [],
+  };
+  await click("重新检查");
+  expect(rowText()).toContain("当前已是最新版本（1.2），已锁版正常运行");
 });

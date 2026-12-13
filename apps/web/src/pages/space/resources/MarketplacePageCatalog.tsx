@@ -1,7 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import type { CapabilityInstall, PluginPart } from "@rakazo/contracts";
 import { mcpServerConnection, memberLimits } from "@rakazo/contracts";
 import {
   catalogMcpServers,
+  installedPluginParts,
+  installedPluginSkills,
   pluginCategory,
   pluginSkillCount,
   publicMcpCatalogQuery,
@@ -14,6 +17,28 @@ import { useBotTemplateCopy } from "../../../components/bot-templates/bot-templa
 import { useSpaceQueries } from "../../../lib/query/query";
 import type { managementLink, ResourceType } from "./MarketplacePageLinks";
 
+export type DuplicateTemplateInfo = {
+  templateId: string;
+  templateVersion: number;
+  existingBotId: string;
+  defaultName: string;
+  description: string;
+  instructions: string;
+  skillCount: number;
+  routineCount: number;
+  appCount: number;
+};
+
+export type UpgradeCheckTarget = {
+  installId: string;
+  source: string;
+  currentVersion: string | null;
+  currentDigest: string | null;
+  currentSkills: string[];
+  currentHasConnector: boolean;
+  parts: PluginPart[];
+};
+
 type MarketRow = {
   key: string;
   name: string;
@@ -21,9 +46,14 @@ type MarketRow = {
   source: string;
   category?: string;
   version?: string;
+  versionKind?: "template" | "installed" | "revision";
+  lockStatus?: string;
+  permissionNotice?: string;
   installed: boolean | undefined;
   state?: string;
   selection?: Parameters<typeof managementLink>[1];
+  duplicateTemplate?: DuplicateTemplateInfo;
+  upgradeTarget?: UpgradeCheckTarget;
   // Directory IDs can contain full URLs. Keep them out of shareable links.
   hint?: { pack: string } | { directory: string } | { publicMcp: string };
   external?: boolean;
@@ -109,20 +139,62 @@ export function useMarketCatalog(
     if (read.isFetching) loading = true;
     if (read.isError || partial) issues.push({ label, retry: read.refetch });
   }
+  function installLockStatus(item: Pick<CapabilityInstall, "digest" | "version">) {
+    if (item.digest) return t`已锁版（摘要校验）`;
+    if (item.version) return t`已锁版（固定版本）`;
+    return t`已安装（未锁版）`;
+  }
+  function pluginUpgradeTarget(
+    item: CapabilityInstall | undefined,
+    source: string,
+  ): UpgradeCheckTarget | undefined {
+    if (item?.kind !== "plugin" || item.manageable === false) return undefined;
+    const parts = installedPluginParts(item.config);
+    return {
+      installId: item.id,
+      source,
+      currentVersion: item.version,
+      currentDigest: item.digest,
+      currentSkills: (installedPluginSkills(item.config) ?? []).map((skill) => skill.name),
+      currentHasConnector: parts.includes("connector"),
+      parts,
+    };
+  }
   if (agents) {
     track(templates, t`无法读取 Agent 模板`);
     track(policy, t`无法核实创建权限`);
     for (const item of templates.data ?? []) {
       const { name, summary } = copy(item);
+      const appsCount = item.apps.length;
       rows.push({
         key: `template:${item.id}`,
         name,
         description: summary,
         keywords: item.skills.map((skill) => skill.name),
         version: String(item.version),
+        versionKind: "template",
         source: item.community ? t`社区模板` : t`内置模板`,
+        lockStatus: item.botId ? t`已锁版（已有实例不自动覆盖）` : t`创建后固定当前模板版本`,
+        permissionNotice: appsCount
+          ? t`权限提示：创建后需在配置页核对 ${appsCount} 项应用授权`
+          : item.community
+            ? t`权限提示：社区模板请先核对指令与可用权限`
+            : undefined,
         installed: templates.isSuccess ? Boolean(item.botId) : undefined,
         selection: item.botId ? { bot: item.botId } : { template: item.id },
+        duplicateTemplate: item.botId
+          ? {
+              templateId: item.id,
+              templateVersion: item.version,
+              existingBotId: item.botId,
+              defaultName: name,
+              description: item.description,
+              instructions: item.instructions,
+              skillCount: item.skills.length,
+              routineCount: item.routines.length,
+              appCount: appsCount,
+            }
+          : undefined,
       });
     }
   }
@@ -136,6 +208,7 @@ export function useMarketCatalog(
 
     track(local, t`无法读取空间技能`);
     track(installed, t`无法核对已安装的技能包`);
+    const installedById = new Map((installed.data ?? []).map((item) => [item.id, item]));
     const packs = (installed.data ?? []).filter((item) => pluginSkillCount(item) !== 0);
     const known = new Map(packs.map((item) => [item.source.toLowerCase(), item]));
     const shown = new Set<string>();
@@ -157,7 +230,14 @@ export function useMarketCatalog(
         category: category ? pluginCategoryLabel(category) : (pack.category ?? undefined),
         installed: installed.isSuccess ? Boolean(match) : undefined,
         version: match?.version ?? undefined,
+        versionKind: match?.version ? "installed" : undefined,
+        lockStatus: match ? installLockStatus(match) : undefined,
+        permissionNotice:
+          match?.organization && match.manageable === false
+            ? t`权限提示：组织共享技能包，仅管理员可变更权限或升级`
+            : undefined,
         selection: match ? { install: match.id } : undefined,
+        upgradeTarget: pluginUpgradeTarget(match, pack.source),
         hint: match ? undefined : { pack: pack.id },
       });
     }
@@ -169,10 +249,18 @@ export function useMarketCatalog(
         source: item.organization ? t`组织技能包` : t`空间技能包`,
         installed: installed.isSuccess ? true : undefined,
         version: item.version ?? undefined,
+        versionKind: item.version ? "installed" : undefined,
+        lockStatus: installLockStatus(item),
+        permissionNotice:
+          item.organization && item.manageable === false
+            ? t`权限提示：组织共享技能包，仅管理员可变更权限或升级`
+            : undefined,
         selection: { install: item.id },
+        upgradeTarget: pluginUpgradeTarget(item, item.source),
       });
     }
     for (const item of local.data ?? []) {
+      const linkedInstall = item.installId ? installedById.get(item.installId) : undefined;
       rows.push({
         key: `skill:${item.id}`,
         name: item.name,
@@ -185,6 +273,18 @@ export function useMarketCatalog(
               ? t`技能包内技能`
               : t`自建技能`,
         installed: local.isSuccess ? true : undefined,
+        version: linkedInstall?.version ?? undefined,
+        versionKind: linkedInstall?.version ? "installed" : undefined,
+        lockStatus: linkedInstall
+          ? installLockStatus(linkedInstall)
+          : item.source === "builtin"
+            ? t`内置固定版本`
+            : item.readOnly
+              ? t`只读锁定`
+              : undefined,
+        permissionNotice: item.organization
+          ? t`权限提示：组织共享技能，请在配置页核对 Agent 授权`
+          : undefined,
         selection: { skill: item.id },
       });
     }
@@ -201,6 +301,7 @@ export function useMarketCatalog(
             description: entry.repository,
             source: t`外部技能目录`,
             hint: { directory: entry.id },
+            permissionNotice: t`权限提示：外部来源未经审核，安装前须在配置页确认权限`,
             installed: installed.isSuccess ? false : undefined,
             external: true,
           });
@@ -211,16 +312,42 @@ export function useMarketCatalog(
     track(presets, t`无法读取 MCP 预设`);
     track(servers, t`无法核实空间连接`);
     track(installed, t`无法核对已有 MCP 安装`);
+    const installedById = new Map((installed.data ?? []).map((item) => [item.id, item]));
     const endpoints = new Set<string>();
     for (const server of servers.data ?? []) {
       if (server.endpoint) endpoints.add(server.endpoint);
+      const linkedInstall = server.installId ? installedById.get(server.installId) : undefined;
+      const connection = mcpServerConnection(server);
+      const needsReauth =
+        server.oauthStatus === "reconnect" ||
+        connection === "needs_sign_in" ||
+        connection === "needs_client";
       rows.push({
         key: `server:${server.id}`,
         name: server.name,
         source: server.organization ? t`组织共享` : server.installId ? t`插件连接` : t`空间连接`,
         installed: servers.isSuccess ? true : undefined,
-        state: servers.isSuccess ? mcpServerStatusLabel(mcpServerConnection(server)) : undefined,
+        version: linkedInstall?.version ?? (server.revision ? `r${server.revision}` : undefined),
+        versionKind: linkedInstall?.version
+          ? "installed"
+          : server.revision
+            ? "revision"
+            : undefined,
+        lockStatus: linkedInstall
+          ? installLockStatus(linkedInstall)
+          : server.revision
+            ? t`已锁版（配置修订）`
+            : undefined,
+        permissionNotice: needsReauth
+          ? t`权限变更或授权失效：需在 MCP 配置页重新审核并授权`
+          : server.organization && server.manageable === false
+            ? t`权限提示：组织共享连接，仅管理员可变更权限或版本`
+            : undefined,
+        state: servers.isSuccess ? mcpServerStatusLabel(connection) : undefined,
         selection: { server: server.id },
+        upgradeTarget: linkedInstall
+          ? pluginUpgradeTarget(linkedInstall, linkedInstall.source)
+          : undefined,
       });
     }
     for (const item of installed.data ?? []) {
@@ -232,6 +359,12 @@ export function useMarketCatalog(
         source: t`已有 MCP 安装`,
         selection: { install: item.id },
         version: item.version ?? undefined,
+        versionKind: item.version ? "installed" : undefined,
+        lockStatus: installLockStatus(item),
+        permissionNotice:
+          item.organization && item.manageable === false
+            ? t`权限提示：组织共享连接，仅管理员可变更权限或版本`
+            : undefined,
         installed: installed.isSuccess ? true : undefined,
       });
     }
@@ -260,6 +393,7 @@ export function useMarketCatalog(
             source: t`公共 MCP 目录`,
             hint: { publicMcp: entry.name },
             description: new URL(entry.source).hostname,
+            permissionNotice: t`权限提示：外部来源未经审核，安装前须在配置页确认权限`,
             installed: available,
             external: true,
           });

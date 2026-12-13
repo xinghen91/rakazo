@@ -42,6 +42,7 @@ function References({ space, botId }: { space: string; botId?: string }) {
     refetchOnReconnect: "always",
   });
   const [removed, setRemoved] = useState(false);
+  const [failedBindingId, setFailedBindingId] = useState<string | null>(null);
   function refresh() {
     if (cursor) setPages([]);
     else void list.refetch();
@@ -50,17 +51,25 @@ function References({ space, botId }: { space: string; botId?: string }) {
     save: (bindingId: string, rpc) => rpc.assets.unbind({ bindingId, confirmed: true }),
     stale: [references.key()],
     onSaved: () => {
+      setFailedBindingId(null);
       setRemoved(true);
       setPages([]);
     },
-    onFailed: refresh,
+    onFailed: (_error, bindingId) => {
+      setFailedBindingId(bindingId);
+      refresh();
+    },
   });
   const busy = list.isFetching || unbind.pending;
   const next = list.data?.nextCursor;
   const items = list.data?.items.filter((item) => !botId || item.botId === botId);
+  const canRetryFailed = Boolean(
+    failedBindingId && !botId && items?.some((item) => item.bindingId === failedBindingId),
+  );
   const denied = ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"].includes(String(errorCode(list.error)));
   function navigate(stack: string[]) {
     setRemoved(false);
+    setFailedBindingId(null);
     unbind.reset();
     setPages(stack);
   }
@@ -75,6 +84,7 @@ function References({ space, botId }: { space: string; botId?: string }) {
           disabled={busy}
           onClick={() => {
             setRemoved(false);
+            setFailedBindingId(null);
             unbind.reset();
             refresh();
           }}
@@ -93,12 +103,46 @@ function References({ space, botId }: { space: string; botId?: string }) {
       />
       {unbind.error ? (
         <Notice tone="error">
-          <Trans>未能确认解绑结果，请刷新后核对。</Trans>
+          <Trans>未能确认解绑结果，原始公共资产未受影响。请刷新核对或重试。</Trans>{" "}
+          <Button
+            type="button"
+            variant="text"
+            disabled={busy}
+            onClick={() => {
+              setFailedBindingId(null);
+              unbind.reset();
+              refresh();
+            }}
+          >
+            <Trans>重新核对</Trans>
+          </Button>
+          {canRetryFailed && failedBindingId ? (
+            <>
+              {" "}
+              <Button
+                type="button"
+                variant="text"
+                disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  setRemoved(false);
+                  unbind.run(failedBindingId);
+                }}
+              >
+                <Trans>重试解绑</Trans>
+              </Button>
+            </>
+          ) : null}
         </Notice>
       ) : null}
       {removed ? (
         <p role="status" className="px-4 py-2 text-body-sm">
-          <Trans>已处理解绑请求。</Trans>
+          <Trans>已处理解绑请求，仅解除当前引用或订阅，不影响原始公共资产。</Trans>
+        </p>
+      ) : null}
+      {unbind.pending ? (
+        <p role="status" className="px-4 py-2 text-body-sm text-muted-foreground">
+          <Trans>正在解除当前引用或订阅…</Trans>
         </p>
       ) : null}
       {list.isError ? (
@@ -127,6 +171,7 @@ function References({ space, botId }: { space: string; botId?: string }) {
                   : (bindingId) => {
                       if (busy) return;
                       setRemoved(false);
+                      setFailedBindingId(null);
                       unbind.run(bindingId);
                     }
               }
@@ -213,6 +258,9 @@ function ReferenceRows({
               <span>{labels[kind]}</span>
               <span>{mode === "subscribe" ? t`订阅` : t`引用`}</span>
               <span>{version}</span>
+              <span>
+                <Trans>已锁版</Trans>
+              </span>
               <span>{created}</span>
             </div>
             {recipient ? <p>{recipient}</p> : null}
@@ -225,7 +273,9 @@ function ReferenceRows({
               variant="secondary"
               size="sm"
               disabled={busy}
-              onClick={() => setSelected(item)}
+              onClick={() => {
+                if (!busy) setSelected(item);
+              }}
             >
               {action}
             </Button>
@@ -235,11 +285,13 @@ function ReferenceRows({
         {remove && selected === item ? (
           <ConfirmDialog
             title={t`确认${action}？`}
-            description={t`「${title}」${version}，${recipient}。只移除此条绑定，不会删除已发布的资产或其他绑定。`}
+            description={t`「${title}」${version}，${recipient}。仅解除当前引用或订阅，不影响原始公共资产，也不会删除其他绑定。`}
             confirmLabel={t`确认解绑`}
+            busy={busy}
             confirmDisabled={busy}
             onCancel={() => setSelected(undefined)}
             onConfirm={() => {
+              if (busy) return;
               setSelected(undefined);
               remove(bindingId);
             }}

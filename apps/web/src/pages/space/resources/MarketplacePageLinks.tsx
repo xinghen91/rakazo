@@ -107,6 +107,9 @@ export type MarketVisit = {
   install?: string;
   pack?: string;
   directory?: string;
+  server?: string;
+  preset?: string;
+  publicMcp?: string;
   query: string;
 };
 
@@ -172,6 +175,21 @@ export function marketVisit(
         visit.directory = hint.directory;
     }
     if ([visit.skill, visit.install, visit.pack, visit.directory].filter(Boolean).length > 1)
+      return;
+  }
+  if (type === "mcp") {
+    visit.server = params.get("server") ?? undefined;
+    visit.preset = params.get("preset") ?? undefined;
+    visit.install = params.get("install") ?? undefined;
+    const hint =
+      state && typeof state === "object" && "marketSelection" in state
+        ? state.marketSelection
+        : null;
+    if (hint && typeof hint === "object" && "spaceId" in hint && hint.spaceId === spaceId) {
+      if ("publicMcp" in hint && typeof hint.publicMcp === "string")
+        visit.publicMcp = hint.publicMcp;
+    }
+    if ([visit.server, visit.install, visit.preset, visit.publicMcp].filter(Boolean).length > 1)
       return;
   }
   return visit;

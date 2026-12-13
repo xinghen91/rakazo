@@ -1,10 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Space } from "@rakazo/contracts";
+import type { PluginPreview, Space } from "@rakazo/contracts";
+import { BOT_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import {
   Button,
   buttonVariants,
+  Checkbox,
   Empty,
   EmptyTitle,
+  Field,
+  FieldError,
+  FieldLabel,
   Input,
   OptionSelect,
   SectionHeading,
@@ -13,16 +18,19 @@ import {
   TabsList,
   TabsTrigger,
 } from "@rakazo/ui-web";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import "../workspace-shell.css";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Notice } from "../../../components/Notice";
-import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
-import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
+import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
+import { SpaceRpcProvider, useBoundSpaceId, useSpaceRpc } from "../../../lib/query/space-rpc";
+import { errorCode, errorText } from "../../../lib/query/user-error";
 import { LearningCatalog } from "./LearningCatalog";
 import { LearningReferences } from "./LearningReferences";
+import type { DuplicateTemplateInfo, UpgradeCheckTarget } from "./MarketplacePageCatalog";
 import { useMarketCatalog } from "./MarketplacePageCatalog";
 import {
   managementLink,
@@ -111,6 +119,38 @@ let position:
     }
   | undefined;
 
+type RowUpgradeState =
+  | { status: "checking" }
+  | { status: "up_to_date"; version: string }
+  | {
+      status: "available";
+      preview: PluginPreview;
+      nextVersion: string;
+      permissionChanges: string[];
+      approved: boolean;
+      applying: boolean;
+      applyError?: { message: string; conflict: boolean };
+    }
+  | { status: "upgraded"; version: string }
+  | { status: "check_error"; message: string; conflict: boolean };
+
+type DuplicateIntent = {
+  rowKey: string;
+  info: DuplicateTemplateInfo;
+  name: string;
+  spawnKey: string;
+};
+
+function isVersionConflict(error: unknown) {
+  const code = String(errorCode(error) ?? "");
+  if (code === "CONFLICT" || code === "PRECONDITION_FAILED") return true;
+  const status =
+    error && typeof error === "object" && "status" in error
+      ? Number((error as { status?: unknown }).status)
+      : Number.NaN;
+  return status === 409 || status === 412;
+}
+
 function Catalog({
   space,
   spaces,
@@ -122,8 +162,13 @@ function Catalog({
 }) {
   const { t, i18n } = useLingui();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const user = useQueryUserId();
   const queries = useSpaceQueries();
+  const spaceRpc = useSpaceRpc();
+  const queryClient = useQueryClient();
+  const duplicateNameId = useId();
+  const approvalIdPrefix = useId();
   const filters = marketFilters(params, space.id);
   const type = resourceType(filters.get("type"));
   const query = filters.get("q") ?? "";
@@ -154,10 +199,206 @@ function Catalog({
   const [requested, setRequested] = useState<string | null>(null);
   const [published, setPublished] = useState(false);
   const [nextSpace, setNextSpace] = useState<string | null>(null);
+  const [upgrades, setUpgrades] = useState<Record<string, RowUpgradeState>>({});
+  const [duplicateIntent, setDuplicateIntent] = useState<DuplicateIntent | null>(null);
+  const inFlightUpgrade = useRef(new Set<string>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const { rows, issues, skipped, loading, canCreate, canSearch, searching, repeat } =
     useMarketCatalog(type, query, requested, restoreExternal);
   const list = useRef<HTMLElement>(null);
   const names = { agents: t`Agent`, skills: t`Skill`, mcp: t`MCP` };
+  function recordPosition(rowKey: string, external: boolean) {
+    position = {
+      user,
+      space: space.id,
+      filters: context,
+      external,
+      row: rowKey,
+      top: list.current?.scrollTop ?? 0,
+    };
+  }
+  const createCopy = useSave({
+    save: async (
+      input: {
+        rowKey: string;
+        name: string;
+        description: string;
+        instructions: string;
+        spawnKey: string;
+      },
+      rpc,
+    ) =>
+      rpc.bots.create({
+        name: input.name,
+        description: input.description,
+        instructions: input.instructions,
+        spawnKey: input.spawnKey,
+      }),
+    stale: [queries.bots.list.key(), queries.bots.templates.key()],
+    onSaved: (bot, input) => {
+      recordPosition(input.rowKey, false);
+      setDuplicateIntent(null);
+      navigate(managementLink(filters, { bot: bot.id }));
+    },
+  });
+  function permissionChangesFor(preview: PluginPreview, target: UpgradeCheckTarget) {
+    const changes: string[] = [];
+    const currentSkills = new Set(target.currentSkills.map((name) => name.toLowerCase()));
+    const addedSkills = preview.skills
+      .map((skill) => skill.name)
+      .filter((name) => !currentSkills.has(name.toLowerCase()));
+    if (addedSkills.length) changes.push(t`新增技能（${addedSkills.join("、")}）`);
+    if (preview.mcpServers.length && !target.currentHasConnector) {
+      changes.push(t`新增 MCP 连接（${preview.mcpServers.length} 项）`);
+    }
+    if (
+      preview.mcpServers.some(
+        (server) => server.oauthClientRequired || server.staticHeaderKeys.length > 0,
+      )
+    ) {
+      changes.push(t`需核对 OAuth 或凭据请求头授权`);
+    }
+    if (preview.skipped.length) {
+      changes.push(t`包含 ${preview.skipped.length} 项受限或跳过内容`);
+    }
+    return changes;
+  }
+  async function checkUpgrade(
+    rowKey: string,
+    target: UpgradeCheckTarget,
+    refreshInstalled = false,
+  ) {
+    if (inFlightUpgrade.current.has(rowKey)) return;
+    inFlightUpgrade.current.add(rowKey);
+    setUpgrades((current) => ({ ...current, [rowKey]: { status: "checking" } }));
+    try {
+      let currentVersion = target.currentVersion;
+      let currentDigest = target.currentDigest;
+      if (refreshInstalled) {
+        await queryClient.refetchQueries({
+          queryKey: queries.capabilities.list.queryKey(),
+          exact: true,
+        });
+        const latest = queryClient.getQueryData(queries.capabilities.list.queryKey());
+        const refreshed = latest?.find((item) => item.id === target.installId);
+        if (refreshed) {
+          currentVersion = refreshed.version;
+          currentDigest = refreshed.digest;
+        }
+      }
+      const preview = await spaceRpc.capabilities.pluginPreview({ source: target.source });
+      if (!mounted.current) return;
+      const nextVersion = preview.version ?? preview.resolvedSha.slice(0, 7);
+      const sameDigest = Boolean(currentDigest && preview.digest === currentDigest);
+      const sameVersion =
+        !currentDigest && Boolean(currentVersion && preview.version === currentVersion);
+      if (sameDigest || sameVersion) {
+        setUpgrades((current) => ({
+          ...current,
+          [rowKey]: { status: "up_to_date", version: currentVersion ?? nextVersion },
+        }));
+        return;
+      }
+      setUpgrades((current) => ({
+        ...current,
+        [rowKey]: {
+          status: "available",
+          preview,
+          nextVersion,
+          permissionChanges: permissionChangesFor(preview, target),
+          approved: false,
+          applying: false,
+        },
+      }));
+    } catch (error) {
+      if (!mounted.current) return;
+      setUpgrades((current) => ({
+        ...current,
+        [rowKey]: {
+          status: "check_error",
+          message: errorText(error, t`无法检查更新`),
+          conflict: isVersionConflict(error),
+        },
+      }));
+    } finally {
+      inFlightUpgrade.current.delete(rowKey);
+    }
+  }
+  async function applyUpgrade(rowKey: string, target: UpgradeCheckTarget) {
+    const currentState = upgrades[rowKey];
+    if (
+      currentState?.status !== "available" ||
+      currentState.applying ||
+      (currentState.permissionChanges.length > 0 && !currentState.approved) ||
+      inFlightUpgrade.current.has(rowKey)
+    ) {
+      return;
+    }
+    inFlightUpgrade.current.add(rowKey);
+    setUpgrades((current) => {
+      const entry = current[rowKey];
+      if (entry?.status !== "available") return current;
+      return { ...current, [rowKey]: { ...entry, applying: true, applyError: undefined } };
+    });
+    try {
+      await spaceRpc.capabilities.install({
+        kind: "plugin",
+        name: currentState.preview.name,
+        source: currentState.preview.pinnedSource ?? target.source,
+        pluginDigest: currentState.preview.digest,
+        config: {},
+        pluginParts: target.parts.length ? target.parts : undefined,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queries.capabilities.list.key() }),
+        queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.key() }),
+      ]);
+      if (!mounted.current) return;
+      setUpgrades((current) => ({
+        ...current,
+        [rowKey]: { status: "upgraded", version: currentState.nextVersion },
+      }));
+    } catch (error) {
+      if (!mounted.current) return;
+      setUpgrades((current) => {
+        const entry = current[rowKey];
+        if (entry?.status !== "available") return current;
+        return {
+          ...current,
+          [rowKey]: {
+            ...entry,
+            applying: false,
+            approved: false,
+            applyError: {
+              message: errorText(error, t`未能应用新版本`),
+              conflict: isVersionConflict(error),
+            },
+          },
+        };
+      });
+    } finally {
+      inFlightUpgrade.current.delete(rowKey);
+    }
+  }
+  function openDuplicateDialog(rowKey: string, info: DuplicateTemplateInfo) {
+    const suffix =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID().slice(0, 12)
+        : String(Date.now());
+    createCopy.reset();
+    setDuplicateIntent({
+      rowKey,
+      info,
+      name: "",
+      spawnKey: `template-copy:${info.templateId}:v${info.templateVersion}:${suffix}`,
+    });
+  }
   const source = filters.get("source") ?? "";
   const category = filters.get("category") ?? "";
   const status = filters.get("status") ?? "";
@@ -228,6 +469,16 @@ function Catalog({
   }, [loading, restoreIndex, context, user, space.id, restricted, nextSpace]);
   const origin = marketOrigin(filters.get("from"), space.id);
   const pendingSpace = spaces.find((item) => item.id === nextSpace);
+  const duplicateTrimmedName = duplicateIntent?.name.trim() ?? "";
+  const duplicateSameName = Boolean(
+    duplicateIntent &&
+      duplicateTrimmedName &&
+      duplicateTrimmedName.toLocaleLowerCase() ===
+        duplicateIntent.info.defaultName.trim().toLocaleLowerCase(),
+  );
+  const canCreateDuplicate = Boolean(
+    duplicateIntent && duplicateTrimmedName && !duplicateSameName && !createCopy.pending,
+  );
 
   return (
     <section
@@ -292,10 +543,13 @@ function Catalog({
             </Notice>
           ) : null}
           {published && !pendingSpace ? (
-            <>
+            <div className="space-y-4">
+              <p className="text-body-sm text-muted-foreground">
+                {t`当前空间「${space.name}」的公共资产（知识、经验、记忆），引用与订阅均保持在当前空间上下文。`}
+              </p>
               <LearningCatalog />
               <LearningReferences />
-            </>
+            </div>
           ) : null}
           {agent ? (
             <p className="text-body-sm text-muted-foreground">{t`目标 Agent 为 ${agent.name}`}</p>
@@ -421,67 +675,216 @@ function Catalog({
           {count ? (
             <ul className="divide-y divide-border">
               {visible.map((row) => {
-                const action = row.installed
-                  ? t`管理`
-                  : type === "mcp"
-                    ? t`进入 MCP 市场`
-                    : type === "skills"
-                      ? t`核对技能包`
-                      : t`预览模板`;
+                const action = row.duplicateTemplate
+                  ? t`打开已有实例`
+                  : row.installed
+                    ? t`管理`
+                    : type === "mcp"
+                      ? t`进入 MCP 市场`
+                      : type === "skills"
+                        ? t`核对技能包`
+                        : t`预览模板`;
                 const disabled = restricted || !!pendingSpace || (!canCreate && !row.installed);
+                const upgrade = upgrades[row.key];
+                const upgradeBusy =
+                  upgrade?.status === "checking" ||
+                  (upgrade?.status === "available" && upgrade.applying);
+                const versionLabel = row.version
+                  ? row.versionKind === "template"
+                    ? t`模板版本 ${row.version}`
+                    : row.versionKind === "revision"
+                      ? t`配置修订 ${row.version}`
+                      : t`已装版本 ${row.version}`
+                  : undefined;
+                const fallbackVersion = row.version ?? t`当前已装版本`;
                 return (
-                  <li key={row.key} className="flex flex-wrap items-center gap-3 py-4">
-                    <div className="min-w-0 flex-1 basis-48 space-y-1">
-                      <p className="wrap-anywhere text-body font-medium">{row.name}</p>
-                      {row.description ? (
-                        <p className="line-clamp-2 wrap-anywhere text-body-sm text-muted-foreground">
-                          {row.description}
-                        </p>
-                      ) : null}
-                      <div className="flex flex-wrap gap-x-3 text-label text-muted-foreground">
-                        <span>{row.source}</span>
-                        {row.category ? <span>{row.category}</span> : null}
-                        {row.version ? (
-                          <span>
-                            {type === "agents"
-                              ? t`模板版本 ${row.version}`
-                              : t`已装版本 ${row.version}`}
-                          </span>
+                  <li key={row.key} className="space-y-3 py-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="min-w-0 flex-1 basis-48 space-y-1">
+                        <p className="wrap-anywhere text-body font-medium">{row.name}</p>
+                        {row.description ? (
+                          <p className="line-clamp-2 wrap-anywhere text-body-sm text-muted-foreground">
+                            {row.description}
+                          </p>
                         ) : null}
-                        <span>
-                          {row.installed === undefined
-                            ? t`安装状态待核实`
-                            : row.installed
-                              ? t`已安装`
-                              : t`未安装`}
-                        </span>
-                        {row.state ? <span>{row.state}</span> : null}
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-label text-muted-foreground">
+                          <span>{row.source}</span>
+                          {row.category ? <span>{row.category}</span> : null}
+                          {versionLabel ? <span>{versionLabel}</span> : null}
+                          {row.lockStatus ? <span>{row.lockStatus}</span> : null}
+                          <span>
+                            {row.installed === undefined
+                              ? t`安装状态待核实`
+                              : row.duplicateTemplate
+                                ? t`已安装（已有实例）`
+                                : row.installed
+                                  ? t`已安装`
+                                  : t`未安装`}
+                          </span>
+                          {row.state ? <span>{row.state}</span> : null}
+                        </div>
+                        {row.permissionNotice ? (
+                          <p className="text-label text-warning">{row.permissionNotice}</p>
+                        ) : null}
                       </div>
+                      {!disabled ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {row.duplicateTemplate && canCreate ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={createCopy.pending}
+                              onClick={() => openDuplicateDialog(row.key, row.duplicateTemplate!)}
+                            >
+                              <Trans>另建新实例</Trans>
+                            </Button>
+                          ) : null}
+                          {row.upgradeTarget ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={upgradeBusy}
+                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!)}
+                            >
+                              {upgrade?.status === "checking" ? t`检查中…` : t`检查更新`}
+                            </Button>
+                          ) : null}
+                          <Link
+                            className={buttonVariants({ size: "sm", variant: "secondary" })}
+                            to={managementLink(filters, row.selection)}
+                            state={
+                              row.hint
+                                ? { marketSelection: { spaceId: space.id, ...row.hint } }
+                                : undefined
+                            }
+                            aria-label={t`${action}，${row.name}`}
+                            onClick={() => recordPosition(row.key, Boolean(row.external))}
+                          >
+                            {action}
+                            <ArrowRight data-icon="inline-end" className="rtl:rotate-180" />
+                          </Link>
+                        </div>
+                      ) : null}
                     </div>
-                    {!disabled ? (
-                      <Link
-                        className={buttonVariants({ size: "sm", variant: "secondary" })}
-                        to={managementLink(filters, row.selection)}
-                        state={
-                          row.hint
-                            ? { marketSelection: { spaceId: space.id, ...row.hint } }
-                            : undefined
-                        }
-                        aria-label={t`${action}，${row.name}`}
-                        onClick={() => {
-                          position = {
-                            user,
-                            space: space.id,
-                            filters: context,
-                            external: Boolean(row.external),
-                            row: row.key,
-                            top: list.current?.scrollTop ?? 0,
-                          };
-                        }}
-                      >
-                        {action}
-                        <ArrowRight data-icon="inline-end" className="rtl:rotate-180" />
-                      </Link>
+                    {row.upgradeTarget && upgrade ? (
+                      <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
+                        {upgrade.status === "checking" ? (
+                          <div className="flex items-center gap-2 text-body-sm text-muted-foreground">
+                            <Spinner />
+                            <span>
+                              <Trans>正在检查最新版本与权限变更…</Trans>
+                            </span>
+                          </div>
+                        ) : upgrade.status === "check_error" ? (
+                          <Notice tone="error">
+                            {upgrade.conflict
+                              ? t`检查更新时发生版本冲突（${upgrade.message}）。已保留旧版本正常运行（${fallbackVersion}）。`
+                              : t`检查更新失败（${upgrade.message}）。已保留旧版本正常运行（${fallbackVersion}）。`}{" "}
+                            <Button
+                              type="button"
+                              variant="text"
+                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
+                            >
+                              <Trans>重新检查</Trans>
+                            </Button>
+                          </Notice>
+                        ) : upgrade.status === "up_to_date" ? (
+                          <Notice tone="success">
+                            {t`当前已是最新版本（${upgrade.version}），已锁版正常运行。`}{" "}
+                            <Button
+                              type="button"
+                              variant="text"
+                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
+                            >
+                              <Trans>重新检查</Trans>
+                            </Button>
+                          </Notice>
+                        ) : upgrade.status === "upgraded" ? (
+                          <Notice tone="success">
+                            {t`已升级至版本 ${upgrade.version} 并更新锁版。`}
+                          </Notice>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <p className="text-body-sm">
+                              {t`检测到新版本：${fallbackVersion} → ${upgrade.nextVersion}（升级验证通过后更新锁版）。`}
+                            </p>
+                            {upgrade.permissionChanges.length ? (
+                              <>
+                                <Notice tone="warning">
+                                  {t`权限变更需重审：新版本涉及 ${upgrade.permissionChanges.join("、")}，须核对并确认后才能升级。`}
+                                </Notice>
+                                <Field orientation="horizontal">
+                                  <Checkbox
+                                    id={`${approvalIdPrefix}-${row.key}`}
+                                    checked={upgrade.approved}
+                                    disabled={upgrade.applying}
+                                    onCheckedChange={(checked) =>
+                                      setUpgrades((current) => {
+                                        const entry = current[row.key];
+                                        if (entry?.status !== "available") return current;
+                                        return {
+                                          ...current,
+                                          [row.key]: { ...entry, approved: checked === true },
+                                        };
+                                      })
+                                    }
+                                  />
+                                  <FieldLabel htmlFor={`${approvalIdPrefix}-${row.key}`}>
+                                    <Trans>我已核对版本差异与权限变更</Trans>
+                                  </FieldLabel>
+                                </Field>
+                              </>
+                            ) : null}
+                            {upgrade.applyError ? (
+                              <Notice tone="error">
+                                {upgrade.applyError.conflict
+                                  ? t`升级发生版本冲突（${upgrade.applyError.message}）。已保留旧版本正常运行（${fallbackVersion}），请重新检查后再试。`
+                                  : t`升级失败（${upgrade.applyError.message}）。已保留旧版本正常运行（${fallbackVersion}），请重新检查或前往配置页处理。`}
+                              </Notice>
+                            ) : null}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={
+                                  upgrade.applying ||
+                                  (upgrade.permissionChanges.length > 0 && !upgrade.approved)
+                                }
+                                onClick={() => void applyUpgrade(row.key, row.upgradeTarget!)}
+                              >
+                                {upgrade.applying ? <Spinner /> : null}
+                                <Trans>确认升级</Trans>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={upgrade.applying}
+                                onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
+                              >
+                                <Trans>重新检查</Trans>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={upgrade.applying}
+                                onClick={() =>
+                                  setUpgrades((current) => {
+                                    const next = { ...current };
+                                    delete next[row.key];
+                                    return next;
+                                  })
+                                }
+                              >
+                                <Trans>收起</Trans>
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     ) : null}
                   </li>
                 );
@@ -496,6 +899,97 @@ function Catalog({
           ) : null}
         </div>
       </main>
+      {duplicateIntent ? (
+        <ConfirmDialog
+          variant="default"
+          title={t`当前空间已有此模板实例`}
+          description={t`空间「${space.name}」已使用模板「${duplicateIntent.info.defaultName}」（版本 ${duplicateIntent.info.templateVersion}）创建过 Agent。如需继续配置请打开已有实例；如需保留原实例并另建新实例，请填写新名称确认，避免误重复创建。`}
+          confirmLabel={t`确认另建新实例`}
+          busy={createCopy.pending}
+          confirmDisabled={!canCreateDuplicate}
+          onCancel={() => {
+            createCopy.reset();
+            setDuplicateIntent(null);
+          }}
+          onConfirm={() => {
+            if (!canCreateDuplicate || !duplicateIntent) return;
+            createCopy.run({
+              rowKey: duplicateIntent.rowKey,
+              name: duplicateTrimmedName,
+              description: duplicateIntent.info.description,
+              instructions: duplicateIntent.info.instructions,
+              spawnKey: duplicateIntent.spawnKey,
+            });
+          }}
+        >
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-body-sm">
+              <span>
+                <Trans>优先复用已有实例，避免重复创建相同职责的 Agent。</Trans>
+              </span>
+              <Link
+                className={buttonVariants({ size: "sm", variant: "secondary" })}
+                to={managementLink(filters, { bot: duplicateIntent.info.existingBotId })}
+                onClick={() => {
+                  recordPosition(duplicateIntent.rowKey, false);
+                  setDuplicateIntent(null);
+                }}
+              >
+                <Trans>打开已有实例</Trans>
+              </Link>
+            </div>
+            <Field>
+              <FieldLabel htmlFor={duplicateNameId}>
+                <Trans>新实例名称</Trans>
+              </FieldLabel>
+              <Input
+                id={duplicateNameId}
+                value={duplicateIntent.name}
+                maxLength={BOT_NAME_MAX_LENGTH}
+                placeholder={t`例如：${duplicateIntent.info.defaultName}（新实例）`}
+                disabled={createCopy.pending}
+                onChange={(event) => {
+                  if (createCopy.error) createCopy.reset();
+                  const nextName = event.target.value;
+                  setDuplicateIntent((current) =>
+                    current ? { ...current, name: nextName } : null,
+                  );
+                }}
+              />
+              {duplicateSameName ? (
+                <FieldError>
+                  <Trans>请使用与模板默认名称不同的实例名，避免与已有实例混淆。</Trans>
+                </FieldError>
+              ) : null}
+            </Field>
+            {duplicateIntent.info.skillCount ||
+            duplicateIntent.info.routineCount ||
+            duplicateIntent.info.appCount ? (
+              <p className="text-body-sm text-muted-foreground">
+                <Trans>
+                  新实例将复制模板说明与指令；如需模板内置技能、定时任务或应用授权，请在创建后进入配置页逐项确认。
+                </Trans>
+              </p>
+            ) : null}
+            {createCopy.error ? (
+              <Notice tone="error">
+                {t`创建新实例失败（${errorText(createCopy.error, t`无法创建新实例`)}）。已保留已有实例正常运行。`}{" "}
+                <Button
+                  type="button"
+                  variant="text"
+                  disabled={createCopy.pending}
+                  onClick={() => {
+                    createCopy.reset();
+                    void queryClient.invalidateQueries({ queryKey: queries.bots.templates.key() });
+                  }}
+                >
+                  <Trans>重新检查</Trans>
+                </Button>
+              </Notice>
+            ) : null}
+          </div>
+        </ConfirmDialog>
+      ) : null}
     </section>
   );
 }

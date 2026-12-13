@@ -129,6 +129,7 @@ it("lists only the bound space and treats a null target as personal without read
     bookmark.title,
     "知识",
     "第 4 版",
+    "已锁版",
     "仅个人收藏，不供 Agent 使用",
     "2026",
     "订阅不会自动升级",
@@ -175,7 +176,13 @@ it("confirms a fixed subscription and sends only the binding ID before returning
   await click("下一页");
   await click("取消订阅");
   const dialog = document.querySelector('[role="alertdialog"]');
-  for (const text of [subscription.title, "第 4 版", "采购助手", "不会删除"])
+  for (const text of [
+    subscription.title,
+    "第 4 版",
+    "采购助手",
+    "仅解除当前引用或订阅，不影响原始公共资产",
+    "不会删除",
+  ])
     expect(dialog?.textContent).toContain(text);
   expect(dialog?.textContent).not.toContain("internal-");
   expect(writes()).toEqual([]);
@@ -194,6 +201,7 @@ it("confirms a fixed subscription and sends only the binding ID before returning
     },
   ]);
   expect(calls.at(-1)?.input).toEqual({ limit: 12 });
+  expect(host.textContent).toContain("已处理解绑请求，仅解除当前引用或订阅，不影响原始公共资产。");
   expect(host.textContent).toContain("暂无可见的引用或订阅");
   expect(host.textContent).not.toContain(subscription.title);
 });
@@ -265,4 +273,58 @@ it("does not refresh or signal success in another space after a delayed unbind",
   await settle();
   expect(calls.map((item) => item.space)).toEqual(["a", "a", "b"]);
   expect(host.textContent).not.toContain("已处理解绑");
+});
+it("disables controls while an unbind is in flight to block repeated clicks", async () => {
+  const pending = deferred<Response>();
+  write = pending.promise;
+  await show();
+  await click("解除引用");
+  await click("确认解绑");
+  expect(host.textContent).toContain("正在解除当前引用或订阅");
+  expect(button("解除引用").disabled).toBe(true);
+  expect(button("刷新引用").disabled).toBe(true);
+  expect(button("下一页").disabled).toBe(true);
+  await act(async () => {
+    button("解除引用").click();
+    button("刷新引用").click();
+  });
+  await settle();
+  expect(writes()).toHaveLength(1);
+  page = empty;
+  pending.resolve(Response.json({ json: { removed: true } }));
+  await settle();
+  expect(host.textContent).toContain("已处理解绑请求，仅解除当前引用或订阅，不影响原始公共资产。");
+});
+it("recovers from a failed unbind via inline retry and recheck actions", async () => {
+  write = failure("INTERNAL_SERVER_ERROR", 500);
+  await show();
+  await click("解除引用");
+  await click("确认解绑");
+  expect(host.textContent).toContain("未能确认解绑结果，原始公共资产未受影响");
+  expect(button("重新核对").disabled).toBe(false);
+  expect(button("重试解绑").disabled).toBe(false);
+
+  write = Response.json({ json: { removed: true } });
+  page = empty;
+  const retry = button("重试解绑");
+  await act(async () => {
+    retry.click();
+    retry.click();
+  });
+  await settle();
+  expect(writes()).toHaveLength(2);
+  expect(host.textContent).not.toContain("未能确认解绑结果");
+  expect(host.textContent).toContain("已处理解绑请求，仅解除当前引用或订阅，不影响原始公共资产。");
+
+  page = first;
+  await click("刷新引用");
+  write = failure("INTERNAL_SERVER_ERROR", 500);
+  await click("解除引用");
+  await click("确认解绑");
+  expect(host.textContent).toContain("未能确认解绑结果");
+  const countBeforeRecheck = writes().length;
+  await click("重新核对");
+  expect(writes()).toHaveLength(countBeforeRecheck);
+  expect(host.textContent).not.toContain("未能确认解绑结果");
+  expect(host.textContent).toContain(bookmark.title);
 });
