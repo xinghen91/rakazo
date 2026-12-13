@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
 import { importExportRpc } from "@rakazo/contracts";
+import { deferred } from "@rakazo/core/test-async";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
@@ -205,6 +206,18 @@ interface MockLinkRow {
   fromTicketId: string;
   toTicketId: string;
   kind: string;
+}
+
+interface MockImportBatchRow {
+  id: string;
+  spaceId: string;
+  requestId: string | null;
+  actorUserId: string;
+  schemaVersion: string;
+  status: string;
+  record: unknown;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 function createFakePrismaDb() {
@@ -450,10 +463,12 @@ function createFakePrismaDb() {
       },
     ] as MockLinkRow[],
     threads: [] as MockThreadRow[],
+    importBatches: [] as MockImportBatchRow[],
   };
 
   let failTicketSourceKeyOnce: string | null = null;
   let attachmentFailuresRemaining = 0;
+  let beforeImportBatchCreate: ((data: MockImportBatchRow) => Promise<void>) | null = null;
 
   const prisma = {
     spaceMember: {
@@ -813,6 +828,64 @@ function createFakePrismaDb() {
         return create;
       },
     },
+    importBatch: {
+      findFirst: async ({
+        where,
+      }: {
+        where: { id?: string; spaceId: string; requestId?: string | null };
+      }) => {
+        const match = state.importBatches.find((row) => {
+          if (row.spaceId !== where.spaceId) return false;
+          if (where.id !== undefined && row.id !== where.id) return false;
+          if (where.requestId !== undefined && row.requestId !== where.requestId) return false;
+          return true;
+        });
+        return match ? structuredClone(match) : null;
+      },
+      create: async ({ data }: { data: MockImportBatchRow }) => {
+        if (beforeImportBatchCreate) {
+          await beforeImportBatchCreate(data);
+        }
+        if (state.importBatches.some((row) => row.id === data.id)) {
+          throw Object.assign(new Error("Unique constraint failed on import_batches.id"), {
+            code: "P2002",
+          });
+        }
+        if (
+          data.requestId !== null &&
+          state.importBatches.some(
+            (row) => row.spaceId === data.spaceId && row.requestId === data.requestId,
+          )
+        ) {
+          throw Object.assign(
+            new Error("Unique constraint failed on import_batches(spaceId, requestId)"),
+            { code: "P2002" },
+          );
+        }
+        const stored = structuredClone(data);
+        state.importBatches.push(stored);
+        return structuredClone(stored);
+      },
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: Partial<MockImportBatchRow>;
+      }) => {
+        const row = state.importBatches.find((item) => item.id === where.id);
+        if (!row) {
+          throw Object.assign(new Error("Record not found"), { code: "P2025" });
+        }
+        Object.assign(row, structuredClone(data));
+        return structuredClone(row);
+      },
+      deleteMany: async () => {
+        const count = state.importBatches.length;
+        state.importBatches.length = 0;
+        return { count };
+      },
+    },
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
   } as unknown as PrismaClient;
 
@@ -826,15 +899,22 @@ function createFakePrismaDb() {
     failNextAttachmentWrites: (count: number) => {
       attachmentFailuresRemaining = count;
     },
+    setBeforeImportBatchCreate: (hook: ((data: MockImportBatchRow) => Promise<void>) | null) => {
+      beforeImportBatchCreate = hook;
+    },
   };
 }
 
 function createHarness(options?: {
   tenantActorOverride?: Actor | null;
   skipTenantScope?: boolean;
+  usePrismaBatchRepository?: boolean;
+  db?: ReturnType<typeof createFakePrismaDb>;
 }) {
-  const db = createFakePrismaDb();
-  const batchRepository = createInMemoryBatchRepository();
+  const db = options?.db ?? createFakePrismaDb();
+  const batchRepository = options?.usePrismaBatchRepository
+    ? undefined
+    : createInMemoryBatchRepository();
   let tick = 0;
   const now = () => `2026-12-13T10:00:0${tick++}Z`;
 
@@ -856,7 +936,7 @@ function createHarness(options?: {
         deps,
         authed: authed as unknown as RouterContext["authed"],
       } as unknown as RouterContext,
-      { batchRepository, now },
+      { ...(batchRepository ? { batchRepository } : {}), now },
     ),
   });
 
@@ -1313,5 +1393,93 @@ describe("importExportRoutes", () => {
         } as never),
       ),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("persists batches through the default Prisma repository across router restarts and retries", async () => {
+    const sharedDb = createFakePrismaDb();
+    const firstHarness = createHarness({ db: sharedDb, usePrismaBatchRepository: true });
+    const exportedA = await firstHarness.clientFor(spaceAOwner).importExport.exportBundle({
+      includeArchivedTickets: false,
+    });
+
+    sharedDb.failNextAttachmentWrites(1);
+    const firstExec = await firstHarness.clientFor(spaceBOrgAdmin).importExport.execute({
+      bundle: exportedA,
+      requestId: "req-persist-1",
+      conflictStrategy: "skip",
+    });
+    expect(firstExec.replayed).toBe(false);
+    expect(firstExec.batch.status).toBe("partial_failed");
+    expect(sharedDb.state.importBatches).toHaveLength(1);
+
+    // Rebuilding the router against the same DB simulates an API server restart.
+    const restartedHarness = createHarness({ db: sharedDb, usePrismaBatchRepository: true });
+    const restartedClient = restartedHarness.clientFor(spaceBOrgAdmin);
+
+    const readBack = await restartedClient.importExport.getBatch({
+      batchId: firstExec.batch.batchId,
+    });
+    expect(readBack.batchId).toBe(firstExec.batch.batchId);
+    expect(readBack.status).toBe("partial_failed");
+
+    const replayed = await restartedClient.importExport.execute({
+      bundle: exportedA,
+      requestId: "req-persist-1",
+      conflictStrategy: "skip",
+    });
+    expect(replayed.replayed).toBe(true);
+    expect(replayed.batch.batchId).toBe(firstExec.batch.batchId);
+    expect(sharedDb.state.importBatches).toHaveLength(1);
+
+    const retried = await restartedClient.importExport.retryBatch({
+      batchId: firstExec.batch.batchId,
+    });
+    expect(retried.retriedItemCount).toBe(1);
+    expect(retried.resolvedItemCount).toBe(1);
+    expect(retried.batch.status).toBe("completed");
+    expect(sharedDb.state.importBatches).toHaveLength(1);
+
+    const afterRetryRestart = createHarness({ db: sharedDb, usePrismaBatchRepository: true });
+    const finalRead = await afterRetryRestart.clientFor(spaceBOrgAdmin).importExport.getBatch({
+      batchId: firstExec.batch.batchId,
+    });
+    expect(finalRead.status).toBe("completed");
+    expect(finalRead.retryCount).toBe(1);
+  });
+
+  it("deduplicates concurrent execute requests with the same requestId and returns replayed=true to the loser", async () => {
+    const sharedDb = createFakePrismaDb();
+    const harness = createHarness({ db: sharedDb, usePrismaBatchRepository: true });
+    const exportedA = await harness.clientFor(spaceAOwner).importExport.exportBundle({
+      includeArchivedTickets: false,
+    });
+
+    const bothReachedCreate = deferred<void>();
+    let createCount = 0;
+    sharedDb.setBeforeImportBatchCreate(async () => {
+      createCount += 1;
+      if (createCount === 2) {
+        bothReachedCreate.resolve();
+      }
+      await bothReachedCreate.promise;
+    });
+
+    const targetClient = harness.clientFor(spaceBOwner);
+    const [res1, res2] = await Promise.all([
+      targetClient.importExport.execute({
+        bundle: exportedA,
+        requestId: "req-concurrent-1",
+        conflictStrategy: "skip",
+      }),
+      targetClient.importExport.execute({
+        bundle: exportedA,
+        requestId: "req-concurrent-1",
+        conflictStrategy: "skip",
+      }),
+    ]);
+
+    expect(sharedDb.state.importBatches).toHaveLength(1);
+    expect(res1.batch.batchId).toBe(res2.batch.batchId);
+    expect([res1.replayed, res2.replayed].sort()).toEqual([false, true]);
   });
 });

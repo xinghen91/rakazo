@@ -27,6 +27,7 @@ import {
   organizationRole,
 } from "@rakazo/db";
 import type { RouterContext } from "../routes/context.js";
+import { createPrismaBatchRepository } from "./prisma-batch-repository.js";
 import type { ImportBatchRepository, SpaceImportExportAccess } from "./prisma-store.js";
 import { createPrismaImportExportStore } from "./prisma-store.js";
 
@@ -82,31 +83,55 @@ export function createInMemoryBatchRepository(): ImportBatchRepository {
   const reqKey = (spaceId: string, requestId: string) => `${spaceId}:${requestId}`;
 
   return {
-    getBatch(spaceId, batchId) {
+    async getBatch(spaceId, batchId) {
       const record = byId.get(batchKey(spaceId, batchId));
       return record ? cloneBatch(record) : null;
     },
-    findBatchByRequestId(spaceId, requestId) {
+    async findBatchByRequestId(spaceId, requestId) {
       const id = byRequestId.get(reqKey(spaceId, requestId));
       if (!id) return null;
       const record = byId.get(batchKey(spaceId, id));
       return record ? cloneBatch(record) : null;
     },
-    saveBatch(batch) {
+    async saveBatch(batch, options) {
+      const mode = options?.mode ?? "upsert";
+      const key = batchKey(batch.spaceId, batch.batchId);
+      const existingById = byId.get(key);
+      if (existingById) {
+        if (mode === "create") {
+          return { batch: cloneBatch(existingById), replayed: true };
+        }
+        const copy = cloneBatch(batch);
+        byId.set(key, copy);
+        if (copy.requestId) {
+          byRequestId.set(reqKey(copy.spaceId, copy.requestId), copy.batchId);
+        }
+        return { batch: cloneBatch(copy), replayed: false };
+      }
+
+      if (batch.requestId) {
+        const existingId = byRequestId.get(reqKey(batch.spaceId, batch.requestId));
+        if (existingId) {
+          const existingByRequest = byId.get(batchKey(batch.spaceId, existingId));
+          if (existingByRequest) {
+            return { batch: cloneBatch(existingByRequest), replayed: true };
+          }
+        }
+      }
+
       const copy = cloneBatch(batch);
-      byId.set(batchKey(copy.spaceId, copy.batchId), copy);
+      byId.set(key, copy);
       if (copy.requestId) {
         byRequestId.set(reqKey(copy.spaceId, copy.requestId), copy.batchId);
       }
+      return { batch: cloneBatch(copy), replayed: false };
     },
-    clear() {
+    async clear() {
       byId.clear();
       byRequestId.clear();
     },
   };
 }
-
-const defaultBatchRepository = createInMemoryBatchRepository();
 
 function requireTenantScope(actor: Pick<Actor, "spaceId" | "userId">): void {
   const current = currentDbContext();
@@ -181,8 +206,19 @@ export function importExportRoutes(
   { deps, authed }: RouterContext,
   options: ImportExportRoutesOptions = {},
 ) {
-  const batchRepository = options.batchRepository ?? defaultBatchRepository;
-  const buildStore = (access: SpaceImportExportAccess, actor: Actor): ImportExportStore =>
+  let defaultPrismaBatchRepository: ImportBatchRepository | undefined;
+  const resolveBatchRepository = (): ImportBatchRepository => {
+    if (options.batchRepository) return options.batchRepository;
+    if (!defaultPrismaBatchRepository) {
+      defaultPrismaBatchRepository = createPrismaBatchRepository(deps.prisma);
+    }
+    return defaultPrismaBatchRepository;
+  };
+  const buildStore = (
+    access: SpaceImportExportAccess,
+    actor: Actor,
+    batchRepository: ImportBatchRepository = resolveBatchRepository(),
+  ): ImportExportStore =>
     options.createStore
       ? options.createStore({ prisma: deps.prisma, access, actor, batchRepository })
       : createPrismaImportExportStore({
@@ -289,7 +325,22 @@ export function importExportRoutes(
 
       execute: procedures.execute.handler(async ({ context, input }) => {
         const access = await requireImportExportManager(deps.prisma, context.actor);
-        const store = buildStore(access, context.actor);
+        const baseRepository = resolveBatchRepository();
+        let conflictReplayBatch: ImportBatchRecord | null = null;
+        const executeRepository: ImportBatchRepository = {
+          getBatch: (spaceId, batchId) => baseRepository.getBatch(spaceId, batchId),
+          findBatchByRequestId: (spaceId, requestId) =>
+            baseRepository.findBatchByRequestId(spaceId, requestId),
+          saveBatch: async (batch) => {
+            const saved = await baseRepository.saveBatch(batch, { mode: "create" });
+            if (saved.replayed) {
+              conflictReplayBatch = saved.batch;
+            }
+            return saved;
+          },
+          clear: () => baseRepository.clear(),
+        };
+        const store = buildStore(access, context.actor, executeRepository);
 
         let bundlePayload: unknown = input.bundle;
         if (input.csv !== undefined) {
@@ -314,7 +365,7 @@ export function importExportRoutes(
           );
         }
 
-        return executeImport(store, {
+        const executed = await executeImport(store, {
           spaceId: access.spaceId,
           actorUserId: context.actor.userId,
           bundle: bundlePayload,
@@ -323,12 +374,16 @@ export function importExportRoutes(
           conflictStrategy: input.conflictStrategy,
           now: nowIso(),
         });
+        if (!executed.replayed && conflictReplayBatch) {
+          return { batch: conflictReplayBatch, replayed: true };
+        }
+        return executed;
       }),
 
       getBatch: procedures.getBatch.handler(async ({ context, input }) => {
         const access = await resolveSpaceImportExportAccess(deps.prisma, context.actor);
         const store = buildStore(access, context.actor);
-        return getImportBatch(store, {
+        return await getImportBatch(store, {
           spaceId: access.spaceId,
           batchId: input.batchId,
         });
@@ -337,7 +392,7 @@ export function importExportRoutes(
       retryBatch: procedures.retryBatch.handler(async ({ context, input }) => {
         const access = await requireImportExportManager(deps.prisma, context.actor);
         const store = buildStore(access, context.actor);
-        return retryImportBatch(store, {
+        return await retryImportBatch(store, {
           spaceId: access.spaceId,
           batchId: input.batchId,
           actorUserId: context.actor.userId,

@@ -1,11 +1,6 @@
 import type { ImplementerInternalWithMiddlewares, ProcedureImplementer } from "@orpc/server";
 import type { Actor, learningRolloutRpc } from "@rakazo/contracts";
-import type {
-  ApprovedRevisionEntry,
-  EvolutionRolloutPlan,
-  RolloutCooldownEntry,
-  RolloutStage,
-} from "@rakazo/core";
+import type { ApprovedRevisionEntry, RolloutCooldownEntry } from "@rakazo/core";
 import {
   advanceRolloutStage,
   ClientError,
@@ -24,6 +19,19 @@ import {
   organizationRole,
 } from "@rakazo/db";
 import type { RouterContext } from "../routes/context.js";
+import type {
+  LearningRolloutRepository,
+  StoredRolloutRecord,
+} from "./rollout-prisma-repository.js";
+import {
+  createPrismaLearningRolloutRepository,
+  mergeRolloutCooldowns,
+  mergeRolloutRequestKeys,
+  sortStoredRolloutRecords,
+} from "./rollout-prisma-repository.js";
+
+export type { LearningRolloutRepository, StoredRolloutRecord };
+export { createPrismaLearningRolloutRepository };
 
 type RolloutAuthed =
   RouterContext["authed"]["learning"]["get"] extends ProcedureImplementer<
@@ -46,37 +54,6 @@ type SpaceRolloutAccess = {
   organizationId: string;
   isManager: boolean;
 };
-
-interface StoredRolloutRecord {
-  organizationId: string;
-  spaceId: string;
-  plan: EvolutionRolloutPlan;
-  baseline: ApprovedRevisionEntry;
-  candidate: ApprovedRevisionEntry;
-  approvedHistory: ApprovedRevisionEntry[];
-}
-
-interface LearningRolloutRepository {
-  getPlan(query: {
-    organizationId: string;
-    rolloutId: string;
-  }): Promise<StoredRolloutRecord | null>;
-  savePlan(record: StoredRolloutRecord): Promise<void>;
-  listPlans(query: {
-    organizationId: string;
-    assetKey?: string;
-    stage?: RolloutStage;
-  }): Promise<StoredRolloutRecord[]>;
-  listCooldowns(query: {
-    organizationId: string;
-    assetKey?: string;
-  }): Promise<RolloutCooldownEntry[]>;
-  saveCooldowns(query: {
-    organizationId: string;
-    assetKey: string;
-    cooldowns: readonly RolloutCooldownEntry[];
-  }): Promise<void>;
-}
 
 interface LearningRolloutRoutesOptions {
   repository?: LearningRolloutRepository;
@@ -152,28 +129,8 @@ async function requireRolloutManager(
   return access;
 }
 
-function planStoreKey(organizationId: string, rolloutId: string): string {
-  return JSON.stringify([organizationId, rolloutId]);
-}
-
 function cooldownStoreKey(organizationId: string, assetKey: string): string {
   return JSON.stringify([organizationId, assetKey]);
-}
-
-function mergeCooldowns(
-  existing: readonly RolloutCooldownEntry[],
-  incoming: readonly RolloutCooldownEntry[],
-): RolloutCooldownEntry[] {
-  const byRevision = new Map<string, RolloutCooldownEntry>();
-  for (const entry of [...existing, ...incoming]) {
-    const prior = byRevision.get(entry.revisionId);
-    if (!prior || Date.parse(entry.cooldownUntil) >= Date.parse(prior.cooldownUntil)) {
-      byRevision.set(entry.revisionId, structuredClone(entry));
-    }
-  }
-  return [...byRevision.values()].sort((left, right) =>
-    left.revisionId.localeCompare(right.revisionId),
-  );
 }
 
 function mergeApprovedHistory(
@@ -199,15 +156,54 @@ export function createInMemoryLearningRolloutRepository(): LearningRolloutReposi
 
   return {
     async getPlan(query) {
-      const found = plans.get(planStoreKey(query.organizationId, query.rolloutId));
-      return found ? structuredClone(found) : null;
+      const found = plans.get(query.rolloutId);
+      if (!found || found.organizationId !== query.organizationId) return null;
+      return structuredClone(found);
     },
 
-    async savePlan(record) {
-      plans.set(
-        planStoreKey(record.organizationId, record.plan.rolloutId),
-        structuredClone(record),
+    async savePlan(record, options) {
+      const rolloutId = record.plan.rolloutId;
+      const existing = plans.get(rolloutId);
+      const incomingRequestKey = options?.requestKey;
+      const expectedRevision = options?.expectedRevision;
+
+      if (existing) {
+        if (existing.organizationId !== record.organizationId) {
+          throw new ClientError(
+            "CONFLICT",
+            "A rollout plan with this rolloutId already exists.",
+            "ROLLOUT_ALREADY_EXISTS",
+          );
+        }
+        if (incomingRequestKey && existing.plan.processedRequestKeys.includes(incomingRequestKey)) {
+          return { record: structuredClone(existing), idempotent: true };
+        }
+        if (expectedRevision === undefined) {
+          throw new ClientError(
+            "CONFLICT",
+            "A rollout plan with this rolloutId already exists.",
+            "ROLLOUT_ALREADY_EXISTS",
+          );
+        }
+        if (existing.plan.revision !== expectedRevision) {
+          throw new ClientError(
+            "CONFLICT",
+            `Stale rollout revision: expected ${expectedRevision}, actual ${existing.plan.revision}.`,
+            "STALE_ROLLOUT_REVISION",
+          );
+        }
+      } else if (expectedRevision !== undefined) {
+        throw new ClientError("NOT_FOUND", "Rollout plan was not found.", "ROLLOUT_NOT_FOUND");
+      }
+
+      const nextRecord = structuredClone(record);
+      nextRecord.plan.processedRequestKeys = mergeRolloutRequestKeys(
+        existing?.plan.processedRequestKeys,
+        nextRecord.plan.processedRequestKeys,
+        incomingRequestKey ? [incomingRequestKey] : undefined,
       );
+      plans.set(rolloutId, structuredClone(nextRecord));
+      return { record: nextRecord, idempotent: false };
     },
 
     async listPlans(query) {
@@ -218,11 +214,7 @@ export function createInMemoryLearningRolloutRepository(): LearningRolloutReposi
         if (query.stage && record.plan.stage !== query.stage) continue;
         matched.push(structuredClone(record));
       }
-      return matched.sort(
-        (left, right) =>
-          right.plan.updatedAt.localeCompare(left.plan.updatedAt) ||
-          left.plan.rolloutId.localeCompare(right.plan.rolloutId),
-      );
+      return sortStoredRolloutRecords(matched);
     },
 
     async listCooldowns(query) {
@@ -233,7 +225,7 @@ export function createInMemoryLearningRolloutRepository(): LearningRolloutReposi
       let merged: RolloutCooldownEntry[] = [];
       for (const bucket of cooldownsByAsset.values()) {
         if (bucket.organizationId !== query.organizationId) continue;
-        merged = mergeCooldowns(merged, bucket.entries);
+        merged = mergeRolloutCooldowns(merged, bucket.entries);
       }
       return merged;
     },
@@ -244,19 +236,23 @@ export function createInMemoryLearningRolloutRepository(): LearningRolloutReposi
       cooldownsByAsset.set(key, {
         organizationId: query.organizationId,
         assetKey: query.assetKey,
-        entries: mergeCooldowns(existing, query.cooldowns),
+        entries: mergeRolloutCooldowns(existing, query.cooldowns),
       });
     },
   };
 }
 
-const defaultRolloutRepository = createInMemoryLearningRolloutRepository();
-
 export function learningRolloutRoutes(
   { deps, authed }: RouterContext,
   options?: LearningRolloutRoutesOptions,
 ) {
-  const repository = options?.repository ?? defaultRolloutRepository;
+  let cachedRepository: LearningRolloutRepository | undefined = options?.repository;
+  function getRepository(): LearningRolloutRepository {
+    if (!cachedRepository) {
+      cachedRepository = createPrismaLearningRolloutRepository(deps.prisma);
+    }
+    return cachedRepository;
+  }
   const now = options?.now ?? (() => new Date().toISOString());
   const procedures = (authed as RouterContext["authed"] & RolloutAuthed).learningRollout;
 
@@ -264,7 +260,7 @@ export function learningRolloutRoutes(
     organizationId: string,
     rolloutId: string,
   ): Promise<StoredRolloutRecord> {
-    const record = await repository.getPlan({ organizationId, rolloutId });
+    const record = await getRepository().getPlan({ organizationId, rolloutId });
     if (!record) {
       throw new ClientError("NOT_FOUND", "Rollout plan was not found.", "ROLLOUT_NOT_FOUND");
     }
@@ -275,6 +271,7 @@ export function learningRolloutRoutes(
     learningRollout: {
       createPlan: procedures.createPlan.handler(async ({ context, input }) => {
         const access = await requireRolloutManager(deps.prisma, context.actor);
+        const repository = getRepository();
         const existing = await repository.getPlan({
           organizationId: access.organizationId,
           rolloutId: input.rolloutId,
@@ -310,19 +307,23 @@ export function learningRolloutRoutes(
           requestKey: input.requestKey,
           now: timestamp,
         });
-        await repository.savePlan({
-          organizationId: access.organizationId,
-          spaceId: access.spaceId,
-          plan,
-          baseline: input.baseline,
-          candidate: input.candidate,
-          approvedHistory: [input.baseline, input.candidate],
-        });
-        return { plan, idempotent: false };
+        const saved = await repository.savePlan(
+          {
+            organizationId: access.organizationId,
+            spaceId: access.spaceId,
+            plan,
+            baseline: input.baseline,
+            candidate: input.candidate,
+            approvedHistory: [input.baseline, input.candidate],
+          },
+          { requestKey: input.requestKey },
+        );
+        return { plan: saved.record.plan, idempotent: saved.idempotent };
       }),
 
       startCanary: procedures.startCanary.handler(async ({ context, input }) => {
         const access = await requireRolloutManager(deps.prisma, context.actor);
+        const repository = getRepository();
         const stored = await loadRecord(access.organizationId, input.rolloutId);
         const latestCooldowns = await repository.listCooldowns({
           organizationId: access.organizationId,
@@ -332,7 +333,10 @@ export function learningRolloutRoutes(
         const result = startCanaryRollout({
           plan: {
             ...stored.plan,
-            rollbackCooldowns: mergeCooldowns(stored.plan.rollbackCooldowns, latestCooldowns),
+            rollbackCooldowns: mergeRolloutCooldowns(
+              stored.plan.rollbackCooldowns,
+              latestCooldowns,
+            ),
           },
           expectedRevision: input.expectedRevision,
           candidate,
@@ -342,18 +346,23 @@ export function learningRolloutRoutes(
           now: input.now ?? now(),
         });
         if (!result.idempotent) {
-          await repository.savePlan({
-            ...stored,
-            candidate,
-            approvedHistory: mergeApprovedHistory(stored.approvedHistory, [candidate]),
-            plan: result.plan,
-          });
+          const saved = await repository.savePlan(
+            {
+              ...stored,
+              candidate,
+              approvedHistory: mergeApprovedHistory(stored.approvedHistory, [candidate]),
+              plan: result.plan,
+            },
+            { requestKey: input.requestKey, expectedRevision: input.expectedRevision },
+          );
+          return { plan: saved.record.plan, idempotent: saved.idempotent };
         }
         return result;
       }),
 
       advance: procedures.advance.handler(async ({ context, input }) => {
         const access = await requireRolloutManager(deps.prisma, context.actor);
+        const repository = getRepository();
         const stored = await loadRecord(access.organizationId, input.rolloutId);
         const candidate = input.candidate ?? stored.candidate;
         const approvedHistory = mergeApprovedHistory(stored.approvedHistory, input.approvedHistory);
@@ -368,25 +377,30 @@ export function learningRolloutRoutes(
           now: input.now ?? now(),
         });
         if (!result.idempotent) {
-          await repository.savePlan({
-            ...stored,
-            candidate,
-            approvedHistory,
-            plan: result.plan,
-          });
-          if (result.plan.rollbackCooldowns.length > 0) {
+          const saved = await repository.savePlan(
+            {
+              ...stored,
+              candidate,
+              approvedHistory,
+              plan: result.plan,
+            },
+            { requestKey: input.requestKey, expectedRevision: input.expectedRevision },
+          );
+          if (!saved.idempotent && saved.record.plan.rollbackCooldowns.length > 0) {
             await repository.saveCooldowns({
               organizationId: access.organizationId,
-              assetKey: result.plan.assetKey,
-              cooldowns: result.plan.rollbackCooldowns,
+              assetKey: saved.record.plan.assetKey,
+              cooldowns: saved.record.plan.rollbackCooldowns,
             });
           }
+          return { plan: saved.record.plan, idempotent: saved.idempotent };
         }
         return result;
       }),
 
       rollback: procedures.rollback.handler(async ({ context, input }) => {
         const access = await requireRolloutManager(deps.prisma, context.actor);
+        const repository = getRepository();
         const stored = await loadRecord(access.organizationId, input.rolloutId);
         const approvedHistory = mergeApprovedHistory(stored.approvedHistory, input.approvedHistory);
         const result = rollbackRollout({
@@ -400,24 +414,29 @@ export function learningRolloutRoutes(
           now: input.now ?? now(),
         });
         if (!result.idempotent) {
-          await repository.savePlan({
-            ...stored,
-            approvedHistory,
-            plan: result.plan,
-          });
-          if (result.plan.rollbackCooldowns.length > 0) {
+          const saved = await repository.savePlan(
+            {
+              ...stored,
+              approvedHistory,
+              plan: result.plan,
+            },
+            { requestKey: input.requestKey, expectedRevision: input.expectedRevision },
+          );
+          if (!saved.idempotent && saved.record.plan.rollbackCooldowns.length > 0) {
             await repository.saveCooldowns({
               organizationId: access.organizationId,
-              assetKey: result.plan.assetKey,
-              cooldowns: result.plan.rollbackCooldowns,
+              assetKey: saved.record.plan.assetKey,
+              cooldowns: saved.record.plan.rollbackCooldowns,
             });
           }
+          return { plan: saved.record.plan, idempotent: saved.idempotent };
         }
         return result;
       }),
 
       reevaluateTarget: procedures.reevaluateTarget.handler(async ({ context, input }) => {
         const access = await requireRolloutManager(deps.prisma, context.actor);
+        const repository = getRepository();
         const stored = await loadRecord(access.organizationId, input.rolloutId);
         const candidate = input.candidate ?? stored.candidate;
         const result = reevaluateRolloutTarget({
@@ -431,17 +450,22 @@ export function learningRolloutRoutes(
           now: input.now ?? now(),
         });
         if (!result.idempotent) {
-          await repository.savePlan({
-            ...stored,
-            candidate,
-            plan: result.plan,
-          });
+          const saved = await repository.savePlan(
+            {
+              ...stored,
+              candidate,
+              plan: result.plan,
+            },
+            { requestKey: input.requestKey, expectedRevision: input.expectedRevision },
+          );
+          return { plan: saved.record.plan, idempotent: saved.idempotent };
         }
         return result;
       }),
 
       listPlans: procedures.listPlans.handler(async ({ context, input }) => {
         const access = await resolveSpaceRolloutAccess(deps.prisma, context.actor);
+        const repository = getRepository();
         const timestamp = input.now ?? now();
         const records = await repository.listPlans({
           organizationId: access.organizationId,

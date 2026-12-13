@@ -11,6 +11,7 @@ import { IsolationError } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import type { RouterContext } from "../routes/context.js";
 import { asTenant } from "../routes/context.js";
+import type { LearningRolloutPrismaClient } from "./rollout-prisma-repository.js";
 import {
   createInMemoryLearningRolloutRepository,
   learningRolloutRoutes,
@@ -165,6 +166,8 @@ function createHarness(options?: {
   tenantActorOverride?: Actor | null;
   skipTenantScope?: boolean;
   now?: () => string;
+  useDefaultPrismaRepository?: boolean;
+  prismaRolloutClient?: LearningRolloutPrismaClient;
 }) {
   const memberships: Record<string, MembershipRecord> = options?.memberships ?? {
     [`${spaceOwnerActor.spaceId}:${spaceOwnerActor.userId}`]: {
@@ -213,10 +216,13 @@ function createHarness(options?: {
   const deps = {
     prisma: {
       spaceMember: { findFirst },
+      ...(options?.prismaRolloutClient ?? {}),
     } as unknown as PrismaClient,
   } as unknown as RouterContext["deps"];
 
-  const repository = createInMemoryLearningRolloutRepository();
+  const repository = options?.useDefaultPrismaRepository
+    ? undefined
+    : createInMemoryLearningRolloutRepository();
   const os = implement(learningRolloutRpc).$context<{ actor: Actor | null }>();
   const authed = os.use(async ({ context, next }) => {
     const actor = context.actor;
@@ -235,7 +241,7 @@ function createHarness(options?: {
         authed: authed as unknown as RouterContext["authed"],
       } as unknown as RouterContext,
       {
-        repository,
+        ...(repository ? { repository } : {}),
         now: options?.now ?? (() => "2026-12-13T00:00:00.000Z"),
       },
     ),
@@ -753,5 +759,266 @@ describe("learningRolloutRoutes", () => {
     await expect(
       mismatchedHarness.clientFor(spaceOwnerActor).learningRollout.listPlans({}),
     ).rejects.toBeInstanceOf(IsolationError);
+  });
+
+  it("lazily wires Prisma persistence by default, survives simulated restart with cooldowns, and replays requestKeys idempotently", async () => {
+    type PlanRow = {
+      id: string;
+      organizationId: string;
+      spaceId: string;
+      assetKey: string;
+      stage: string;
+      record: unknown;
+      requestKeys: unknown;
+      createdAt: Date;
+      updatedAt: Date;
+    };
+    type CooldownRow = {
+      organizationId: string;
+      assetKey: string;
+      cooldowns: unknown;
+      updatedAt: Date;
+    };
+    const plans = new Map<string, PlanRow>();
+    const cooldowns = new Map<string, CooldownRow>();
+    const cooldownKey = (orgId: string, assetKey: string) => JSON.stringify([orgId, assetKey]);
+    let planAccessCount = 0;
+
+    const buildPrismaRolloutClient = (): LearningRolloutPrismaClient => {
+      const tx = {
+        learningRolloutPlan: {
+          async findUnique({ where }: { where: { id: string } }) {
+            planAccessCount += 1;
+            const row = plans.get(where.id);
+            return row ? structuredClone(row) : null;
+          },
+          async findFirst({ where }: { where: { id: string; organizationId: string } }) {
+            planAccessCount += 1;
+            const row = plans.get(where.id);
+            if (!row || row.organizationId !== where.organizationId) return null;
+            return structuredClone(row);
+          },
+          async findMany({
+            where,
+          }: {
+            where: { organizationId: string; assetKey?: string; stage?: string };
+          }) {
+            planAccessCount += 1;
+            const result: PlanRow[] = [];
+            for (const row of plans.values()) {
+              if (row.organizationId !== where.organizationId) continue;
+              if (where.assetKey && row.assetKey !== where.assetKey) continue;
+              if (where.stage && row.stage !== where.stage) continue;
+              result.push(structuredClone(row));
+            }
+            return result;
+          },
+          async upsert({
+            where,
+            create,
+            update,
+          }: {
+            where: { id: string };
+            create: Omit<PlanRow, "createdAt" | "updatedAt"> & {
+              createdAt?: Date;
+              updatedAt?: Date;
+            };
+            update: Pick<PlanRow, "spaceId" | "assetKey" | "stage" | "record" | "requestKeys"> & {
+              updatedAt?: Date;
+            };
+          }) {
+            planAccessCount += 1;
+            const existing = plans.get(where.id);
+            const next: PlanRow = existing
+              ? {
+                  ...existing,
+                  ...update,
+                  record: structuredClone(update.record),
+                  requestKeys: structuredClone(update.requestKeys),
+                  updatedAt: update.updatedAt ?? new Date(),
+                }
+              : {
+                  ...create,
+                  record: structuredClone(create.record),
+                  requestKeys: structuredClone(create.requestKeys),
+                  createdAt: create.createdAt ?? new Date(),
+                  updatedAt: create.updatedAt ?? new Date(),
+                };
+            plans.set(where.id, next);
+            return structuredClone(next);
+          },
+        },
+        learningRolloutCooldown: {
+          async findUnique({
+            where,
+          }: {
+            where: { organizationId_assetKey: { organizationId: string; assetKey: string } };
+          }) {
+            const row = cooldowns.get(
+              cooldownKey(
+                where.organizationId_assetKey.organizationId,
+                where.organizationId_assetKey.assetKey,
+              ),
+            );
+            return row ? structuredClone(row) : null;
+          },
+          async findMany({ where }: { where: { organizationId: string } }) {
+            const result: CooldownRow[] = [];
+            for (const row of cooldowns.values()) {
+              if (row.organizationId !== where.organizationId) continue;
+              result.push(structuredClone(row));
+            }
+            return result;
+          },
+          async upsert({
+            where,
+            create,
+            update,
+          }: {
+            where: { organizationId_assetKey: { organizationId: string; assetKey: string } };
+            create: Omit<CooldownRow, "updatedAt"> & { updatedAt?: Date };
+            update: Pick<CooldownRow, "cooldowns"> & { updatedAt?: Date };
+          }) {
+            const key = cooldownKey(
+              where.organizationId_assetKey.organizationId,
+              where.organizationId_assetKey.assetKey,
+            );
+            const existing = cooldowns.get(key);
+            const next: CooldownRow = existing
+              ? {
+                  ...existing,
+                  cooldowns: structuredClone(update.cooldowns),
+                  updatedAt: update.updatedAt ?? new Date(),
+                }
+              : {
+                  ...create,
+                  cooldowns: structuredClone(create.cooldowns),
+                  updatedAt: create.updatedAt ?? new Date(),
+                };
+            cooldowns.set(key, next);
+            return structuredClone(next);
+          },
+        },
+      };
+      return {
+        ...tx,
+        async $transaction<T>(fn: (inner: typeof tx) => Promise<T>): Promise<T> {
+          return fn(tx);
+        },
+      };
+    };
+
+    // Constructing routes does not touch Prisma eagerly.
+    const firstProcess = createHarness({
+      useDefaultPrismaRepository: true,
+      prismaRolloutClient: buildPrismaRolloutClient(),
+    });
+    expect(planAccessCount).toBe(0);
+
+    const ownerBeforeRestart = firstProcess.clientFor(spaceOwnerActor);
+    const baseline = makeRevision("rev-persist-v1");
+    const candidate = makeRevision("rev-persist-v2", { baseRevisionId: "rev-persist-v1" });
+    const targets: RpcTargetBinding[] = [
+      {
+        bindingId: "bind-persist-pilot",
+        spaceId: "space-pilot",
+        currentRevisionId: "rev-persist-v1",
+        policy: "auto_compatible",
+      },
+      {
+        bindingId: "bind-persist-pin",
+        spaceId: "space-pilot",
+        currentRevisionId: "rev-persist-v1",
+        policy: "pin",
+      },
+    ];
+
+    await ownerBeforeRestart.learningRollout.createPlan({
+      rolloutId: "rollout-restart-1",
+      baseline,
+      candidate,
+      targets,
+      canarySpaceIds: ["space-pilot"],
+      requestKey: "req-restart-create",
+      now: "2026-12-13T00:00:00.000Z",
+    });
+    await ownerBeforeRestart.learningRollout.startCanary({
+      rolloutId: "rollout-restart-1",
+      expectedRevision: 1,
+      requestKey: "req-restart-canary",
+      now: "2026-12-13T00:05:00.000Z",
+    });
+    const rolledBack = await ownerBeforeRestart.learningRollout.rollback({
+      rolloutId: "rollout-restart-1",
+      expectedRevision: 2,
+      targetRevisionId: "rev-persist-v1",
+      reason: "Manual rollback prior to restart",
+      requestKey: "req-restart-rollback",
+      now: "2026-12-13T00:10:00.000Z",
+    });
+    expect(rolledBack.plan.stage).toBe("rolled_back");
+    expect(rolledBack.plan.revision).toBe(3);
+
+    // Simulate a fresh server process with a new route tree and Prisma client backed by the same DB.
+    const restartedProcess = createHarness({
+      useDefaultPrismaRepository: true,
+      prismaRolloutClient: buildPrismaRolloutClient(),
+    });
+    const ownerAfterRestart = restartedProcess.clientFor(spaceOwnerActor);
+
+    const listed = await ownerAfterRestart.learningRollout.listPlans({
+      assetKey: "skill:inventory.availability",
+      stage: "rolled_back",
+      now: "2026-12-13T01:00:00.000Z",
+    });
+    expect(listed.plans.map((plan) => plan.rolloutId)).toEqual(["rollout-restart-1"]);
+    expect(listed.activeCooldowns.map((entry) => entry.revisionId)).toEqual(["rev-persist-v2"]);
+
+    const filteredEmpty = await ownerAfterRestart.learningRollout.listPlans({
+      assetKey: "skill:inventory.availability",
+      stage: "canary",
+      now: "2026-12-13T01:00:00.000Z",
+    });
+    expect(filteredEmpty.plans).toEqual([]);
+
+    // Replaying previously committed requestKeys after restart returns idempotent results without mutation.
+    const replayedCreate = await ownerAfterRestart.learningRollout.createPlan({
+      rolloutId: "rollout-restart-1",
+      baseline,
+      candidate,
+      targets,
+      canarySpaceIds: ["space-pilot"],
+      requestKey: "req-restart-create",
+      now: "2026-12-13T01:05:00.000Z",
+    });
+    expect(replayedCreate.idempotent).toBe(true);
+    expect(replayedCreate.plan.revision).toBe(3);
+
+    const replayedRollback = await ownerAfterRestart.learningRollout.rollback({
+      rolloutId: "rollout-restart-1",
+      expectedRevision: 2,
+      targetRevisionId: "rev-persist-v1",
+      reason: "Manual rollback prior to restart",
+      requestKey: "req-restart-rollback",
+      now: "2026-12-13T01:06:00.000Z",
+    });
+    expect(replayedRollback.idempotent).toBe(true);
+    expect(replayedRollback.plan.revision).toBe(3);
+    expect(replayedRollback.plan.history).toHaveLength(rolledBack.plan.history.length);
+
+    // Persisted cooldown continues to block re-promoting the rolled-back revision after restart.
+    await expectClientErrorCode(
+      ownerAfterRestart.learningRollout.createPlan({
+        rolloutId: "rollout-restart-retry",
+        baseline,
+        candidate,
+        targets,
+        canarySpaceIds: ["space-pilot"],
+        requestKey: "req-restart-retry",
+        now: "2026-12-13T01:10:00.000Z",
+      }),
+      "ROLLOUT_COOLDOWN_ACTIVE",
+      "CONFLICT",
+    );
   });
 });

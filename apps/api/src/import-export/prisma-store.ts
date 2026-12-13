@@ -29,11 +29,20 @@ export interface SpaceImportExportAccess {
   isManager: boolean;
 }
 
+export interface SaveBatchOptions {
+  mode?: "create" | "upsert";
+}
+
+export interface SaveBatchResult {
+  batch: ImportBatchRecord;
+  replayed: boolean;
+}
+
 export interface ImportBatchRepository {
-  getBatch(spaceId: string, batchId: string): ImportBatchRecord | null;
-  findBatchByRequestId(spaceId: string, requestId: string): ImportBatchRecord | null;
-  saveBatch(batch: ImportBatchRecord): void;
-  clear(): void;
+  getBatch(spaceId: string, batchId: string): Promise<ImportBatchRecord | null>;
+  findBatchByRequestId(spaceId: string, requestId: string): Promise<ImportBatchRecord | null>;
+  saveBatch(batch: ImportBatchRecord, options?: SaveBatchOptions): Promise<SaveBatchResult>;
+  clear(): Promise<void>;
 }
 
 export function createPrismaImportExportStore(params: {
@@ -606,15 +615,15 @@ export function createPrismaImportExportStore(params: {
     },
 
     async getBatch(spaceId, batchId) {
-      return batchRepository.getBatch(spaceId, batchId);
+      return await batchRepository.getBatch(spaceId, batchId);
     },
 
     async findBatchByRequestId(spaceId, requestId) {
-      return batchRepository.findBatchByRequestId(spaceId, requestId);
+      return await batchRepository.findBatchByRequestId(spaceId, requestId);
     },
 
     async saveBatch(batch) {
-      batchRepository.saveBatch(batch);
+      await batchRepository.saveBatch(batch);
     },
   };
 }

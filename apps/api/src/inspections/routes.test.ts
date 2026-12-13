@@ -454,7 +454,7 @@ describe("inspectionRoutes", () => {
     ]);
   });
 
-  it("rejects stale scope revisions and unverified finding closures, and shares the default singleton repository", async () => {
+  it("rejects stale scope revisions and unverified finding closures, and shares persistence across routes using the same prisma client", async () => {
     const fixture = baseFixture();
     const isolated = mountRoutes(fixture, { repository: createInMemoryInspectionRepository() });
     const owner = makeActor("owner-1", "space-a");
@@ -483,8 +483,153 @@ describe("inspectionRoutes", () => {
       ],
     };
     const singletonOwner = makeActor("owner-s", uniqueSpace);
-    const writerApi = mountRoutes(singletonFixture);
-    const readerApi = mountRoutes(singletonFixture);
+    const snapshotRows = new Map<
+      string,
+      {
+        id: string;
+        organizationId: string;
+        spaceId: string | null;
+        record: unknown;
+        createdAt: Date;
+      }
+    >();
+    const factRows = new Map<
+      string,
+      { snapshotId: string; organizationId: string; spaceId: string | null; facts: unknown }
+    >();
+    const findingRows = new Map<
+      string,
+      { id: string; organizationId: string; key: string; spaceId: string | null; record: unknown }
+    >();
+    const sharedPrisma = {
+      ...createFakePrisma(singletonFixture),
+      inspectionSnapshot: {
+        async findUnique(args: { where: { id: string } }) {
+          return snapshotRows.get(args.where.id) ?? null;
+        },
+        async findMany(args: { where: { organizationId: string } }) {
+          return [...snapshotRows.values()].filter(
+            (row) => row.organizationId === args.where.organizationId,
+          );
+        },
+        async upsert(args: {
+          where: { id: string };
+          create: {
+            id: string;
+            organizationId: string;
+            spaceId: string | null;
+            record: unknown;
+            createdAt: Date;
+          };
+          update: {
+            organizationId: string;
+            spaceId: string | null;
+            record: unknown;
+            createdAt: Date;
+          };
+        }) {
+          const row = { ...args.create, ...args.update };
+          snapshotRows.set(args.where.id, row);
+          return row;
+        },
+      },
+      inspectionFact: {
+        async findMany(args: { where: { organizationId: string; snapshotId?: { in: string[] } } }) {
+          const allowed = args.where.snapshotId ? new Set(args.where.snapshotId.in) : null;
+          return [...factRows.values()].filter(
+            (row) =>
+              row.organizationId === args.where.organizationId &&
+              (!allowed || allowed.has(row.snapshotId)),
+          );
+        },
+        async upsert(args: {
+          where: { snapshotId: string };
+          create: {
+            snapshotId: string;
+            organizationId: string;
+            spaceId: string | null;
+            facts: unknown;
+          };
+          update: { organizationId: string; spaceId: string | null; facts: unknown };
+        }) {
+          if (!snapshotRows.has(args.where.snapshotId)) {
+            throw new Error(`Missing parent snapshot ${args.where.snapshotId}`);
+          }
+          const row = { ...args.create, ...args.update };
+          factRows.set(args.where.snapshotId, row);
+          return row;
+        },
+      },
+      inspectionFinding: {
+        async findUnique(args: {
+          where: { organizationId_key: { organizationId: string; key: string } };
+        }) {
+          const { organizationId, key } = args.where.organizationId_key;
+          return findingRows.get(`${organizationId}:${key}`) ?? null;
+        },
+        async findMany(args: { where: { organizationId: string; spaceId?: { in: string[] } } }) {
+          const allowed = args.where.spaceId ? new Set(args.where.spaceId.in) : null;
+          return [...findingRows.values()].filter(
+            (row) =>
+              row.organizationId === args.where.organizationId &&
+              (!allowed || (row.spaceId !== null && allowed.has(row.spaceId))),
+          );
+        },
+        async upsert(args: {
+          where: { organizationId_key: { organizationId: string; key: string } };
+          create: {
+            id: string;
+            organizationId: string;
+            key: string;
+            spaceId: string | null;
+            record: unknown;
+          };
+          update: { spaceId: string | null; record: unknown };
+        }) {
+          const { organizationId, key } = args.where.organizationId_key;
+          const row = { ...args.create, ...args.update };
+          findingRows.set(`${organizationId}:${key}`, row);
+          return row;
+        },
+      },
+    };
+    const mountWithSharedPrisma = () => {
+      const ctx = {
+        deps: { prisma: sharedPrisma },
+        authed: {
+          inspections: {
+            suggestMetrics: createProcedureStub(),
+            run: createProcedureStub(),
+            listSnapshots: createProcedureStub(),
+            getSnapshot: createProcedureStub(),
+            drillMetric: createProcedureStub(),
+            listFindings: createProcedureStub(),
+            transitionFinding: createProcedureStub(),
+            verifyFinding: createProcedureStub(),
+          },
+        },
+      } as unknown as RouterContext;
+      const mounted = inspectionRoutes(ctx);
+      return {
+        run: (actor: Actor, input: RpcInput<"inspections/run">) =>
+          (mounted.inspections.run as unknown as HandlerFn<unknown, RpcOutput<"inspections/run">>)({
+            context: { actor },
+            input,
+          }),
+        getSnapshot: (actor: Actor, input: RpcInput<"inspections/getSnapshot">) =>
+          (
+            mounted.inspections.getSnapshot as unknown as HandlerFn<
+              unknown,
+              RpcOutput<"inspections/getSnapshot">
+            >
+          )({
+            context: { actor },
+            input,
+          }),
+      };
+    };
+    const writerApi = mountWithSharedPrisma();
+    const readerApi = mountWithSharedPrisma();
     const created = await writerApi.run(singletonOwner, {
       useSyntheticDemo: true,
       source: "ticket",

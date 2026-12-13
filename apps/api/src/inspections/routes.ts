@@ -21,10 +21,8 @@ import type {
   StoredInspectionSnapshot,
   SuggestMetricsForScopeResult,
 } from "./inspection-service.js";
-import {
-  createInMemoryInspectionRepository,
-  createInspectionService,
-} from "./inspection-service.js";
+import { createInspectionService } from "./inspection-service.js";
+import { createPrismaInspectionRepository } from "./prisma-repositories.js";
 
 type ScopedRequest = {
   spaceIds?: readonly string[];
@@ -159,8 +157,6 @@ interface InspectionRoutesOptions {
   createId?: () => string;
   now?: () => string;
 }
-
-const defaultInspectionRepository = createInMemoryInspectionRepository();
 
 function forbidden(message = "Inspection access is unavailable."): never {
   throw new InspectionError("FORBIDDEN", message);
@@ -624,7 +620,7 @@ export function inspectionRoutes(
   { deps, authed }: RouterContext,
   options: InspectionRoutesOptions = {},
 ) {
-  const repository = options.repository ?? defaultInspectionRepository;
+  const repository = options.repository ?? createPrismaInspectionRepository(deps.prisma);
   const service = createInspectionService({
     repository,
     createId: options.createId,

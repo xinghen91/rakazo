@@ -4985,3 +4985,95 @@ model MeetingCalendarBooking {
   @@index([sessionId])
   @@map("meeting_calendar_bookings")
 }
+
+model LearningRolloutPlan {
+  id             String   @id
+  organizationId String
+  spaceId        String?
+  assetKey       String
+  stage          String
+  record         Json
+  requestKeys    Json     @default("[]")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, assetKey])
+  @@index([organizationId, stage])
+  @@map("learning_rollout_plans")
+}
+
+model LearningRolloutCooldown {
+  organizationId String
+  assetKey       String
+  cooldowns      Json     @default("[]")
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, assetKey])
+  @@map("learning_rollout_cooldowns")
+}
+
+model ImportBatch {
+  id            String   @id
+  spaceId       String
+  requestId     String
+  actorUserId   String
+  schemaVersion String
+  status        String
+  record        Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([spaceId, requestId])
+  @@index([spaceId, createdAt])
+  @@map("import_batches")
+}
+
+model InspectionSnapshot {
+  id             String   @id
+  organizationId String
+  spaceId        String?
+  record         Json
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("inspection_snapshots")
+}
+
+model InspectionFact {
+  snapshotId     String  @id
+  organizationId String
+  spaceId        String?
+  facts          Json    @default("[]")
+
+  @@index([organizationId])
+  @@map("inspection_facts")
+}
+
+model InspectionFinding {
+  id             String   @id
+  organizationId String
+  key            String
+  spaceId        String?
+  record         Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, key])
+  @@index([organizationId, updatedAt])
+  @@map("inspection_findings")
+}
+
+model RemediationRecord {
+  id             String   @id
+  organizationId String
+  kind           String
+  spaceId        String?
+  dedupeKey      String
+  record         Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, kind, dedupeKey])
+  @@index([organizationId, kind])
+  @@map("remediation_records")
+}

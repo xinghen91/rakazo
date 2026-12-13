@@ -14,20 +14,18 @@ import type { PrismaClient } from "@rakazo/db";
 import { GUEST_ROLE, organizationRole } from "@rakazo/db";
 import type { RouterContext } from "../routes/context.js";
 import type { InspectionRepository, InspectionService } from "./inspection-service.js";
+import { createInspectionService } from "./inspection-service.js";
 import {
-  createInMemoryInspectionRepository,
-  createInspectionService,
-} from "./inspection-service.js";
+  createPrismaInspectionRepository,
+  createPrismaRemediationRepository,
+} from "./prisma-repositories.js";
 import {
   bindFactToScope,
   bindObjectToScope,
   buildSyntheticFacts,
 } from "./remediation-route-facts.js";
 import type { CreateRemediationTicketInput, RemediationRepository } from "./remediation-service.js";
-import {
-  createInMemoryRemediationRepository,
-  createRemediationService,
-} from "./remediation-service.js";
+import { createRemediationService } from "./remediation-service.js";
 
 type RemediationPrisma = Pick<PrismaClient, "space" | "member" | "spaceMember">;
 
@@ -47,9 +45,6 @@ interface InspectionRemediationRoutesOptions {
   createId?: () => string;
   now?: () => string;
 }
-
-const defaultRemediationRepository = createInMemoryRemediationRepository();
-const defaultInspectionRepository = createInMemoryInspectionRepository();
 
 function forbidden(message = "Inspection remediation access is unavailable."): never {
   throw new InspectionError("FORBIDDEN", message);
@@ -169,8 +164,9 @@ export function inspectionRemediationRoutes(
   { deps, authed }: RouterContext,
   options: InspectionRemediationRoutesOptions = {},
 ) {
-  const repository = options.repository ?? defaultRemediationRepository;
-  const inspectionRepository = options.inspectionRepository ?? defaultInspectionRepository;
+  const repository = options.repository ?? createPrismaRemediationRepository(deps.prisma);
+  const inspectionRepository =
+    options.inspectionRepository ?? createPrismaInspectionRepository(deps.prisma);
   const inspectionService =
     options.inspectionService ??
     createInspectionService({

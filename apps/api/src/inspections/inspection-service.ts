@@ -49,6 +49,7 @@ interface SnapshotSeriesQuery {
   source: InspectionSource;
   exampleOnly: boolean;
   spaceIds?: readonly string[];
+  snapshotId?: string;
 }
 
 interface SnapshotListQuery {
@@ -513,10 +514,6 @@ export function createInspectionService(deps: InspectionServiceDependencies): In
       ? compareSnapshots(previousForComparison.snapshot, snapshot)
       : null;
 
-    if (snapshot.connected) {
-      await repository.saveFacts(series, effectiveFacts);
-    }
-
     const record: StoredInspectionSnapshot = {
       id: createId(),
       snapshot,
@@ -525,6 +522,10 @@ export function createInspectionService(deps: InspectionServiceDependencies): In
       createdAt: now(),
     };
     await repository.saveSnapshot(record);
+
+    if (snapshot.connected) {
+      await repository.saveFacts({ ...series, snapshotId: record.id }, effectiveFacts);
+    }
 
     return {
       snapshotId: record.id,
