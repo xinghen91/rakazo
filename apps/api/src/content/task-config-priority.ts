@@ -1,11 +1,12 @@
-import type { Actor, OrgPriorityLevels } from "@rakazo/contracts";
+import type { Actor, OrgPriorityLevels, TicketPriority } from "@rakazo/contracts";
+import { coerceTicketPriority, TICKET_PRIORITIES } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { managedOrganizationId, runAsSystem } from "@rakazo/db";
 
 /** Full 5-level priority scale ordered from lowest to highest urgency. */
-export const TASK_PRIORITIES = ["lowest", "low", "normal", "high", "urgent"] as const;
-export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export const TASK_PRIORITIES = TICKET_PRIORITIES;
+export type TaskPriority = TicketPriority;
 
 export const FOUR_LEVEL_TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export const FIVE_LEVEL_TASK_PRIORITIES = TASK_PRIORITIES;
@@ -33,9 +34,7 @@ export function allowedPrioritiesForLevels(levels: OrgPriorityLevels): readonly 
  * Unknown or blank legacy values fall back to `normal`.
  */
 export function parseStoredTaskPriority(value: string | null | undefined): TaskPriority {
-  if (typeof value !== "string") return "normal";
-  const normalized = value.trim().toLowerCase();
-  return VALID_PRIORITIES.has(normalized) ? (normalized as TaskPriority) : "normal";
+  return coerceTicketPriority(value);
 }
 
 export function isLegacyLowestPriority(
@@ -128,7 +127,7 @@ export async function readOrganizationPriorityLevels(
     where: { id: spaceId },
     select: { organization: { select: { priorityLevels: true } } },
   });
-  return normalizeOrgPriorityLevels(space?.organization.priorityLevels);
+  return normalizeOrgPriorityLevels(space?.organization?.priorityLevels);
 }
 
 export async function validateTicketPriorityForSpace(

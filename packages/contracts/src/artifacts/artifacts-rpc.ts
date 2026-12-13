@@ -21,6 +21,8 @@ import {
   MoveTicketSpaceInput,
   MyTicketsInput,
   MyTicketsPage,
+  ReconcileSpaceSprintsInput,
+  ReconcileSpaceSprintsOutput,
   RenameBoardInput,
   SaveBoardViewInput,
   SavedBoardView,
@@ -175,6 +177,9 @@ export const artifactsRpc = {
       .output(z.object({ saved: z.literal(true) })),
     assignPlan: oc.input(AssignTicketPlanInput).output(z.object({ assigned: z.literal(true) })),
     sprintBurnup: oc.input(z.object({ sprintId: Id })).output(SprintBurnup),
+    sprints: {
+      reconcile: oc.input(ReconcileSpaceSprintsInput).output(ReconcileSpaceSprintsOutput),
+    },
     views: oc.output(z.array(SavedBoardView)),
     saveView: oc.input(SaveBoardViewInput).output(SavedBoardView),
     sharedViews: oc.output(z.object({ canManage: z.boolean(), views: z.array(SavedBoardView) })),

@@ -15,6 +15,7 @@ import {
   SectionHeading,
   Spinner,
   Textarea,
+  toast,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import {
@@ -24,6 +25,7 @@ import {
   IterationCcw,
   Pencil,
   Plus,
+  RefreshCw,
   Settings2,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -104,6 +106,28 @@ function SpaceSprints({
     onSaved: (saved) => {
       setDraft(null);
       setSelectedSprintId(saved.id);
+    },
+  });
+
+  const reconcile = useSave({
+    save: (_input, rpc) => {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      return rpc.boards.sprints.reconcile({ timeZone });
+    },
+    stale: [queries.boards.plans.key(), queries.tickets.list.key()],
+    failed: t`同步迭代失败`,
+    onSaved: (result) => {
+      if (!result.enabled) return;
+      if (result.activeSprintId) setSelectedSprintId(result.activeSprintId);
+      const rolledOverCount = result.rolledOver.length;
+      const createdCount = result.createdSprintIds.length;
+      if (rolledOverCount > 0 || createdCount > 0 || result.completedSprintIds.length > 0) {
+        toast.success(
+          t`迭代已同步：顺延 ${rolledOverCount} 个未完成任务，新建 ${createdCount} 个迭代`,
+        );
+      } else {
+        toast.success(t`迭代状态已是最新`);
+      }
     },
   });
 
@@ -193,6 +217,17 @@ function SpaceSprints({
               <Settings2 className="size-3.5" />
               <Trans>迭代配置</Trans>
             </Link>
+          ) : null}
+          {canWrite ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={reconcile.pending}
+              onClick={() => reconcile.run()}
+            >
+              <RefreshCw className={`size-3.5 ${reconcile.pending ? "animate-spin" : ""}`} />
+              <Trans>同步顺延</Trans>
+            </Button>
           ) : null}
           {canWrite ? (
             <Button size="sm" onClick={() => openEditor()}>
@@ -374,7 +409,14 @@ function SpaceSprints({
                           </span>
                           <Badge variant="secondary">{statuses[ticket.status]}</Badge>
                           {ticket.priority !== "normal" ? (
-                            <Badge variant="outline">{priorities[ticket.priority]}</Badge>
+                            <Badge
+                              variant="outline"
+                              className={
+                                ticket.priority === "lowest" ? "text-muted-foreground" : undefined
+                              }
+                            >
+                              {priorities[ticket.priority]}
+                            </Badge>
                           ) : null}
                           <span className="shrink-0 text-caption text-muted-foreground">
                             {ownerName}

@@ -34,9 +34,14 @@ import { useTicketStatusLabels } from "./ticket-status";
 const TICKET_DRAG_TYPE = "application/x-rakazo-ticket";
 
 const badgeColors = {
-  success: { surface: "bg-success/10", dot: "bg-success" },
-  warning: { surface: "bg-warning/10", dot: "bg-warning" },
-  destructive: { surface: "bg-destructive/10", dot: "bg-destructive" },
+  muted: {
+    surface: "bg-muted/60",
+    dot: "bg-muted-foreground/55",
+    text: "text-muted-foreground",
+  },
+  success: { surface: "bg-success/10", dot: "bg-success", text: "text-foreground" },
+  warning: { surface: "bg-warning/10", dot: "bg-warning", text: "text-foreground" },
+  destructive: { surface: "bg-destructive/10", dot: "bg-destructive", text: "text-foreground" },
 };
 
 const statusTones: Partial<Record<TicketStatus, keyof typeof badgeColors>> = {
@@ -54,6 +59,7 @@ const statusDotColor: Record<TicketStatus, string> = {
 };
 
 const priorityTones: Partial<Record<TicketPriority, keyof typeof badgeColors>> = {
+  lowest: "muted",
   high: "warning",
   urgent: "destructive",
 };
@@ -61,7 +67,7 @@ const priorityTones: Partial<Record<TicketPriority, keyof typeof badgeColors>> =
 function TicketBadge({ tone, children }: { tone?: keyof typeof badgeColors; children: ReactNode }) {
   const colors = tone ? badgeColors[tone] : undefined;
   return (
-    <Badge variant="secondary" className={colors ? `${colors.surface} text-foreground` : undefined}>
+    <Badge variant="secondary" className={colors ? `${colors.surface} ${colors.text}` : undefined}>
       {colors ? <span aria-hidden className={`size-1.5 rounded-full ${colors.dot}`} /> : null}
       {children}
     </Badge>

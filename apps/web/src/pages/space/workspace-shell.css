@@ -342,6 +342,10 @@
   border-left: 3px solid var(--muted-foreground);
 }
 
+.rk-kanban-card[data-priority="lowest"] {
+  border-left: 3px solid color-mix(in oklab, var(--muted-foreground) 45%, var(--border));
+}
+
 @media (max-width: 900px) {
   .rk-workspace-shell {
     flex-direction: column;

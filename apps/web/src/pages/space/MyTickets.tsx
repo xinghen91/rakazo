@@ -207,7 +207,14 @@ export function MyTicketsPage() {
                             {ticket.ref}
                           </span>
                           {ticket.priority !== "normal" ? (
-                            <Badge variant="outline">{priorities[ticket.priority]}</Badge>
+                            <Badge
+                              variant="outline"
+                              className={
+                                ticket.priority === "lowest" ? "text-muted-foreground" : undefined
+                              }
+                            >
+                              {priorities[ticket.priority]}
+                            </Badge>
                           ) : null}
                         </div>
                         <span className="line-clamp-2 w-full text-body-sm font-medium leading-snug">

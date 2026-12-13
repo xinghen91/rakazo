@@ -40,6 +40,7 @@ import {
   saveTypeFields,
   saveTypeStatuses,
 } from "../content/task-config.js";
+import { validateTicketPriorityForSpace } from "../content/task-config-priority.js";
 import {
   clearInbox,
   inboxStats,
@@ -66,6 +67,7 @@ import { moveTicketSpace } from "../content/ticket-move-space.js";
 import {
   assignTicketPlan,
   listTicketPlans,
+  reconcileSpaceSprints,
   saveProjectSpaces,
   saveTicketPlan,
   sprintBurnup,
@@ -213,6 +215,24 @@ export function boardsRoutes(ctx: RouterContext) {
       sprintBurnup: boardEnabled.boards.sprintBurnup.handler(({ context, input }) =>
         sprintBurnup(deps.prisma, context.actor.spaceId, input.sprintId),
       ),
+      sprints: {
+        reconcile: boardEnabled.boards.sprints.reconcile.handler(async ({ context, input }) => {
+          const { spaceId } = context.actor;
+          const result = await reconcileSpaceSprints(deps.prisma, spaceId, {
+            timeZone: input?.timeZone,
+          });
+          if (
+            result.createdSprintIds.length ||
+            result.activatedSprintIds.length ||
+            result.completedSprintIds.length ||
+            result.rolledOver.length ||
+            result.autoIncluded.length
+          ) {
+            await deps.boardEvents.notify(spaceId);
+          }
+          return result;
+        }),
+      },
       views: boardEnabled.boards.views.handler(async ({ context }) => {
         const { userId, spaceId } = context.actor;
         const rows = await deps.prisma.boardView.findMany({
@@ -473,8 +493,17 @@ export function boardsRoutes(ctx: RouterContext) {
         if (input.boardId !== undefined)
           await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
         if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
+        const { priority } = await validateTicketPriorityForSpace(
+          deps.prisma,
+          context.actor.spaceId,
+          {
+            nextPriority: input.priority,
+            isCreate: true,
+          },
+        );
         const result = await createTicket(assignmentDeps, {
           ...input,
+          ...(priority !== undefined ? { priority } : {}),
           spaceId: context.actor.spaceId,
           userId: context.actor.userId,
           ownerBotId: input.assigneeBotId,
@@ -510,8 +539,26 @@ export function boardsRoutes(ctx: RouterContext) {
       }),
       update: boardEnabled.tickets.update.handler(async ({ context, input }) => {
         if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
+        let validatedPriority = input.priority;
+        if (input.priority !== undefined) {
+          const existing = await deps.prisma.ticket.findFirst({
+            where: { id: input.id, spaceId: context.actor.spaceId },
+            select: { priority: true },
+          });
+          const { priority } = await validateTicketPriorityForSpace(
+            deps.prisma,
+            context.actor.spaceId,
+            {
+              nextPriority: input.priority,
+              currentPriority: existing?.priority,
+              isCreate: false,
+            },
+          );
+          validatedPriority = priority;
+        }
         const result = await updateTicket(ticketUpdateDeps, {
           ...input,
+          ...(input.priority !== undefined ? { priority: validatedPriority } : {}),
           spaceId: context.actor.spaceId,
           userId: context.actor.userId,
           ownerBotId: input.assigneeBotId,

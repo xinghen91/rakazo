@@ -89,6 +89,7 @@ export function NewTicketSheet({
   }, [visible]);
 
   const priorityLabels: Record<TicketPriority, string> = {
+    lowest: t`Lowest`,
     low: t`Low`,
     normal: t`Normal`,
     high: t`High`,

@@ -19,10 +19,19 @@ export function isTicketCompletedStatus(status: TicketStatus): boolean {
   return TICKET_COMPLETED_STATUSES.some((completed) => completed === status);
 }
 
-export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+export const TICKET_PRIORITIES = ["lowest", "low", "normal", "high", "urgent"] as const;
 export const TicketPrioritySchema = z.enum(TICKET_PRIORITIES);
 export type TicketPriority = z.infer<typeof TicketPrioritySchema>;
 const DEFAULT_TICKET_PRIORITY: TicketPriority = "normal";
+
+/** Coerces legacy or unknown priority strings to a valid TicketPriority, falling back to `normal`. */
+export function coerceTicketPriority(value: string | null | undefined): TicketPriority {
+  if (typeof value !== "string") return DEFAULT_TICKET_PRIORITY;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "medium") return DEFAULT_TICKET_PRIORITY;
+  const parsed = TicketPrioritySchema.safeParse(normalized);
+  return parsed.success ? parsed.data : DEFAULT_TICKET_PRIORITY;
+}
 
 export const TICKET_TITLE_MAX_LENGTH = 200;
 export const TICKET_DESCRIPTION_MAX_LENGTH = 20_000;
@@ -488,3 +497,38 @@ export const CommentTicketInput = z.object({
   body: z.string().trim().min(1).max(TICKET_COMMENT_MAX_LENGTH),
 });
 export type CommentTicketInput = z.infer<typeof CommentTicketInput>;
+
+export const ReconcileSpaceSprintsInput = z
+  .object({
+    timeZone: z.string().trim().min(1).max(80).optional(),
+  })
+  .optional();
+export type ReconcileSpaceSprintsInput = z.infer<typeof ReconcileSpaceSprintsInput>;
+
+export const ReconcileSpaceSprintsOutput = z.object({
+  enabled: z.boolean(),
+  mode: z.enum(["manual", "auto"]),
+  today: z.iso.date(),
+  inCooldown: z.boolean(),
+  cooldownStartsOn: z.iso.date().nullable(),
+  cooldownEndsOn: z.iso.date().nullable(),
+  activeSprintId: Id.nullable(),
+  createdSprintIds: z.array(Id),
+  activatedSprintIds: z.array(Id),
+  completedSprintIds: z.array(Id),
+  rolledOver: z.array(
+    z.object({
+      ticketId: Id,
+      fromSprintId: Id,
+      toSprintId: Id,
+    }),
+  ),
+  autoIncluded: z.array(
+    z.object({
+      ticketId: Id,
+      sprintId: Id,
+      reason: z.enum(["active_status", "completed_status", "due_date"]),
+    }),
+  ),
+});
+export type ReconcileSpaceSprintsOutput = z.infer<typeof ReconcileSpaceSprintsOutput>;

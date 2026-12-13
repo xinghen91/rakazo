@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { GetTicketInput, isTicketCompletedStatus, parseTicketRef } from "./board.js";
+import {
+  CreateTicketInput,
+  coerceTicketPriority,
+  GetTicketInput,
+  isTicketCompletedStatus,
+  parseTicketRef,
+  ReconcileSpaceSprintsOutput,
+  TICKET_PRIORITIES,
+  UpdateTicketInput,
+} from "./board.js";
 
 describe("parseTicketRef", () => {
   it("matches the prefix case-insensitively and normalizes it", () => {
@@ -45,5 +54,47 @@ describe("ticket contracts", () => {
     expect(GetTicketInput.parse({ id: "ticket-1" })).toEqual({ id: "ticket-1" });
     expect(() => GetTicketInput.parse({})).toThrow();
     expect(() => GetTicketInput.parse({ id: "ticket-1", ref: "RAK-1" })).toThrow();
+  });
+
+  it("supports five priority levels including lowest and coerces legacy values safely", () => {
+    expect(TICKET_PRIORITIES).toEqual(["lowest", "low", "normal", "high", "urgent"]);
+    expect(CreateTicketInput.parse({ title: "Backlog cleanup", priority: "lowest" })).toMatchObject(
+      {
+        title: "Backlog cleanup",
+        priority: "lowest",
+      },
+    );
+    expect(CreateTicketInput.parse({ title: "Default priority" }).priority).toBe("normal");
+    expect(UpdateTicketInput.parse({ id: "ticket-1", priority: "lowest" })).toEqual({
+      id: "ticket-1",
+      priority: "lowest",
+    });
+    expect(coerceTicketPriority("lowest")).toBe("lowest");
+    expect(coerceTicketPriority("  LOWEST  ")).toBe("lowest");
+    expect(coerceTicketPriority("URGENT")).toBe("urgent");
+    expect(coerceTicketPriority("medium")).toBe("normal");
+    expect(coerceTicketPriority("unknown")).toBe("normal");
+    expect(coerceTicketPriority("")).toBe("normal");
+    expect(coerceTicketPriority(null)).toBe("normal");
+    expect(coerceTicketPriority(undefined)).toBe("normal");
+  });
+
+  it("validates sprint reconciliation outputs", () => {
+    const parsed = ReconcileSpaceSprintsOutput.parse({
+      enabled: true,
+      mode: "auto",
+      today: "2026-12-13",
+      inCooldown: false,
+      cooldownStartsOn: null,
+      cooldownEndsOn: null,
+      activeSprintId: "sprint-2",
+      createdSprintIds: ["sprint-3"],
+      activatedSprintIds: ["sprint-2"],
+      completedSprintIds: ["sprint-1"],
+      rolledOver: [{ ticketId: "ticket-1", fromSprintId: "sprint-1", toSprintId: "sprint-2" }],
+      autoIncluded: [{ ticketId: "ticket-2", sprintId: "sprint-2", reason: "active_status" }],
+    });
+    expect(parsed.rolledOver).toHaveLength(1);
+    expect(parsed.autoIncluded[0]?.reason).toBe("active_status");
   });
 });

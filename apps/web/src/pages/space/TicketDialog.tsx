@@ -191,6 +191,17 @@ function TicketEditor({
     ...labelsQueryOptions,
     enabled: Boolean(queries.workspaceSettings?.labels?.list),
   });
+  const orgQueryOptions = queries.workspaceSettings?.org?.get?.queryOptions
+    ? queries.workspaceSettings.org.get.queryOptions()
+    : { queryKey: ["ticket-dialog-org-disabled"] as const, queryFn: async () => null };
+  const orgQuery = useQuery({
+    ...orgQueryOptions,
+    enabled: Boolean(queries.workspaceSettings?.org?.get),
+  });
+  const priorityLevels = orgQuery.data?.priorityLevels;
+  const availablePriorities = TICKET_PRIORITIES.filter(
+    (value) => value !== "lowest" || priorityLevels !== 4 || ticket?.priority === "lowest",
+  );
   const projectOptions = (plansQuery.data ?? []).filter(
     (plan) => plan.kind === "project" && !plan.archivedAt,
   );
@@ -464,7 +475,7 @@ function TicketEditor({
             else if (value !== ticket.priority) changeField({ id: ticket.id, priority: value });
           }}
           disabled={busy}
-          options={TICKET_PRIORITIES.map((value) => ({ value, label: priorities[value] }))}
+          options={availablePriorities.map((value) => ({ value, label: priorities[value] }))}
         />
       </Field>
       {!ticket && projectOptions.length > 0 ? (
