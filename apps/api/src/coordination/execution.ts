@@ -7,7 +7,13 @@ import type {
 } from "@rakazo/contracts";
 import { ticketRef } from "@rakazo/contracts";
 import type { CoordinationPlan } from "@rakazo/core";
-import { ClientError, evaluateCoordinationPlan } from "@rakazo/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  ClientError,
+  evaluateCoordinationPlan,
+  WORKING_RUN_STATUSES,
+} from "@rakazo/core";
+import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma, CoordinationDraft as Row } from "@rakazo/db";
 import { resolveTicketWorkflow } from "@rakazo/db";
 import { z } from "zod";
@@ -42,6 +48,21 @@ export const coordinationResourceLimits = z.object({
 });
 export type CoordinationResourceLimits = z.infer<typeof coordinationResourceLimits>;
 
+const waitingDetails = z.object({
+  category: z.enum(["capacity", "revocation", "timeout", "schedule", "availability"]).optional(),
+  revoked: z
+    .array(
+      z.object({
+        kind: z.enum(["mcp_tool", "builtin_tool", "skill", "agent", "ticket_tool"]),
+        key: z.string(),
+      }),
+    )
+    .optional(),
+  congested: z.array(z.string()).optional(),
+  excludedReasons: z.array(z.string()).optional(),
+});
+type CoordinationWaitingDetails = z.infer<typeof waitingDetails>;
+
 const progress = z.object({
   factAmendments: z.array(factReceipt).optional(),
   resourceLimits: coordinationResourceLimits.optional(),
@@ -55,7 +76,12 @@ const progress = z.object({
     .optional(),
   history: z.array(historyItem),
   waiting: z.array(
-    z.object({ nodeKey: z.string(), reason: z.string(), missing: z.array(z.string()) }),
+    z.object({
+      nodeKey: z.string(),
+      reason: z.string(),
+      missing: z.array(z.string()),
+      details: waitingDetails.optional(),
+    }),
   ),
   assignments: z.array(
     z.object({
@@ -84,6 +110,130 @@ const progress = z.object({
 });
 export type Progress = z.infer<typeof progress>;
 export type ProgressAssignment = Progress["assignments"][number];
+
+function normalizeResourceLimits(
+  limits?: CoordinationResourceLimits,
+): CoordinationResourceLimits | undefined {
+  if (!limits) return undefined;
+  const normalized: CoordinationResourceLimits = {};
+  if (limits.maxAgentConcurrency !== undefined)
+    normalized.maxAgentConcurrency = limits.maxAgentConcurrency;
+  if (limits.agentConcurrency && Object.keys(limits.agentConcurrency).length > 0)
+    normalized.agentConcurrency = limits.agentConcurrency;
+  if (limits.maxComputerConcurrency !== undefined)
+    normalized.maxComputerConcurrency = limits.maxComputerConcurrency;
+  if (limits.computerConcurrency && Object.keys(limits.computerConcurrency).length > 0)
+    normalized.computerConcurrency = limits.computerConcurrency;
+  if (limits.maxToolConcurrency !== undefined)
+    normalized.maxToolConcurrency = limits.maxToolConcurrency;
+  if (limits.toolConcurrency && Object.keys(limits.toolConcurrency).length > 0)
+    normalized.toolConcurrency = limits.toolConcurrency;
+  if (limits.maxTotalRetries !== undefined) normalized.maxTotalRetries = limits.maxTotalRetries;
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+function capabilityKind(key: string): "mcp_tool" | "builtin_tool" | "skill" | "agent" {
+  if (key.startsWith("mcp:") || key.startsWith("mcp__")) return "mcp_tool";
+  if (key.startsWith("tool:")) return "builtin_tool";
+  if (key.startsWith("agent:")) return "agent";
+  return "skill";
+}
+
+/** Build structured waiting details for capacity waits, revocation blocks, and timeouts. */
+export function waitingDetailsFor(
+  reason: string,
+  missing: readonly string[],
+  excludedReasons: readonly string[] = [],
+): CoordinationWaitingDetails {
+  const excluded = [...new Set(excludedReasons)].filter(Boolean);
+  const extra = excluded.length ? { excludedReasons: excluded } : {};
+  if (reason === "tool_capacity") {
+    return {
+      category: "capacity",
+      ...(missing.length ? { congested: [...missing] } : {}),
+      ...extra,
+    };
+  }
+  if (reason === "computer_capacity" || reason === "capacity") {
+    return { category: "capacity", ...extra };
+  }
+  if (reason === "ticket_get" || reason === "ticket_comment") {
+    return {
+      category: "revocation",
+      revoked: [{ kind: "ticket_tool", key: reason }],
+      ...extra,
+    };
+  }
+  if (reason === "capabilities" || (reason === "agent" && missing.length > 0)) {
+    return {
+      category: "revocation",
+      ...(missing.length
+        ? { revoked: missing.map((key) => ({ kind: capabilityKind(key), key })) }
+        : {}),
+      ...extra,
+    };
+  }
+  if (reason === "run_timeout" || reason === "queue_timeout") {
+    return { category: "timeout", ...extra };
+  }
+  if (reason === "due_elapsed" || reason === "due_unresolved") {
+    return { category: "schedule" };
+  }
+  return { category: "availability", ...extra };
+}
+
+/** Evaluate whether an in-flight run has exceeded its execution or queue timeout threshold. */
+export function assessRunTimeout(
+  run: {
+    status: string | null | undefined;
+    startedAt?: Date | null;
+    createdAt?: Date | null;
+    maxRunMinutes?: number | null;
+    queueTimeoutHours?: number | null;
+  },
+  now = Date.now(),
+  options?: { runTimeoutMs?: number; deadline?: Date },
+) {
+  if (!run.status || !(ACTIVE_RUN_STATUSES as readonly string[]).includes(run.status)) {
+    return { timedOut: false as const };
+  }
+  const working = (WORKING_RUN_STATUSES as readonly string[]).includes(run.status);
+  if (
+    (run.status === "queued" || (run.status === "leased" && !run.startedAt)) &&
+    run.createdAt instanceof Date &&
+    Number.isFinite(run.createdAt.getTime()) &&
+    typeof run.queueTimeoutHours === "number" &&
+    run.queueTimeoutHours > 0 &&
+    now >= run.createdAt.getTime() + run.queueTimeoutHours * 3_600_000
+  ) {
+    return { timedOut: true as const, reason: "queue_timeout" as const };
+  }
+  if (working && run.startedAt instanceof Date && Number.isFinite(run.startedAt.getTime())) {
+    const botLimitMs =
+      typeof run.maxRunMinutes === "number" && run.maxRunMinutes > 0
+        ? run.maxRunMinutes * 60_000
+        : undefined;
+    const explicitLimitMs =
+      typeof options?.runTimeoutMs === "number" && options.runTimeoutMs > 0
+        ? options.runTimeoutMs
+        : undefined;
+    const limitMs =
+      botLimitMs !== undefined && explicitLimitMs !== undefined
+        ? Math.min(botLimitMs, explicitLimitMs)
+        : (botLimitMs ?? explicitLimitMs);
+    if (limitMs !== undefined && now >= run.startedAt.getTime() + limitMs) {
+      return { timedOut: true as const, reason: "run_timeout" as const };
+    }
+  }
+  if (
+    options?.deadline instanceof Date &&
+    Number.isFinite(options.deadline.getTime()) &&
+    now >= options.deadline.getTime()
+  ) {
+    return { timedOut: true as const, reason: "run_timeout" as const };
+  }
+  return { timedOut: false as const };
+}
 
 /** A view for inspection only. Persist the complete log, never this projection. */
 export function currentAssignments(log: Progress): ProgressAssignment[] {
@@ -130,6 +280,10 @@ export function transition(row: Row, log: Progress, input: Command) {
   const action = "action" in input ? input.action : review ? "review" : "start";
   const reason = "reason" in input ? input.reason : "";
   const prior = log.history.find((entry) => entry.requestId === input.requestId);
+  const incomingLimits =
+    action === "start" && "confirmed" in input
+      ? normalizeResourceLimits(input.resourceLimits)
+      : undefined;
   if (
     prior &&
     !prior.reworkDigest &&
@@ -138,7 +292,9 @@ export function transition(row: Row, log: Progress, input: Command) {
       ("confirmed" in input &&
         log.retryPolicy?.maxRetries === input.retryPolicy?.maxRetries &&
         log.retryPolicy?.minutes === input.retryPolicy?.minutes &&
-        log.retryPolicy?.allowReassignment === input.retryPolicy?.allowReassignment)) &&
+        log.retryPolicy?.allowReassignment === input.retryPolicy?.allowReassignment &&
+        stableJsonValue(normalizeResourceLimits(log.resourceLimits) ?? null) ===
+          stableJsonValue(incomingLimits ?? null))) &&
     prior.action === action &&
     prior.reason === reason &&
     prior.nodeKey === review?.nodeKey &&
@@ -169,6 +325,9 @@ export function transition(row: Row, log: Progress, input: Command) {
       ...input.retryPolicy,
       deadline: new Date(Date.now() + input.retryPolicy.minutes * 60000).toISOString(),
     };
+  }
+  if (action === "start" && "confirmed" in input && incomingLimits) {
+    log.resourceLimits = incomingLimits;
   }
   log.history.push({
     action,
@@ -268,9 +427,13 @@ export async function executionView(
             },
           }
         : {}),
+      ...(log.resourceLimits ? { resourceLimits: log.resourceLimits } : {}),
       revision: row.controlRevision,
       assignments,
-      waiting: log.waiting,
+      waiting: log.waiting.map((item) => ({
+        ...item,
+        details: item.details ?? waitingDetailsFor(item.reason, item.missing),
+      })),
       history: log.history.map(({ action, reason, at, nodeKey }) => ({
         action,
         reason,

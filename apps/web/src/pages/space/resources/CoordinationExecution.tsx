@@ -1,5 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ControlCoordination, ReviewCoordination, StartCoordination } from "@rakazo/contracts";
+import type {
+  ControlCoordination,
+  ReviewCoordination,
+  RpcInput,
+  StartCoordination,
+} from "@rakazo/contracts";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import { Button, Disclosure } from "@rakazo/ui-web";
 import { useState } from "react";
@@ -22,14 +27,28 @@ export type ExecutionProps = {
 };
 type Execution = NonNullable<PlanDraft["execution"]>;
 type Assignment = Execution["assignments"][number];
+type WaitingItem = Execution["waiting"][number];
+type StopTimedOutCoordination = RpcInput<"coordination/stopTimedOut">;
 export type Intent =
   | { action: "start" | ControlCoordination["action"] }
-  | { action: "review"; assignment: Assignment };
-type Command = StartCoordination | ControlCoordination | ReviewCoordination;
+  | { action: "review" | "stopTimedOut"; assignment: Assignment };
+type Command =
+  | StartCoordination
+  | ControlCoordination
+  | ReviewCoordination
+  | StopTimedOutCoordination;
+
+const ACTIVE_RUN_STATUSES = new Set([
+  "queued",
+  "leased",
+  "running",
+  "waiting_input",
+  "waiting_takeover",
+]);
 
 export function capabilityName(value: string, fallback: string) {
-  if (/^(skill-id:|taught:|mcp__|mcp:)|[a-f0-9]{24,}/i.test(value)) return fallback;
-  return scrubMonitoringText(value.replace(/^skill:/, ""));
+  if (/^(skill-id:|taught:|mcp__|mcp:|agent:)|[a-f0-9]{24,}/i.test(value)) return fallback;
+  return scrubMonitoringText(value.replace(/^(?:skill:|tool:)/, ""));
 }
 
 function useExecutionLabels() {
@@ -45,14 +64,26 @@ function useExecutionLabels() {
     waiting: new Map([
       ["due_elapsed", t`已超过交付期限，请确认新的时间后重新规划。`],
       ["due_unresolved", t`交付时间不明确，请补充日期、时间和时区后重新规划。`],
-      ["ticket_get", t`Agent 无法读取工单`],
-      ["ticket_comment", t`Agent 无法回报工单结果`],
+      ["ticket_get", t`Agent 工单读取权限已禁用，已阻断派工`],
+      ["ticket_comment", t`Agent 工单回报权限已禁用，已阻断派工`],
       ["quota", t`可用额度不足`],
-      ["capacity", t`Agent 并发已满`],
+      ["capacity", t`Agent 并发已满，排队等待释放`],
       ["computer", t`运行机器未就绪`],
+      ["computer_capacity", t`云电脑并发已满，排队等待释放`],
+      ["tool_capacity", t`工具并发已满，排队等待释放`],
       ["model", t`没有可用模型`],
-      ["capabilities", t`缺少所需能力`],
+      ["capabilities", t`能力授权不足或已撤销，已阻断派工`],
+      ["agent", t`指定 Agent 不可用或已停用`],
+      ["run_timeout", t`运行超时已停止，可按策略返工或改派`],
+      ["queue_timeout", t`排队超时已停止，可按策略返工或改派`],
     ]),
+    revokedKind: {
+      mcp_tool: t`MCP 工具权限已撤销或不可用`,
+      builtin_tool: t`内置工具权限已禁用`,
+      skill: t`技能授权已撤销或缺失`,
+      agent: t`指定 Agent 权限已撤销或已停用`,
+      ticket_tool: t`工单读写权限已禁用`,
+    },
     run: {
       queued: t`排队中`,
       leased: t`准备运行`,
@@ -63,6 +94,14 @@ function useExecutionLabels() {
       failed: t`运行失败`,
       cancelled: t`运行已取消`,
     },
+    timeout: {
+      run_timeout: t`运行已超时`,
+      queue_timeout: t`排队已超时`,
+    },
+    stoppedTimeout: {
+      run_timeout: t`运行超时已停止`,
+      queue_timeout: t`排队超时已停止`,
+    },
     reviewed: { accepted: t`验收通过`, rejected: t`已退回`, stale: t`验收依据已变更` },
     action: {
       start: t`启动计划`,
@@ -71,8 +110,29 @@ function useExecutionLabels() {
       cancel: t`取消调度`,
       dispatch: t`重新派发未分配节点`,
       review: t`验收`,
+      stopTimedOut: t`停止超时任务`,
     },
   };
+}
+
+function waitingCategory(item: WaitingItem) {
+  if (item.details?.category) return item.details.category;
+  if (
+    item.reason === "tool_capacity" ||
+    item.reason === "computer_capacity" ||
+    item.reason === "capacity"
+  )
+    return "capacity" as const;
+  if (
+    item.reason === "ticket_get" ||
+    item.reason === "ticket_comment" ||
+    item.reason === "capabilities" ||
+    (item.reason === "agent" && item.missing.length > 0)
+  )
+    return "revocation" as const;
+  if (item.reason === "run_timeout" || item.reason === "queue_timeout") return "timeout" as const;
+  if (item.reason === "due_elapsed" || item.reason === "due_unresolved") return "schedule" as const;
+  return "availability" as const;
 }
 
 export function CoordinationExecution(props: ExecutionProps & { invalid: boolean }) {
@@ -84,16 +144,20 @@ export function CoordinationExecution(props: ExecutionProps & { invalid: boolean
     execution?.revision,
     execution?.phase,
     execution?.blocked,
+    execution?.resourceLimits,
     execution?.assignments.map((a) => [
       a.ticketId,
       a.nodeKey,
       a.round,
       a.review,
       a.status,
+      a.timedOut,
+      a.stopped,
       a.evidence?.version,
       a.filesInvalid,
       a.evidence?.files,
     ]),
+    execution?.waiting,
   ]);
   return <ExecutionControls key={snapshot} {...props} />;
 }
@@ -116,7 +180,9 @@ function ExecutionControls({
   const command = useSave({
     save: async (input: Command, rpc) => {
       const next = await ("confirmed" in input
-        ? rpc.coordination.start(input)
+        ? "runId" in input
+          ? rpc.coordination.stopTimedOut(input)
+          : rpc.coordination.start(input)
         : "decision" in input
           ? rpc.coordination.review(input)
           : rpc.coordination.control(input));
@@ -134,7 +200,12 @@ function ExecutionControls({
       return update(next);
     },
     onFailed: (error) => {
-      if (errorCode(error) === "CONFLICT") {
+      const code = errorCode(error);
+      if (
+        code === "CONFLICT" ||
+        code === "COORDINATION_CHANGED" ||
+        code === "COORDINATION_TIMEOUT_STOP_BLOCKED"
+      ) {
         setIntent(undefined);
         refresh(true);
       }
@@ -158,13 +229,31 @@ function ExecutionControls({
     reason: string,
     decision?: ReviewCoordination["decision"],
     retryPolicy?: StartCoordination["retryPolicy"],
+    resourceLimits?: StartCoordination["resourceLimits"],
   ) {
     if (!intent || busy) return;
     const base = { id: draft.id, revision, requestId: crypto.randomUUID() };
     let input: Command;
     if (intent.action === "start")
-      input = { ...base, confirmed: true, ...(retryPolicy ? { retryPolicy } : {}) };
-    else if (intent.action === "review") {
+      input = {
+        ...base,
+        confirmed: true,
+        ...(retryPolicy ? { retryPolicy } : {}),
+        ...(resourceLimits ? { resourceLimits } : {}),
+      };
+    else if (intent.action === "stopTimedOut") {
+      const { nodeKey, round, runId } = intent.assignment;
+      if (!runId || !dispatchable) return;
+      input = {
+        ...base,
+        planVersion: draft.revision,
+        nodeKey,
+        round,
+        runId,
+        reason,
+        confirmed: true,
+      };
+    } else if (intent.action === "review") {
       const { nodeKey, round, evidence } = intent.assignment;
       if (!decision || !evidence || intent.assignment.filesInvalid || !dispatchable) return;
       input = { ...base, nodeKey, round, version: evidence.version, decision, reason };
@@ -177,6 +266,44 @@ function ExecutionControls({
     )
       input = prior;
     command.run(input);
+  }
+  const limits = execution?.resourceLimits;
+  const limitSummary = [
+    limits?.maxToolConcurrency !== undefined ? t`工具并发上限 ${limits.maxToolConcurrency}` : null,
+    limits?.maxComputerConcurrency !== undefined
+      ? t`云电脑并发上限 ${limits.maxComputerConcurrency}`
+      : null,
+    limits?.maxAgentConcurrency !== undefined
+      ? t`Agent 并发上限 ${limits.maxAgentConcurrency}`
+      : null,
+    limits?.maxTotalRetries !== undefined ? t`总重试预算 ${limits.maxTotalRetries}` : null,
+  ].filter((entry): entry is string => entry !== null);
+  const deadlineElapsed = Boolean(
+    execution?.retryPolicy?.deadline && Date.now() >= Date.parse(execution.retryPolicy.deadline),
+  );
+  function revocationItems(item: WaitingItem) {
+    const entries = item.details?.revoked ?? [];
+    const lines = entries.map((entry) => {
+      if (entry.kind === "ticket_tool") {
+        return entry.key === "ticket_get" ? t`工单读取权限已禁用` : t`工单回报权限已禁用`;
+      }
+      if (entry.kind === "builtin_tool") {
+        const name = capabilityName(entry.key, "");
+        return name
+          ? `${labels.revokedKind.builtin_tool}（${name}）`
+          : labels.revokedKind.builtin_tool;
+      }
+      if (entry.kind === "skill") {
+        const name = capabilityName(entry.key, "");
+        return name ? `${labels.revokedKind.skill}（${name}）` : labels.revokedKind.skill;
+      }
+      return labels.revokedKind[entry.kind];
+    });
+    if (lines.length) return [...new Set(lines)];
+    if (item.missing.length) {
+      return item.missing.map((key) => capabilityName(key, t`受限能力`));
+    }
+    return [];
   }
   return (
     <div className="space-y-3">
@@ -233,22 +360,41 @@ function ExecutionControls({
       {execution?.blocked ? (
         <Notice tone="warning">{labels.blocked[execution.blocked]}</Notice>
       ) : null}
+      {limitSummary.length ? (
+        <p className="text-body-sm text-muted-foreground">{limitSummary.join("，")}</p>
+      ) : null}
       {execution && (execution.assignments.length > 0 || execution.waiting.length > 0) ? (
         <SettingsGroup title={t`节点调度`}>
           {execution.assignments.map((item) => {
+            const latestRound = !execution.assignments.some(
+              (other) => other.nodeKey === item.nodeKey && other.round > item.round,
+            );
+            const isActiveRun = Boolean(item.status && ACTIVE_RUN_STATUSES.has(item.status));
+            const timeoutKind =
+              !item.stopped && isActiveRun
+                ? (item.timedOut ?? (deadlineElapsed ? "run_timeout" : undefined))
+                : undefined;
+            const canStopTimedOut =
+              dispatchable && latestRound && Boolean(item.runId) && Boolean(timeoutKind);
+            const stoppedTimeoutReason =
+              item.stopped?.reason === "run_timeout" || item.stopped?.reason === "queue_timeout"
+                ? item.stopped.reason
+                : undefined;
             const status = item.review
               ? labels.reviewed[item.review]
-              : item.status
-                ? labels.run[item.status]
-                : t`运行状态不可用`;
+              : stoppedTimeoutReason
+                ? labels.stoppedTimeout[stoppedTimeoutReason]
+                : timeoutKind
+                  ? labels.timeout[timeoutKind]
+                  : item.status
+                    ? labels.run[item.status]
+                    : t`运行状态不可用`;
             const reviewableRound =
               dispatchable &&
               !item.review &&
               item.status === "completed" &&
               names.has(item.nodeKey) &&
-              !execution.assignments.some(
-                (other) => other.nodeKey === item.nodeKey && other.round > item.round,
-              );
+              latestRound;
             const hasResult = item.evidence?.text.trim() || item.evidence?.files?.length;
             const canReview =
               reviewableRound && hasResult && /^[a-f0-9]{64}$/.test(item.evidence!.version);
@@ -260,6 +406,15 @@ function ExecutionControls({
                 control={
                   <>
                     <span className="text-body-sm">{status}</span>
+                    {canStopTimedOut ? (
+                      <Button
+                        variant="destructive-secondary"
+                        disabled={busy}
+                        onClick={() => open({ action: "stopTimedOut", assignment: item })}
+                      >
+                        {labels.action.stopTimedOut}
+                      </Button>
+                    ) : null}
                     {canReview || (reviewableRound && item.filesInvalid) ? (
                       <Button
                         variant="secondary"
@@ -286,20 +441,52 @@ function ExecutionControls({
               </SettingsRow>
             );
           })}
-          {execution.waiting.map((item) => (
-            <SettingsRow
-              key={item.nodeKey}
-              label={nodeName(item.nodeKey)}
-              description={labels.waiting.get(item.reason) ?? t`没有符合条件的 Agent`}
-              control={t`未分配`}
-            >
-              {item.missing.length ? (
-                <p className="text-body-sm">
-                  {item.missing.map((key) => capabilityName(key, t`受限能力`)).join("、")}
-                </p>
-              ) : null}
-            </SettingsRow>
-          ))}
+          {execution.waiting.map((item) => {
+            const category = waitingCategory(item);
+            const controlLabel =
+              category === "capacity"
+                ? t`排队等待`
+                : category === "revocation"
+                  ? t`撤权阻断`
+                  : category === "timeout"
+                    ? t`超时已停`
+                    : t`未分配`;
+            const revoked = category === "revocation" ? revocationItems(item) : [];
+            const congested =
+              item.reason === "tool_capacity"
+                ? [
+                    ...new Set(
+                      (item.details?.congested?.length ? item.details.congested : item.missing).map(
+                        (key) => capabilityName(key, t`受限工具`),
+                      ),
+                    ),
+                  ]
+                : [];
+            const description =
+              item.reason === "agent" && item.missing.length === 0
+                ? t`没有符合条件的 Agent`
+                : (labels.waiting.get(item.reason) ?? t`没有符合条件的 Agent`);
+            return (
+              <SettingsRow
+                key={item.nodeKey}
+                label={nodeName(item.nodeKey)}
+                description={description}
+                control={controlLabel}
+              >
+                {revoked.length ? (
+                  <Notice tone="warning">{revoked.join("；")}</Notice>
+                ) : congested.length ? (
+                  <p className="text-body-sm text-muted-foreground">
+                    <Trans>等待释放资源：{congested.join("、")}</Trans>
+                  </p>
+                ) : item.missing.length ? (
+                  <p className="text-body-sm">
+                    {item.missing.map((key) => capabilityName(key, t`受限能力`)).join("、")}
+                  </p>
+                ) : null}
+              </SettingsRow>
+            );
+          })}
         </SettingsGroup>
       ) : null}
       {execution ? (

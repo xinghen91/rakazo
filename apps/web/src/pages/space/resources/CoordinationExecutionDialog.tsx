@@ -38,6 +38,7 @@ export function CoordinationExecutionDialog({
     reason: string,
     decision?: ReviewCoordination["decision"],
     retryPolicy?: StartCoordination["retryPolicy"],
+    resourceLimits?: StartCoordination["resourceLimits"],
   ) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -48,6 +49,10 @@ export function CoordinationExecutionDialog({
   const [limit, setLimit] = useState("");
   const [budget, setBudget] = useState("");
   const [allowReassignment, setAllowReassignment] = useState(false);
+  const [configureLimits, setConfigureLimits] = useState(false);
+  const [toolCap, setToolCap] = useState("");
+  const [computerCap, setComputerCap] = useState("");
+  const [totalRetryCap, setTotalRetryCap] = useState("");
   const policy =
     action === "start" && retry
       ? { maxRetries: Number(limit), minutes: Number(budget), allowReassignment }
@@ -60,7 +65,33 @@ export function CoordinationExecutionDialog({
       !Number.isSafeInteger(policy.minutes) ||
       policy.minutes < 1 ||
       policy.minutes > 525600);
+  const parsedLimits =
+    action === "start" && configureLimits
+      ? {
+          ...(toolCap.trim() ? { maxToolConcurrency: Number(toolCap) } : {}),
+          ...(computerCap.trim() ? { maxComputerConcurrency: Number(computerCap) } : {}),
+          ...(totalRetryCap.trim() ? { maxTotalRetries: Number(totalRetryCap) } : {}),
+        }
+      : undefined;
+  const resourceLimits =
+    parsedLimits && Object.keys(parsedLimits).length > 0 ? parsedLimits : undefined;
+  const invalidLimits = Boolean(
+    parsedLimits &&
+      ((parsedLimits.maxToolConcurrency !== undefined &&
+        (!Number.isSafeInteger(parsedLimits.maxToolConcurrency) ||
+          parsedLimits.maxToolConcurrency < 1 ||
+          parsedLimits.maxToolConcurrency > 1000)) ||
+        (parsedLimits.maxComputerConcurrency !== undefined &&
+          (!Number.isSafeInteger(parsedLimits.maxComputerConcurrency) ||
+            parsedLimits.maxComputerConcurrency < 1 ||
+            parsedLimits.maxComputerConcurrency > 1000)) ||
+        (parsedLimits.maxTotalRetries !== undefined &&
+          (!Number.isSafeInteger(parsedLimits.maxTotalRetries) ||
+            parsedLimits.maxTotalRetries < 0 ||
+            parsedLimits.maxTotalRetries > 1000))),
+  );
   const assignment = intent.action === "review" ? intent.assignment : undefined;
+  const stopTarget = intent.action === "stopTimedOut" ? intent.assignment : undefined;
   const spaceId = useBoundSpaceId();
   const files = assignment?.evidence?.files ?? [];
   const [downloading, setDownloading] = useState<string>();
@@ -97,7 +128,7 @@ export function CoordinationExecutionDialog({
     (text, file) => text.replaceAll(file.sha256, "…"),
     assignment?.evidence?.text ?? "",
   );
-  const node = plan.nodes.find((n) => n.key === assignment?.nodeKey);
+  const node = plan.nodes.find((n) => n.key === (assignment?.nodeKey ?? stopTarget?.nodeKey));
   const checks = plan.rules.filter(
     (rule) => Array.isArray(node?.checks) && node.checks.includes(rule.id),
   );
@@ -113,6 +144,7 @@ export function CoordinationExecutionDialog({
     cancel: t`取消后不再派工，仅终止尚未开始的排队运行。已开始的工作不会被强制停止，取消后不能恢复调度。`,
     dispatch: t`重新匹配满足条件的未分配节点，已派发的节点不会重复派工。`,
     review: t`通过验收会放行满足条件的后继节点。退回后该结果不能作为后继输入。`,
+    stopTimedOut: t`该任务已超过运行或排队时限。确认停止后将取消当前运行并释放占位，之后可按重试策略返工或改派。`,
   };
   const confirm = {
     start: t`确认启动`,
@@ -120,11 +152,13 @@ export function CoordinationExecutionDialog({
     resume: t`确认恢复`,
     cancel: t`确认取消调度`,
     dispatch: t`确认重新派发`,
+    stopTimedOut: t`确认停止超时任务`,
   };
   const note = reason.trim();
   const sensitive = scrubMonitoringText(note) !== note;
   const locked =
     invalidPolicy ||
+    invalidLimits ||
     disabled ||
     unavailable ||
     !!downloading ||
@@ -134,6 +168,14 @@ export function CoordinationExecutionDialog({
     <OverlayDialog size="lg" onClose={close} closeDisabled={pending} title={title}>
       <div className="space-y-4 break-words">
         <p className="text-body">{scrubMonitoringText(description[action])}</p>
+        {stopTarget ? (
+          <SettingsGroup>
+            <SettingsRow
+              label={`${scrubMonitoringText(stopTarget.ref)} ${node ? scrubMonitoringText(node.title) : t`计划节点`}`}
+              description={t`第 ${stopTarget.round} 轮，${stopTarget.botName ? scrubMonitoringText(stopTarget.botName) : t`Agent 不可用`}`}
+            />
+          </SettingsGroup>
+        ) : null}
         {assignment && node ? (
           <>
             <SettingsGroup
@@ -203,9 +245,9 @@ export function CoordinationExecutionDialog({
               </SettingsGroup>
             ) : null}
           </>
-        ) : (
+        ) : !stopTarget ? (
           <p className="font-medium">{scrubMonitoringText(plan.title)}</p>
-        )}
+        ) : null}
         {action === "start" ? (
           <div className="space-y-3">
             <FieldLabel>
@@ -269,11 +311,77 @@ export function CoordinationExecutionDialog({
                 <Trans>未配置重试策略。启动后不能在调度台重试或改派。</Trans>
               </p>
             )}
+            <FieldLabel>
+              <Checkbox
+                checked={configureLimits}
+                disabled={pending}
+                onCheckedChange={(value) => setConfigureLimits(value === true)}
+              />
+              <Trans>配置资源并发与总重试预算</Trans>
+            </FieldLabel>
+            {configureLimits ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-tool-cap`}>
+                      <Trans>工具并发上限</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-tool-cap`}
+                      name="maxToolConcurrency"
+                      disabled={pending}
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={toolCap}
+                      onChange={(event) => setToolCap(event.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-computer-cap`}>
+                      <Trans>云电脑并发上限</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-computer-cap`}
+                      name="maxComputerConcurrency"
+                      disabled={pending}
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={computerCap}
+                      onChange={(event) => setComputerCap(event.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-total-retries`}>
+                      <Trans>总重试预算</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-total-retries`}
+                      name="maxTotalRetries"
+                      disabled={pending}
+                      type="number"
+                      min={0}
+                      max={1000}
+                      value={totalRetryCap}
+                      onChange={(event) => setTotalRetryCap(event.target.value)}
+                    />
+                  </Field>
+                </div>
+                {invalidLimits ? (
+                  <Notice tone="warning">
+                    <Trans>并发上限需为 1 至 1000 的整数，总重试预算需为 0 至 1000 的整数。</Trans>
+                  </Notice>
+                ) : null}
+              </>
+            ) : null}
           </div>
         ) : null}
         {action !== "start" ? (
           <Field>
-            <FieldLabel htmlFor={id}>{assignment ? t`验收意见` : t`操作原因`}</FieldLabel>
+            <FieldLabel htmlFor={id}>
+              {assignment ? t`验收意见` : stopTarget ? t`停止原因` : t`操作原因`}
+            </FieldLabel>
             <Textarea
               id={id}
               name="reason"
@@ -317,9 +425,9 @@ export function CoordinationExecutionDialog({
             </>
           ) : (
             <Button
-              variant={action === "cancel" ? "destructive" : "default"}
+              variant={action === "cancel" || action === "stopTimedOut" ? "destructive" : "default"}
               disabled={locked}
-              onClick={() => submit(note, undefined, policy)}
+              onClick={() => submit(note, undefined, policy, resourceLimits)}
             >
               {confirm[action]}
             </Button>

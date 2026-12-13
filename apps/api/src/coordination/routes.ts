@@ -4,7 +4,7 @@ import { coordinationDelivery } from "./delivery.js";
 import { coordinationDrafts } from "./drafts.js";
 import { applyFactAmendment } from "./fact-amendment.js";
 import { applyCoordinationCommand } from "./launch.js";
-import { applyRework } from "./rework-command.js";
+import { applyRework, stopTimedOutNode } from "./rework-command.js";
 import { planningTicket } from "./ticket-source.js";
 
 export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
@@ -27,6 +27,10 @@ export function coordinationRoutes({ deps, boardEnabled }: RouterContext) {
       }),
       rework: procedures.rework.handler(async ({ context, input }) => {
         await applyRework(deps, context.actor, input);
+        return drafts.get(context.actor, input.id);
+      }),
+      stopTimedOut: procedures.stopTimedOut.handler(async ({ context, input }) => {
+        await stopTimedOutNode(deps, context.actor, input);
         return drafts.get(context.actor, input.id);
       }),
       review: procedures.review.handler(async ({ context, input }) => {

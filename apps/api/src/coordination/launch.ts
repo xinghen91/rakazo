@@ -31,7 +31,13 @@ import { coordinationDiscovery } from "./discovery.js";
 import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { Command, Progress, Scope } from "./execution.js";
-import { currentAssignments, readProgress, rootStatus, transition } from "./execution.js";
+import {
+  currentAssignments,
+  readProgress,
+  rootStatus,
+  transition,
+  waitingDetailsFor,
+} from "./execution.js";
 import { inspectAssignments, recordReview } from "./review.js";
 import { verifyPlanningTicket } from "./ticket-source.js";
 
@@ -140,7 +146,13 @@ export async function releaseReady(
     }
     const candidate = match?.candidates[0];
     if (!candidate) {
-      log.waiting.push({ nodeKey: node.key, ...waitingReasonForMatch(match) });
+      const waiting = waitingReasonForMatch(match);
+      const excludedReasons = match ? match.excluded.map((entry) => entry.reason) : [];
+      log.waiting.push({
+        nodeKey: node.key,
+        ...waiting,
+        details: waitingDetailsFor(waiting.reason, waiting.missing, excludedReasons),
+      });
       continue;
     }
     const round = 1;

@@ -6,7 +6,6 @@ import {
   ClientError,
   coordinationDueBlock,
   evaluateCoordinationPlan,
-  WORKING_RUN_STATUSES,
 } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma, PrismaClient } from "@rakazo/db";
@@ -24,10 +23,17 @@ import { coordinationDiscovery } from "./discovery.js";
 import type { CoordinationDispatch, dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { CoordinationResourceLimits, Progress, Scope } from "./execution.js";
-import { currentAssignments, isCurrentAssignment, readProgress, rootStatus } from "./execution.js";
+import {
+  assessRunTimeout,
+  currentAssignments,
+  isCurrentAssignment,
+  readProgress,
+  rootStatus,
+  waitingDetailsFor,
+} from "./execution.js";
 import { inspectAssignments } from "./review.js";
 
-export { currentAssignments, isCurrentAssignment };
+export { assessRunTimeout, currentAssignments, isCurrentAssignment };
 
 type Assignment = Progress["assignments"][number];
 type Inspection = Awaited<ReturnType<typeof inspectAssignments>>;
@@ -55,59 +61,6 @@ export const StopTimedOutNodeRequest = z.strictObject({
   confirmed: z.literal(true),
 });
 export type StopTimedOutNodeRequest = z.infer<typeof StopTimedOutNodeRequest>;
-
-/** Evaluate whether an in-flight run has exceeded its execution or queue timeout threshold. */
-export function assessRunTimeout(
-  run: {
-    status: string | null | undefined;
-    startedAt?: Date | null;
-    createdAt?: Date | null;
-    maxRunMinutes?: number | null;
-    queueTimeoutHours?: number | null;
-  },
-  now = Date.now(),
-  options?: { runTimeoutMs?: number; deadline?: Date },
-) {
-  if (!run.status || !(ACTIVE_RUN_STATUSES as readonly string[]).includes(run.status)) {
-    return { timedOut: false as const };
-  }
-  const working = (WORKING_RUN_STATUSES as readonly string[]).includes(run.status);
-  if (
-    (run.status === "queued" || (run.status === "leased" && !run.startedAt)) &&
-    run.createdAt instanceof Date &&
-    Number.isFinite(run.createdAt.getTime()) &&
-    typeof run.queueTimeoutHours === "number" &&
-    run.queueTimeoutHours > 0 &&
-    now >= run.createdAt.getTime() + run.queueTimeoutHours * 3_600_000
-  ) {
-    return { timedOut: true as const, reason: "queue_timeout" as const };
-  }
-  if (working && run.startedAt instanceof Date && Number.isFinite(run.startedAt.getTime())) {
-    const botLimitMs =
-      typeof run.maxRunMinutes === "number" && run.maxRunMinutes > 0
-        ? run.maxRunMinutes * 60_000
-        : undefined;
-    const explicitLimitMs =
-      typeof options?.runTimeoutMs === "number" && options.runTimeoutMs > 0
-        ? options.runTimeoutMs
-        : undefined;
-    const limitMs =
-      botLimitMs !== undefined && explicitLimitMs !== undefined
-        ? Math.min(botLimitMs, explicitLimitMs)
-        : (botLimitMs ?? explicitLimitMs);
-    if (limitMs !== undefined && now >= run.startedAt.getTime() + limitMs) {
-      return { timedOut: true as const, reason: "run_timeout" as const };
-    }
-  }
-  if (
-    options?.deadline instanceof Date &&
-    Number.isFinite(options.deadline.getTime()) &&
-    now >= options.deadline.getTime()
-  ) {
-    return { timedOut: true as const, reason: "run_timeout" as const };
-  }
-  return { timedOut: false as const };
-}
 
 /** Verify whether a callback belongs to the live, active, unstopped assignment for a node. */
 export function guardAssignmentCallback(
@@ -645,7 +598,12 @@ export async function stopTimedOutNodeInTransaction(
     ],
     waiting: [
       ...log.waiting.filter((item) => item.nodeKey !== nodeKey),
-      { nodeKey, reason: timeout.reason, missing: [] },
+      {
+        nodeKey,
+        reason: timeout.reason,
+        missing: [],
+        details: waitingDetailsFor(timeout.reason, []),
+      },
     ],
   };
   const content = JSON.parse(row.content);

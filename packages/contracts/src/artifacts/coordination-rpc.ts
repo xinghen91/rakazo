@@ -23,9 +23,31 @@ const retryLimits = z.strictObject({
   maxRetries: z.number().int().min(0).max(100),
   allowReassignment: z.boolean(),
 });
+const resourceLimitCount = z.number().int().min(1).max(1000);
+const resourceLimitCap = z.number().int().min(0).max(1000);
+export const CoordinationResourceLimits = z.strictObject({
+  maxAgentConcurrency: resourceLimitCount.optional(),
+  agentConcurrency: z.record(Id, resourceLimitCap).optional(),
+  maxComputerConcurrency: resourceLimitCount.optional(),
+  computerConcurrency: z.record(Id, resourceLimitCap).optional(),
+  maxToolConcurrency: resourceLimitCount.optional(),
+  toolConcurrency: z.record(Id, resourceLimitCap).optional(),
+  maxTotalRetries: resourceLimitCap.optional(),
+});
+export type CoordinationResourceLimits = z.infer<typeof CoordinationResourceLimits>;
+const executionResourceLimits = z.object({
+  maxAgentConcurrency: z.number().int().positive().optional(),
+  agentConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  maxComputerConcurrency: z.number().int().positive().optional(),
+  computerConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  maxToolConcurrency: z.number().int().positive().optional(),
+  toolConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  maxTotalRetries: z.number().int().nonnegative().optional(),
+});
 export const StartCoordination = command.extend({
   confirmed: z.literal(true),
   retryPolicy: retryLimits.extend({ minutes: z.number().int().min(1).max(525600) }).optional(),
+  resourceLimits: CoordinationResourceLimits.optional(),
 });
 export const ReworkCoordination = command.extend({
   reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
@@ -44,6 +66,15 @@ export const ReworkCoordination = command.extend({
 });
 export type ReworkCoordination = z.infer<typeof ReworkCoordination>;
 export type StartCoordination = z.infer<typeof StartCoordination>;
+export const StopTimedOutCoordination = command.extend({
+  planVersion: z.number().int().positive(),
+  nodeKey: Id,
+  round: z.number().int().positive(),
+  runId: Id,
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+  confirmed: z.literal(true),
+});
+export type StopTimedOutCoordination = z.infer<typeof StopTimedOutCoordination>;
 export const ControlCoordination = command.extend({
   action: z.enum(["pause", "resume", "cancel", "dispatch"]),
   reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
@@ -78,9 +109,23 @@ export const ReviewCoordination = command.extend({
   reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
 });
 export type ReviewCoordination = z.infer<typeof ReviewCoordination>;
+const waitingDetails = z.object({
+  category: z.enum(["capacity", "revocation", "timeout", "schedule", "availability"]).optional(),
+  revoked: z
+    .array(
+      z.object({
+        kind: z.enum(["mcp_tool", "builtin_tool", "skill", "agent", "ticket_tool"]),
+        key: z.string(),
+      }),
+    )
+    .optional(),
+  congested: z.array(z.string()).optional(),
+  excludedReasons: z.array(z.string()).optional(),
+});
 const execution = z.object({
   rootTicketId: Id.nullable(),
   retryPolicy: retryLimits.extend({ deadline: IsoDate }).optional(),
+  resourceLimits: executionResourceLimits.optional(),
   ref: z.string().nullable(),
   phase: z.enum(["active", "paused", "canceled"]),
   revision: z.number().int().positive(),
@@ -97,6 +142,13 @@ const execution = z.object({
       botName: z.string().nullable(),
       status: RunStatus.nullable(),
       filesInvalid: z.boolean().optional(),
+      timedOut: z.enum(["run_timeout", "queue_timeout"]).optional(),
+      stopped: z
+        .object({
+          reason: z.enum(["run_timeout", "queue_timeout", "canceled"]),
+          at: IsoDate,
+        })
+        .optional(),
       evidence: z
         .object({
           version: z.string(),
@@ -119,7 +171,12 @@ const execution = z.object({
     }),
   ),
   waiting: z.array(
-    z.object({ nodeKey: z.string(), reason: z.string(), missing: z.array(z.string()) }),
+    z.object({
+      nodeKey: z.string(),
+      reason: z.string(),
+      missing: z.array(z.string()),
+      details: waitingDetails.optional(),
+    }),
   ),
   history: z.array(
     z.object({
@@ -222,36 +279,67 @@ const delivery = z.object({
   merged: z.array(value.extend({ key: Id })),
 });
 
+export type CoordinationDraft = z.infer<typeof draft>;
+export type AmendedCoordinationDraft = CoordinationDraft & { amendment: z.infer<typeof amendment> };
+export type CoordinationDelivery = z.infer<typeof delivery>;
+export type CoordinationSummary = z.infer<typeof summary>;
+export type CoordinationIssue = z.infer<typeof issue>;
+const draftOutput: z.ZodType<CoordinationDraft, CoordinationDraft> = draft;
+const amendedDraftOutput: z.ZodType<AmendedCoordinationDraft, AmendedCoordinationDraft> =
+  draft.extend({ amendment });
+const deliveryOutput: z.ZodType<CoordinationDelivery, CoordinationDelivery> = delivery;
+type DeliveryInput = { id: string; version?: number };
+const deliveryInput: z.ZodType<DeliveryInput, DeliveryInput> = z.strictObject({
+  id: Id,
+  version: z.number().int().positive().optional(),
+});
+type ConfirmDeliveryInput = z.infer<typeof confirmation>;
+const confirmDeliveryInput: z.ZodType<ConfirmDeliveryInput, ConfirmDeliveryInput> = confirmation;
+const reopenDeliveryInputSchema = command.extend({
+  version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
+});
+type ReopenDeliveryInput = z.infer<typeof reopenDeliveryInputSchema>;
+const reopenDeliveryInput: z.ZodType<ReopenDeliveryInput, ReopenDeliveryInput> =
+  reopenDeliveryInputSchema;
+const reworkInput: z.ZodType<ReworkCoordination, ReworkCoordination> = ReworkCoordination;
+const stopTimedOutInput: z.ZodType<StopTimedOutCoordination, StopTimedOutCoordination> =
+  StopTimedOutCoordination;
+const reviewInput: z.ZodType<ReviewCoordination, ReviewCoordination> = ReviewCoordination;
+const startInput: z.ZodType<StartCoordination, StartCoordination> = StartCoordination;
+const controlInput: z.ZodType<ControlCoordination, ControlCoordination> = ControlCoordination;
+const proposeInput: z.ZodType<ProposeCoordination, ProposeCoordination> = ProposeCoordination;
+const idInput: z.ZodType<{ id: string }, { id: string }> = z.strictObject({ id: Id });
+const ticketOutputSchema = ticketSource.extend({
+  title: z.string(),
+  description: z.string().nullable(),
+  planId: Id.nullable(),
+  triage: z.boolean(),
+});
+export type CoordinationTicketSource = z.infer<typeof ticketOutputSchema>;
+const ticketOutput: z.ZodType<CoordinationTicketSource, CoordinationTicketSource> =
+  ticketOutputSchema;
+const validateInput: z.ZodType<{ plan: string }, { plan: string }> = z.strictObject({
+  plan: z.string().max(1048576),
+});
+
 export const coordinationRpc = {
   coordination: {
-    delivery: oc
-      .input(z.strictObject({ id: Id, version: z.number().int().positive().optional() }))
-      .output(delivery),
-    confirmDelivery: oc.input(confirmation).output(delivery),
-    reopenDelivery: oc
-      .input(
-        command.extend({
-          version: z.number().int().positive(),
-          reason: z.string().trim().min(1).max(1000).refine(hasNoNulByte),
-        }),
-      )
-      .output(delivery),
-    amendFacts: oc.input(AmendCoordinationFacts).output(draft.extend({ amendment })),
-    rework: oc.input(ReworkCoordination).output(draft),
-    review: oc.input(ReviewCoordination).output(draft),
-    start: oc.input(StartCoordination).output(draft),
-    control: oc.input(ControlCoordination).output(draft),
-    propose: oc.input(ProposeCoordination).output(draft),
-    ticket: oc.input(z.strictObject({ id: Id })).output(
-      ticketSource.extend({
-        title: z.string(),
-        description: z.string().nullable(),
-        planId: Id.nullable(),
-        triage: z.boolean(),
-      }),
-    ),
-    get: oc.input(z.strictObject({ id: Id })).output(draft),
-    list: oc.output(z.array(summary)),
-    validate: oc.input(z.strictObject({ plan: z.string().max(1048576) })).output(z.array(issue)),
+    delivery: oc.input(deliveryInput).output(deliveryOutput),
+    confirmDelivery: oc.input(confirmDeliveryInput).output(deliveryOutput),
+    reopenDelivery: oc.input(reopenDeliveryInput).output(deliveryOutput),
+    amendFacts: oc.input(AmendCoordinationFacts).output(amendedDraftOutput),
+    rework: oc.input(reworkInput).output(draftOutput),
+    stopTimedOut: oc.input(stopTimedOutInput).output(draftOutput),
+    review: oc.input(reviewInput).output(draftOutput),
+    start: oc.input(startInput).output(draftOutput),
+    control: oc.input(controlInput).output(draftOutput),
+    propose: oc.input(proposeInput).output(draftOutput),
+    ticket: oc.input(idInput).output(ticketOutput),
+    get: oc.input(idInput).output(draftOutput),
+    list: oc.output(z.array(summary) as z.ZodType<CoordinationSummary[], CoordinationSummary[]>),
+    validate: oc
+      .input(validateInput)
+      .output(z.array(issue) as z.ZodType<CoordinationIssue[], CoordinationIssue[]>),
   },
 };

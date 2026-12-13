@@ -47,10 +47,13 @@ function currentFailures(draft: Props["draft"]) {
   }
   const candidates: Candidate[] = [];
   for (const item of latest.values()) {
+    const stoppedForTimeout =
+      item.status === "cancelled" &&
+      (item.stopped?.reason === "run_timeout" || item.stopped?.reason === "queue_timeout");
     const cause =
       item.review === "rejected" || item.review === "stale"
         ? item.review
-        : item.status === "failed" && !item.review
+        : (item.status === "failed" || stoppedForTimeout) && !item.review
           ? "failed"
           : null;
     if (!cause) continue;
@@ -82,6 +85,7 @@ export function CoordinationRework({ draft, spaceName, refresh }: Props) {
     execution.blocked,
     execution.rootTicketId,
     execution.retryPolicy,
+    execution.resourceLimits,
     candidates.map(({ item, title, ambiguous, due }) => [
       item.nodeKey,
       item.ticketId,
@@ -90,6 +94,7 @@ export function CoordinationRework({ draft, spaceName, refresh }: Props) {
       item.botId,
       item.botName,
       item.status,
+      item.stopped,
       item.review,
       item.filesInvalid,
       item.evidence?.version,
@@ -148,6 +153,15 @@ function ReworkPanel({
   const [done, setDone] = useState(false);
   const [conflict, setConflict] = useState(false);
   const labels = { failed: t`运行失败`, rejected: t`已退回`, stale: t`验收依据已变更` };
+  const latestByNode = new Map<string, Assignment>();
+  for (const assignment of execution.assignments) {
+    const prior = latestByNode.get(assignment.nodeKey);
+    if (!prior || prior.round < assignment.round) latestByNode.set(assignment.nodeKey, assignment);
+  }
+  const totalRetriesUsed = [...latestByNode.values()].reduce(
+    (sum, assignment) => sum + Math.max(0, assignment.round - 1),
+    0,
+  );
   function refusal({ item, cause, ambiguous, due }: Candidate) {
     if (!spaceId) return t`无法确认当前空间，请重新打开计划。`;
     if (item.filesInvalid) return t`附件无法核验，请刷新调度详情。`;
@@ -167,6 +181,13 @@ function ReworkPanel({
     if (blockedByDate === "due_unresolved") return t`交付时间不明确，请补充日期、时间和时区。`;
     // The first attempt is round one, before any retries have been used.
     if (item.round > policy.maxRetries) return t`已达到重试上限，请人工处理。`;
+    const maxTotalRetries = execution.resourceLimits?.maxTotalRetries;
+    if (
+      typeof maxTotalRetries === "number" &&
+      Number.isSafeInteger(maxTotalRetries) &&
+      totalRetriesUsed >= maxTotalRetries
+    )
+      return t`已达到总重试预算上限，请人工处理。`;
     if (
       ambiguous ||
       !item.runId ||
@@ -278,13 +299,19 @@ function ReworkPanel({
       {candidates.map((candidate) => {
         const { item, cause, title } = candidate;
         const message = refusal(candidate);
+        const causeLabel =
+          item.stopped?.reason === "queue_timeout"
+            ? t`排队超时已停止`
+            : item.stopped?.reason === "run_timeout"
+              ? t`运行超时已停止`
+              : labels[cause];
         return (
           <SettingsRow
             key={item.nodeKey}
             label={title || t`计划节点`}
             description={
               <>
-                {labels[cause]}
+                {causeLabel}
                 <span className="ms-3">
                   <Trans>第 {item.round} 轮</Trans>
                 </span>

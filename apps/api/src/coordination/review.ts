@@ -22,7 +22,7 @@ import { readMessageBlocks } from "@rakazo/db";
 import { inspectArtifactEvidence } from "./artifact-evidence.js";
 import { commentEvidence } from "./comment-evidence.js";
 import type { Progress, Scope } from "./execution.js";
-import { currentAssignments } from "./execution.js";
+import { assessRunTimeout, currentAssignments } from "./execution.js";
 import { factState } from "./facts.js";
 
 type Assignment = Progress["assignments"][number];
@@ -160,6 +160,8 @@ export async function inspectAssignments(
   const assignments = [];
   const sources = new Map<string, CoordinationDeliveryInput["sources"][number]>();
   const stoppedByNode = new Map<string, NonNullable<Assignment["stopped"]>>();
+  const now = Date.now();
+  const deadline = log.retryPolicy?.deadline ? new Date(log.retryPolicy.deadline) : undefined;
   for (const item of current) {
     const { nodeKey, round, ticketId, ref } = item;
     const run = runs.find(
@@ -175,6 +177,20 @@ export async function inspectAssignments(
     const status =
       item.stopped && rawStatus && rawStatus !== "failed" ? ("cancelled" as const) : rawStatus;
     if (item.stopped) stoppedByNode.set(nodeKey, item.stopped);
+    const timeout =
+      !item.stopped && run
+        ? assessRunTimeout(
+            {
+              status: run.status,
+              startedAt: run.startedAt,
+              createdAt: run.createdAt,
+              maxRunMinutes: run.bot?.maxRunMinutes,
+              queueTimeoutHours: run.bot?.queueTimeoutHours,
+            },
+            now,
+            { deadline },
+          )
+        : { timedOut: false as const };
     const node = plan.nodes.find((n) => n.key === nodeKey);
     const eligible =
       !item.stopped &&
@@ -286,6 +302,8 @@ export async function inspectAssignments(
       runId: item.runId,
       botName: run?.bot.name ?? null,
       status,
+      ...(timeout.timedOut ? { timedOut: timeout.reason } : {}),
+      ...(item.stopped ? { stopped: { reason: item.stopped.reason, at: item.stopped.at } } : {}),
       evidence,
       ...(files === null ? { filesInvalid: true } : {}),
       review,
