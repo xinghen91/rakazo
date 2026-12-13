@@ -7,13 +7,24 @@ import type {
 } from "@rakazo/contracts";
 import { TICKET_COMPLETED_STATUSES, TicketPlanKind, TicketPlanState } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { PrismaClient } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   ensureBoard,
   lockActiveTicketPlan,
   managedOrganizationId,
+  readSpaceTaskSettings,
+  recordTicketEvent,
   requireSprintWrites,
 } from "@rakazo/db";
+import type { AutoSprintInclusionReason, ExistingSprintRow } from "./sprint-cadence.js";
+import {
+  calendarDateInTimeZone,
+  calendarDateToUtcMidnight,
+  isTicketUnfinishedForRollover,
+  planAutoSprintCadence,
+  planSprintTicketAutoInclusions,
+  selectRolloverTargetSprint,
+} from "./sprint-cadence.js";
 
 export async function listTicketPlans(
   prisma: PrismaClient,
@@ -132,8 +143,25 @@ export async function saveTicketPlan(
       const row = await tx.ticketPlan.create({ data: { ...data, spaceId, kind } });
       return { id: row.id };
     }
+    const previous =
+      kind === "sprint"
+        ? await tx.ticketPlan.findFirst({
+            where: { id, spaceId, kind: "sprint" },
+            select: { id: true, state: true, endsOn: true },
+          })
+        : null;
+    const previousState = previous?.state;
     const result = await tx.ticketPlan.updateMany({ where: { id, spaceId, kind }, data });
     if (!result.count) throw new ClientError("NOT_FOUND", "Plan not found in this space.");
+    if (
+      kind === "sprint" &&
+      previousState !== undefined &&
+      previousState !== "completed" &&
+      data.state === "completed" &&
+      !archived
+    ) {
+      await rolloverUnfinishedSprintTickets(tx, spaceId, id);
+    }
     return { id };
   });
 }
@@ -154,6 +182,289 @@ export async function assignTicketPlan(
       data: kind === "project" ? { projectId: planId } : { sprintId: planId },
     });
     if (!result.count) throw new ClientError("NOT_FOUND", "Ticket not found in this space.");
+  });
+}
+
+function toExistingSprintRow(row: {
+  id: string;
+  name: string;
+  state: string;
+  startsOn: Date | null;
+  endsOn: Date | null;
+  sourceKey: string | null;
+}): ExistingSprintRow {
+  return {
+    id: row.id,
+    name: row.name,
+    state: TicketPlanState.parse(row.state),
+    startsOn: row.startsOn?.toISOString().slice(0, 10) ?? null,
+    endsOn: row.endsOn?.toISOString().slice(0, 10) ?? null,
+    sourceKey: row.sourceKey,
+  };
+}
+
+/**
+ * Rolls over unfinished, non-archived tickets from a completed sprint into the next active or
+ * earliest upcoming planned sprint. Safe to re-run: already moved or completed tickets are skipped.
+ */
+export async function rolloverUnfinishedSprintTickets(
+  tx: Prisma.TransactionClient,
+  spaceId: string,
+  fromSprintId: string,
+  targetSprintId?: string,
+): Promise<{
+  fromSprintId: string;
+  toSprintId: string | null;
+  rolledOverTicketIds: string[];
+}> {
+  const sprints = await tx.ticketPlan.findMany({
+    where: { spaceId, kind: "sprint", archivedAt: null },
+    select: { id: true, name: true, state: true, startsOn: true, endsOn: true, sourceKey: true },
+  });
+  const mapped = sprints.map(toExistingSprintRow);
+  const source = mapped.find((sprint) => sprint.id === fromSprintId);
+  if (!source) {
+    return { fromSprintId, toSprintId: null, rolledOverTicketIds: [] };
+  }
+  const target = targetSprintId
+    ? mapped.find(
+        (sprint) =>
+          sprint.id === targetSprintId &&
+          sprint.id !== fromSprintId &&
+          (sprint.state === "active" || sprint.state === "planned"),
+      )
+    : selectRolloverTargetSprint(mapped, source);
+  if (!target) {
+    return { fromSprintId, toSprintId: null, rolledOverTicketIds: [] };
+  }
+  const tickets = await tx.ticket.findMany({
+    where: { spaceId, sprintId: fromSprintId, archivedAt: null },
+    select: {
+      id: true,
+      sprintId: true,
+      status: true,
+      archivedAt: true,
+      statusRow: { select: { category: true } },
+    },
+    orderBy: [{ number: "asc" }, { id: "asc" }],
+  });
+  const unfinished = tickets.filter((ticket) =>
+    isTicketUnfinishedForRollover({
+      id: ticket.id,
+      sprintId: ticket.sprintId,
+      status: ticket.status,
+      statusCategory: ticket.statusRow?.category ?? null,
+      archivedAt: ticket.archivedAt,
+    }),
+  );
+  if (!unfinished.length) {
+    return { fromSprintId, toSprintId: target.id, rolledOverTicketIds: [] };
+  }
+  const ids = unfinished.map((ticket) => ticket.id);
+  await tx.ticket.updateMany({
+    where: { spaceId, sprintId: fromSprintId, id: { in: ids } },
+    data: { sprintId: target.id },
+  });
+  for (const ticketId of ids) {
+    await recordTicketEvent(tx, {
+      spaceId,
+      ticketId,
+      kind: "moved",
+      actor: { type: "system", id: null },
+      metadata: {
+        reason: "sprint_rollover",
+        fromSprintId,
+        toSprintId: target.id,
+      },
+    });
+  }
+  return { fromSprintId, toSprintId: target.id, rolledOverTicketIds: ids };
+}
+
+export type ReconcileSpaceSprintsResult = {
+  enabled: boolean;
+  mode: "manual" | "auto";
+  today: string;
+  inCooldown: boolean;
+  cooldownStartsOn: string | null;
+  cooldownEndsOn: string | null;
+  activeSprintId: string | null;
+  createdSprintIds: string[];
+  activatedSprintIds: string[];
+  completedSprintIds: string[];
+  rolledOver: Array<{ ticketId: string; fromSprintId: string; toSprintId: string }>;
+  autoIncluded: Array<{ ticketId: string; sprintId: string; reason: AutoSprintInclusionReason }>;
+};
+
+/**
+ * Reconciles automatic sprint cadence, cooldown windows, state transitions, unfinished ticket
+ * rollover across cycles, and automatic ticket inclusion rules for a space.
+ */
+export async function reconcileSpaceSprints(
+  prisma: PrismaClient,
+  spaceId: string,
+  options: { now?: Date; timeZone?: string } = {},
+): Promise<ReconcileSpaceSprintsResult> {
+  const now = options.now ?? new Date();
+  const timeZone = options.timeZone ?? "UTC";
+  const today = calendarDateInTimeZone(now, timeZone);
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM spaces WHERE id = ${spaceId} FOR UPDATE`;
+    const settings = await readSpaceTaskSettings(tx, spaceId);
+    if (!settings.sprintEnabled) {
+      return {
+        enabled: false,
+        mode: settings.sprintMode,
+        today,
+        inCooldown: false,
+        cooldownStartsOn: null,
+        cooldownEndsOn: null,
+        activeSprintId: null,
+        createdSprintIds: [],
+        activatedSprintIds: [],
+        completedSprintIds: [],
+        rolledOver: [],
+        autoIncluded: [],
+      };
+    }
+
+    const initialRows = await tx.ticketPlan.findMany({
+      where: { spaceId, kind: "sprint", archivedAt: null },
+      select: { id: true, name: true, state: true, startsOn: true, endsOn: true, sourceKey: true },
+    });
+    const plan = planAutoSprintCadence({
+      settings,
+      existingSprints: initialRows.map(toExistingSprintRow),
+      today,
+    });
+
+    if (plan.completeIds.length) {
+      await tx.ticketPlan.updateMany({
+        where: { spaceId, kind: "sprint", id: { in: plan.completeIds } },
+        data: { state: "completed" },
+      });
+    }
+    if (plan.activateIds.length) {
+      await tx.ticketPlan.updateMany({
+        where: { spaceId, kind: "sprint", id: { in: plan.activateIds } },
+        data: { state: "active" },
+      });
+    }
+    let createdSprintIds: string[] = [];
+    if (plan.create.length) {
+      await tx.ticketPlan.createMany({
+        data: plan.create.map((sprint) => ({
+          spaceId,
+          kind: "sprint",
+          name: sprint.name,
+          description: null,
+          state: sprint.state,
+          startsOn: calendarDateToUtcMidnight(sprint.startsOn),
+          endsOn: calendarDateToUtcMidnight(sprint.endsOn),
+          sourceKey: sprint.sourceKey,
+        })),
+        skipDuplicates: true,
+      });
+      const created = await tx.ticketPlan.findMany({
+        where: {
+          spaceId,
+          kind: "sprint",
+          sourceKey: { in: plan.create.map((sprint) => sprint.sourceKey) },
+        },
+        select: { id: true },
+      });
+      createdSprintIds = created.map((row) => row.id);
+    }
+
+    const currentRows = await tx.ticketPlan.findMany({
+      where: { spaceId, kind: "sprint", archivedAt: null },
+      select: { id: true, name: true, state: true, startsOn: true, endsOn: true, sourceKey: true },
+    });
+    const currentSprints = currentRows.map(toExistingSprintRow);
+    const activeSprintId = currentSprints.find((sprint) => sprint.state === "active")?.id ?? null;
+
+    const completedSprints = currentSprints
+      .filter(
+        (sprint) =>
+          plan.completeIds.includes(sprint.id) ||
+          (sprint.state === "completed" && Boolean(sprint.endsOn && sprint.endsOn < today)),
+      )
+      .sort((left, right) => (left.endsOn ?? "").localeCompare(right.endsOn ?? ""));
+
+    const rolledOver: ReconcileSpaceSprintsResult["rolledOver"] = [];
+    for (const completed of completedSprints) {
+      const outcome = await rolloverUnfinishedSprintTickets(tx, spaceId, completed.id);
+      if (outcome.toSprintId) {
+        for (const ticketId of outcome.rolledOverTicketIds) {
+          rolledOver.push({
+            ticketId,
+            fromSprintId: outcome.fromSprintId,
+            toSprintId: outcome.toSprintId,
+          });
+        }
+      }
+    }
+
+    const autoIncluded: ReconcileSpaceSprintsResult["autoIncluded"] = [];
+    if (
+      settings.sprintAutoIncludeActive ||
+      settings.sprintAutoIncludeCompleted ||
+      settings.sprintAutoMatchDueDate
+    ) {
+      const unassigned = await tx.ticket.findMany({
+        where: { spaceId, sprintId: null, archivedAt: null },
+        select: {
+          id: true,
+          sprintId: true,
+          status: true,
+          archivedAt: true,
+          triagePending: true,
+          dueDate: true,
+          statusRow: { select: { category: true } },
+        },
+        orderBy: [{ number: "asc" }, { id: "asc" }],
+      });
+      const plannedInclusions = planSprintTicketAutoInclusions({
+        settings,
+        sprints: currentSprints,
+        activeSprintId,
+        tickets: unassigned.map((ticket) => ({
+          id: ticket.id,
+          sprintId: ticket.sprintId,
+          status: ticket.status,
+          statusCategory: ticket.statusRow?.category ?? null,
+          archivedAt: ticket.archivedAt,
+          triagePending: ticket.triagePending,
+          dueDate: ticket.dueDate,
+        })),
+        timeZone,
+      });
+      for (const item of plannedInclusions) {
+        const updated = await tx.ticket.updateMany({
+          where: { id: item.ticketId, spaceId, sprintId: null, archivedAt: null },
+          data: { sprintId: item.sprintId },
+        });
+        if (updated.count) {
+          autoIncluded.push(item);
+        }
+      }
+    }
+
+    return {
+      enabled: true,
+      mode: settings.sprintMode,
+      today,
+      inCooldown: plan.inCooldown,
+      cooldownStartsOn: plan.cooldownStartsOn,
+      cooldownEndsOn: plan.cooldownEndsOn,
+      activeSprintId,
+      createdSprintIds,
+      activatedSprintIds: plan.activateIds,
+      completedSprintIds: plan.completeIds,
+      rolledOver,
+      autoIncluded,
+    };
   });
 }
 

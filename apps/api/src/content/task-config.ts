@@ -24,6 +24,11 @@ import {
   validTicketField,
 } from "@rakazo/db";
 import {
+  buildBoundWorkflowFields,
+  resolveEffectiveWorkflowFields,
+  validateCustomFieldDefinition,
+} from "./task-config-fields.js";
+import {
   organizationStatusCategory,
   planTypeStatuses,
   workflowStatusSelection,
@@ -394,6 +399,22 @@ export async function listCustomFields(prisma: PrismaClient, actor: Actor) {
   };
 }
 
+function fieldOptionsFromRow(value: unknown): Array<{ key: string; name: string }> | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const valid = value.filter(
+    (item): item is { key: string; name: string } =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as { key?: unknown }).key === "string" &&
+      typeof (item as { name?: unknown }).name === "string",
+  );
+  return valid.length ? valid : undefined;
+}
+
+function isSelectKind(kind: string) {
+  return kind === "select" || kind === "multiSelect";
+}
+
 export async function saveCustomField(
   prisma: PrismaClient,
   actor: Actor,
@@ -403,7 +424,9 @@ export async function saveCustomField(
   return prisma.$transaction(async (tx) => {
     await lockOrganization(tx, organizationId);
     const before = input.id
-      ? await tx.customField.findFirst({ where: { id: input.id, organizationId } })
+      ? await tx.customField.findFirst({
+          where: { id: input.id, organizationId, archivedAt: null },
+        })
       : null;
     if (input.id && !before) throw new ClientError("NOT_FOUND", "Field not found.");
     for (const [column, value] of [
@@ -421,15 +444,58 @@ export async function saveCustomField(
       });
       if (clash) throw new ClientError("BAD_REQUEST", `A field already uses this ${column}.`);
     }
-    const data = {
-      organizationId,
+    const nextOptions = isSelectKind(input.kind)
+      ? (input.options ?? fieldOptionsFromRow(before?.options))
+      : input.options;
+    const nextDefault =
+      input.defaultValue !== undefined
+        ? input.defaultValue
+        : before && before.kind === input.kind && before.defaultValue != null
+          ? (before.defaultValue as SaveCustomFieldInput["defaultValue"])
+          : undefined;
+    const nextRequired = input.required ?? before?.required ?? false;
+    const validated = validateCustomFieldDefinition({
       key: input.key,
       name: input.name,
       kind: input.kind,
+      options: nextOptions,
+      defaultValue: nextDefault,
+      required: nextRequired,
+    });
+    if (before) {
+      const previousOptions = fieldOptionsFromRow(before.options) ?? [];
+      const nextOptionKeys = new Set(validated.options?.map(({ key }) => key));
+      const incompatible =
+        before.key !== validated.key ||
+        before.kind !== validated.kind ||
+        previousOptions.some(({ key }) => !nextOptionKeys.has(key));
+      if (incompatible) {
+        const used = await runAsSystemInTransaction(
+          tx,
+          "count tickets using a managed organization custom field",
+          () =>
+            tx.ticket.count({
+              where: {
+                space: { organizationId },
+                workflow: { fieldTypes: { some: { fieldId: before.id } } },
+                fieldValues: { path: [before.key], not: Prisma.AnyNull },
+              },
+            }),
+        );
+        if (used) {
+          throw new ClientError("CONFLICT", "Clear saved field values before changing the field.");
+        }
+      }
+    }
+    const data = {
+      organizationId,
+      key: validated.key,
+      name: validated.name,
+      kind: validated.kind,
       description: input.description ?? before?.description ?? "",
-      required: input.required ?? before?.required ?? false,
-      options: input.options ?? before?.options ?? undefined,
-      defaultValue: input.defaultValue ?? before?.defaultValue ?? undefined,
+      required: validated.required,
+      options: validated.options ?? Prisma.DbNull,
+      defaultValue: validated.defaultValue ?? Prisma.DbNull,
     };
     const row = before
       ? await tx.customField.update({ where: { id: before.id }, data })
@@ -439,11 +505,15 @@ export async function saveCustomField(
             position: await tx.customField.count({ where: { organizationId, archivedAt: null } }),
           },
         });
+    if (before) {
+      await syncBoundFieldWorkflows(tx, organizationId, row.id);
+    }
+    const typeUsageCount = await tx.customFieldType.count({ where: { fieldId: row.id } });
     return CustomFieldSchema.parse({
       ...row,
       options: row.options ?? null,
       archivedAt: row.archivedAt?.toISOString() ?? null,
-      typeUsageCount: 0,
+      typeUsageCount,
     });
   });
 }
@@ -691,6 +761,64 @@ async function syncBoundWorkflows(
   );
 }
 
+async function syncBoundFieldWorkflows(
+  tx: PrismaTransaction,
+  organizationId: string,
+  fieldId: string,
+) {
+  await runAsSystemInTransaction(
+    tx,
+    "sync the managed organization's bound workflow fields",
+    async () => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT workflow.id FROM ticket_workflows workflow
+      JOIN spaces space ON space.id = workflow."spaceId"
+      WHERE space."organizationId" = ${organizationId} AND EXISTS (
+        SELECT 1 FROM custom_field_types binding
+        WHERE binding."taskTypeId" = workflow.id
+          AND binding."organizationId" = ${organizationId}
+          AND binding."fieldId" = ${fieldId}
+      ) ORDER BY workflow.id FOR UPDATE OF workflow`;
+      if (!locked.length) return;
+      const types = await tx.ticketWorkflow.findMany({
+        where: { id: { in: locked.map(({ id }) => id) }, space: { organizationId } },
+        select: {
+          id: true,
+          fields: true,
+          fieldTypes: {
+            where: { organizationId },
+            orderBy: { position: "asc" },
+            select: {
+              required: true,
+              position: true,
+              field: {
+                select: {
+                  id: true,
+                  key: true,
+                  name: true,
+                  kind: true,
+                  required: true,
+                  options: true,
+                  defaultValue: true,
+                  archivedAt: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      for (const type of types) {
+        const existing = TicketWorkflowSettings.shape.fields.safeParse(type.fields);
+        const synced = resolveEffectiveWorkflowFields(
+          existing.success ? existing.data : [],
+          type.fieldTypes,
+        );
+        await tx.ticketWorkflow.update({ where: { id: type.id }, data: { fields: synced } });
+      }
+    },
+  );
+}
+
 export async function saveTypeStatuses(
   prisma: PrismaClient,
   actor: Actor,
@@ -836,30 +964,78 @@ export async function saveTypeFields(
 ) {
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM spaces WHERE id = ${actor.spaceId} FOR UPDATE`;
+    await requireSpaceOwner(tx, actor);
+    const space = await tx.space.findUnique({
+      where: { id: actor.spaceId },
+      select: { organizationId: true },
+    });
+    if (!space) throw new ClientError("NOT_FOUND", "Space not found.");
+    const { organizationId } = space;
+    await lockOrganization(tx, organizationId);
+    await tx.$queryRaw`SELECT id FROM ticket_workflows WHERE id = ${input.taskTypeId} AND "spaceId" = ${actor.spaceId} FOR UPDATE`;
     const type = await tx.ticketWorkflow.findFirst({
-      where: { id: input.taskTypeId, spaceId: actor.spaceId },
+      where: { id: input.taskTypeId, spaceId: actor.spaceId, archivedAt: null },
+      select: {
+        id: true,
+        fields: true,
+        fieldTypes: {
+          where: { organizationId },
+          select: {
+            fieldId: true,
+            field: { select: { key: true } },
+          },
+        },
+      },
     });
     if (!type) throw new ClientError("NOT_FOUND", "Ticket type not found.");
-    const organizationId = (
-      await tx.space.findUnique({ where: { id: actor.spaceId }, select: { organizationId: true } })
-    )?.organizationId;
-    if (!organizationId) throw new ClientError("NOT_FOUND", "Space not found.");
+    const requestedIds = input.fields.map(({ fieldId }) => fieldId);
+    if (new Set(requestedIds).size !== requestedIds.length) {
+      throw new ClientError("BAD_REQUEST", "Choose each custom field at most once.");
+    }
     const fields = await tx.customField.findMany({
-      where: { organizationId, id: { in: input.fields.map(({ fieldId }) => fieldId) } },
+      where: { organizationId, archivedAt: null, id: { in: requestedIds } },
     });
-    if (fields.length !== new Set(input.fields.map(({ fieldId }) => fieldId)).size) {
+    if (fields.length !== requestedIds.length) {
       throw new ClientError("BAD_REQUEST", "Choose fields from the organization pool.");
     }
+    const boundFields = buildBoundWorkflowFields(fields, input.fields);
+    const nextKeys = new Set(boundFields.map(({ key }) => key));
+    const removedKeys = type.fieldTypes
+      .map(({ field }) => field.key)
+      .filter((key) => !nextKeys.has(key));
+    for (const key of removedKeys) {
+      const used = await tx.ticket.count({
+        where: {
+          spaceId: actor.spaceId,
+          workflowId: type.id,
+          fieldValues: { path: [key], not: Prisma.AnyNull },
+        },
+      });
+      if (used) {
+        throw new ClientError("CONFLICT", "Clear saved field values before removing the field.");
+      }
+    }
+    const existingStored = TicketWorkflowSettings.shape.fields.safeParse(type.fields);
+    const priorBoundKeys = new Set(type.fieldTypes.map(({ field }) => field.key));
+    const localOnlyFields = existingStored.success
+      ? existingStored.data.filter(({ key }) => !priorBoundKeys.has(key) && !nextKeys.has(key))
+      : [];
     await tx.customFieldType.deleteMany({ where: { taskTypeId: type.id } });
-    await tx.customFieldType.createMany({
-      data: input.fields.map((field) => ({
-        organizationId,
-        fieldId: field.fieldId,
-        taskTypeId: type.id,
-        required: field.required,
-        position: field.position,
-        showInTableByDefault: field.showInTableByDefault,
-      })),
+    if (input.fields.length) {
+      await tx.customFieldType.createMany({
+        data: input.fields.map((field) => ({
+          organizationId,
+          fieldId: field.fieldId,
+          taskTypeId: type.id,
+          required: field.required,
+          position: field.position,
+          showInTableByDefault: field.showInTableByDefault,
+        })),
+      });
+    }
+    await tx.ticketWorkflow.update({
+      where: { id: type.id },
+      data: { fields: [...boundFields, ...localOnlyFields] },
     });
   });
   return { saved: true as const };

@@ -165,4 +165,40 @@ describe.skipIf(!enabled)("organization task config (PostgreSQL)", () => {
       code: "CONFLICT",
     });
   });
+
+  it("syncs custom field requiredness into bound workflows and enforces it on ticket creation", async () => {
+    const boards = client().boards;
+    const status = await boards.saveTaskStatus({ name: "待处理-字段测试", category: "unstarted" });
+    const field = await boards.saveCustomField({
+      key: `customer_ref_${suffix.replace(/-/g, "")}`,
+      name: "客户单号",
+      kind: "text",
+      required: false,
+    });
+    await boards.saveTypeStatuses({
+      settings: { name: "客诉单", description: "", active: true, isDefault: false },
+      statusIds: [status.id],
+      defaultStatusId: status.id,
+    });
+    const { workflows } = await boards.workflows();
+    const type = workflows.find(({ name }) => name === "客诉单")!;
+    await boards.saveTypeFields({
+      taskTypeId: type.id,
+      fields: [{ fieldId: field.id, required: true, position: 0, showInTableByDefault: true }],
+    });
+
+    await expect(
+      client().tickets.create({
+        title: "缺少必填字段的客诉",
+        workflowId: type.id,
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    const created = await client().tickets.create({
+      title: "带必填字段的客诉",
+      workflowId: type.id,
+      fieldValues: { [field.key]: "CUST-2026-01" },
+    });
+    expect(created.workflowId).toBe(type.id);
+  });
 });
