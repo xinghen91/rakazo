@@ -32,6 +32,7 @@ import { useEventListener } from "../../../lib/use-event-listener";
 import { LearningAssetsPanel } from "./LearningAssetsPanel";
 import { LearningAutomation } from "./LearningAutomation";
 import { LearningCompilePreview } from "./LearningCompilePreview";
+import { LearningEvolutionPanel } from "./LearningEvolutionPanel";
 import { LearningExtractCandidates } from "./LearningExtractCandidates";
 
 type Learning = RpcClient["learning"];
@@ -323,6 +324,7 @@ function LearningForm({
   }));
   const [preview, setPreview] = useState<Preview>();
   const [showAssets, setShowAssets] = useState(false);
+  const [showEvolution, setShowEvolution] = useState(false);
   const version = useRef(0);
   const connection = available.connections.find(({ id }) => id === draft.connectionId);
   const authorized = available.connections.find((item) => item.id === policy?.connectionId);
@@ -569,6 +571,29 @@ function LearningForm({
           </SettingsGroup>
           {showAssets && !save.pending && !refreshing ? (
             <LearningAssetsPanel key={policy.revision} />
+          ) : null}
+        </>
+      ) : null}
+      {available.canManage ? (
+        <>
+          <SettingsGroup title={t`自动进化与版本对比`}>
+            <SettingsRow
+              label={t`反馈演化提案`}
+              description={t`基于实际使用反馈、纠偏与反例生成仅草稿态的新版本提案，经激活门槛与对照验证后送审发布。`}
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={refreshing || save.pending}
+                aria-expanded={showEvolution}
+                onClick={() => setShowEvolution(!showEvolution)}
+              >
+                {showEvolution ? t`收起进化面板` : t`打开进化面板`}
+              </Button>
+            </SettingsRow>
+          </SettingsGroup>
+          {showEvolution && !save.pending && !refreshing ? (
+            <LearningEvolutionPanel />
           ) : null}
         </>
       ) : null}
