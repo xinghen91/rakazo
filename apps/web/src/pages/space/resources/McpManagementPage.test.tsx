@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
+import type { BotMcpServer } from "@rakazo/contracts";
 import { flush } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
@@ -32,12 +33,13 @@ const server = {
   oauthClientId: null,
   verbatimResults: false,
 };
-const assignment = {
+const assignment: BotMcpServer = {
   id: "entry",
   serverId: server.id,
   botId: "a",
   allowAllTools: true,
   allowedTools: [],
+  createdAt: "2025-12-31T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
 };
 const other = {
@@ -299,7 +301,9 @@ it.each([false, true])(
     await click("按 Agent 限制工具");
     await click(document.querySelector<HTMLElement>('[role="checkbox"]')!);
     await click(document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!);
-    if (stale) responses["mcp/assignments/list"] = [assignment, { ...other, allowedTools: [] }];
+    responses["mcp/assignments/list"] = stale
+      ? [assignment, { ...other, allowedTools: [] }]
+      : [other, assignment];
     await click("保存工具范围");
     expect(inputs("mcp/assignments/list")).toEqual([{ botId: "a" }]);
     expect(inputs("mcp/assignments/replace")).toEqual(
@@ -308,6 +312,7 @@ it.each([false, true])(
         : [
             {
               botId: "a",
+              expectedAssignments: [assignment, other],
               assignments: [
                 { serverId: "another", allowAllTools: false, allowedTools: ["view"] },
                 { serverId: server.id, allowAllTools: false, allowedTools: ["lookup"] },
@@ -580,4 +585,104 @@ it.each([
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("不一致");
   expect(document.body.textContent).not.toContain("确认关联并启用");
   expect(inputs(confirmCall)).toHaveLength(0);
+});
+
+async function editGrant() {
+  await mount();
+  await click("工具权限");
+  await click("按 Agent 限制工具");
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]')!);
+  await click(document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!);
+}
+
+it("creates a first per-agent scope with an explicit empty snapshot, excluding other agents", async () => {
+  responses["mcp/servers/list"] = [{ ...server, allBots: true }];
+  responses["mcp/assignments/all"] = [{ ...assignment, botId: "b" }];
+  responses["mcp/assignments/list"] = [];
+  await editGrant();
+  await click("保存工具范围");
+  expect(inputs("mcp/assignments/replace")).toEqual([
+    {
+      botId: "a",
+      expectedAssignments: [],
+      assignments: [{ serverId: server.id, allowAllTools: false, allowedTools: ["lookup"] }],
+    },
+  ]);
+});
+
+it("locks a conflicted replacement across tabs until refresh and requires a new explicit save", async () => {
+  responses["mcp/assignments/all"] = [
+    assignment,
+    { ...assignment, id: "unrelated", botId: "b" },
+    other,
+  ];
+  responses["mcp/assignments/replace"] = Response.json(
+    {
+      json: { defined: false, code: "CONFLICT", status: 409, message: "internal-grant-id" },
+    },
+    { status: 409 },
+  );
+  await editGrant();
+  const submit = control("保存工具范围");
+  await act(async () => {
+    submit.click();
+    submit.click();
+  });
+  await settle();
+  expect(inputs("mcp/assignments/replace")).toMatchObject([
+    { botId: "a", expectedAssignments: [assignment, other] },
+  ]);
+  expect(document.body.textContent).toContain("本次修改未保存");
+  expect(document.body.textContent).not.toContain("internal-grant-id");
+  expect(document.querySelector('[role="checkbox"]')).toBeNull();
+  await click("使用者");
+  await click("工具权限");
+  expect(inputs("mcp/assignments/all")).toHaveLength(1);
+  responses["mcp/assignments/all"] = new Response(null, { status: 503 });
+  await click("刷新授权");
+  expect(document.body.textContent).toContain("刷新失败");
+  expect(document.body.textContent).not.toContain("保存工具范围");
+  const latest = { ...assignment, id: "fresh", allowAllTools: false, allowedTools: ["edit"] };
+  responses["mcp/assignments/all"] = [latest];
+  responses["mcp/assignments/list"] = [latest];
+  responses["mcp/assignments/replace"] = [];
+  await click("刷新授权");
+  expect(inputs("mcp/assignments/replace")).toHaveLength(1);
+  expect(document.body.textContent).not.toContain("本次修改未保存");
+  await click("按 Agent 限制工具");
+  const checks = document.querySelectorAll<HTMLElement>('[role="checkbox"]');
+  expect([...checks].map((el) => el.getAttribute("aria-checked"))).toEqual([
+    "false",
+    "false",
+    "true",
+  ]);
+  await click(checks[1]!);
+  expect(inputs("mcp/assignments/replace")).toHaveLength(1);
+  await click("保存工具范围");
+  expect(inputs("mcp/assignments/replace").slice(1)).toEqual([
+    {
+      botId: "a",
+      expectedAssignments: [latest],
+      assignments: [
+        { serverId: server.id, allowAllTools: false, allowedTools: ["lookup", "edit"] },
+      ],
+    },
+  ]);
+});
+
+it("never falls through to the next Agent after a conflicting revocation", async () => {
+  const second = { ...assignment, id: "second", botId: "b" };
+  responses["mcp/assignments/all"] = [assignment, second, other];
+  await editGrant();
+  responses["mcp/assignments/list"] = [other];
+  await click("保存工具范围");
+  expect(document.body.textContent).toContain("本次修改未保存");
+  responses["mcp/assignments/all"] = [second, other];
+  await click("刷新授权");
+  await click("按 Agent 限制工具");
+  expect(document.body.textContent).not.toContain("保存工具范围");
+  await click("选择 Agent");
+  await click("Assistant");
+  expect(control("保存工具范围")).toBeDefined();
+  expect(inputs("mcp/assignments/replace")).toEqual([]);
 });

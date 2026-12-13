@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { BotMcpServer, ListedBot, McpServer } from "@rakazo/contracts";
 import { mcpServerConnection } from "@rakazo/contracts";
 import type { AppPermissionTool, McpServerAccess } from "@rakazo/core";
-import { appToolLabel, sameMcpServerAccess } from "@rakazo/core";
+import { appToolLabel, ClientError, sameMcpServerAccess } from "@rakazo/core";
 import {
   Button,
   Checkbox,
@@ -24,6 +24,7 @@ import { Notice } from "../../../components/Notice";
 import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import type { RpcClient } from "../../../lib/query/rpc";
+import { errorCode } from "../../../lib/query/user-error";
 import { ToolPermissions } from "../../plugins/tool-permissions";
 
 export function serverAccess(server: McpServer, assignments: BotMcpServer[]): McpServerAccess {
@@ -142,6 +143,7 @@ function sameAssignments(before: BotMcpServer[], after: BotMcpServer[]) {
         (row) =>
           row.id === previous.id &&
           row.botId === previous.botId &&
+          row.createdAt === previous.createdAt &&
           row.updatedAt === previous.updatedAt &&
           row.serverId === previous.serverId &&
           row.allowAllTools === previous.allowAllTools &&
@@ -151,31 +153,25 @@ function sameAssignments(before: BotMcpServer[], after: BotMcpServer[]) {
   );
 }
 
-function AgentToolList({
-  server,
-  assignments,
-  ready,
-  bot,
-  tools,
-}: Omit<AccessProps, "bots"> & {
-  bot: ListedBot;
-  tools: AppPermissionTool[];
-}) {
+type ToolGrant = Parameters<RpcClient["mcp"]["assignments"]["replace"]>[0] & {
+  expectedAssignments: BotMcpServer[];
+};
+
+// Keep an in-flight write and its conflict guard alive across roster refetches and tab changes.
+export function useToolGrant(server: McpServer) {
   const { t } = useLingui();
-  const { stale, refresh } = useMcpChanges();
-  const [before] = useState(() => assignments.filter((row) => row.botId === bot.id));
-  const original = before.find((row) => row.serverId === server.id);
-  const [all, setAll] = useState(original?.allowAllTools ?? true);
-  const [names, setNames] = useState(() => new Set(original?.allowedTools ?? []));
+  const { stale } = useMcpChanges();
+  const client = useQueryClient();
   const save = useSave({
-    save: async (_, rpc) => {
+    save: async (input: ToolGrant, rpc) => {
+      const { botId, expectedAssignments: before } = input;
+      const original = before.find((row) => row.serverId === server.id);
       const [current, servers] = await Promise.all([
-        rpc.mcp.assignments.list({ botId: bot.id }),
+        rpc.mcp.assignments.list({ botId }),
         rpc.mcp.servers.list(),
       ]);
       const live = servers.find((row) => row.id === server.id);
       if (
-        !ready ||
         !live ||
         mcpServerConnection(live) !== "connected" ||
         live.health.status !== "ok" ||
@@ -187,35 +183,76 @@ function AgentToolList({
         (!live.allBots && !original) ||
         !sameAssignments(before, current)
       ) {
-        throw new Error(t`授权已变化，请重新核对。`);
+        throw new ClientError("CONFLICT", t`授权已变化，请重新核对。`);
       }
-      const other = current
-        .filter((row) => row.serverId !== server.id)
-        .map(({ serverId, allowAllTools, allowedTools }) => ({
-          serverId,
-          allowAllTools,
-          allowedTools,
-        }));
-      return rpc.mcp.assignments.replace({
-        botId: bot.id,
-        assignments: [
-          ...other,
-          {
-            serverId: server.id,
-            allowAllTools: all,
-            allowedTools: all
-              ? []
-              : tools.filter((tool) => names.has(tool.name)).map((tool) => tool.name),
-          },
-        ],
-      });
+      // The fresh read can reject a stale edit, but must never replace the reviewed snapshot.
+      return rpc.mcp.assignments.replace(input);
     },
     stale,
     onSaved: () => toast.success(t`已保存工具范围`),
-    failed: t`无法保存工具范围`,
-    onFailed: refresh,
   });
-  const disabled = !ready || save.pending;
+  const conflict = errorCode(save.error) === "CONFLICT";
+  const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function reload() {
+    if (refreshing || !conflict) return;
+    setRefreshing(true);
+    setFailed(false);
+    try {
+      await Promise.all(
+        stale.map((queryKey) => client.invalidateQueries({ queryKey }, { throwOnError: true })),
+      );
+      save.reset();
+    } catch {
+      setFailed(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  return { save, conflict, reload, refreshing, failed };
+}
+
+function AgentToolList({
+  server,
+  assignments,
+  ready,
+  bot,
+  tools,
+  grant,
+}: Omit<AccessProps, "bots"> & {
+  bot: ListedBot;
+  tools: AppPermissionTool[];
+  grant: ReturnType<typeof useToolGrant>;
+}) {
+  const [before] = useState(() => assignments.filter((row) => row.botId === bot.id));
+  const original = before.find((row) => row.serverId === server.id);
+  const [all, setAll] = useState(original?.allowAllTools ?? true);
+  const [names, setNames] = useState(() => new Set(original?.allowedTools ?? []));
+  const disabled = !ready || grant.save.pending || grant.conflict;
+  function submit() {
+    if (disabled) return;
+    const other = before
+      .filter((row) => row.serverId !== server.id)
+      .map(({ serverId, allowAllTools, allowedTools }) => ({
+        serverId,
+        allowAllTools,
+        allowedTools,
+      }));
+    grant.save.run({
+      botId: bot.id,
+      expectedAssignments: before,
+      assignments: [
+        ...other,
+        {
+          serverId: server.id,
+          allowAllTools: all,
+          allowedTools: all
+            ? []
+            : tools.filter((tool) => names.has(tool.name)).map((tool) => tool.name),
+        },
+      ],
+    });
+  }
   return (
     <div className="space-y-3">
       <Field orientation="horizontal">
@@ -248,7 +285,7 @@ function AgentToolList({
           ))
         : null}
       <FormActions>
-        <Button size="sm" disabled={disabled} onClick={() => save.run()}>
+        <Button size="sm" disabled={disabled} onClick={submit}>
           <Trans>保存工具范围</Trans>
         </Button>
       </FormActions>
@@ -256,8 +293,8 @@ function AgentToolList({
   );
 }
 
-export function McpPermissions(props: AccessProps) {
-  const { server, bots, assignments, ready } = props;
+export function McpPermissions(props: AccessProps & { grant: ReturnType<typeof useToolGrant> }) {
+  const { server, bots, assignments, ready, grant } = props;
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const [selected, setSelected] = useState<string | null>(null);
@@ -288,6 +325,27 @@ export function McpPermissions(props: AccessProps) {
           <Trans>刷新工具</Trans>
         </Button>
       </div>
+      {grant.conflict ? (
+        <Notice tone="warning">
+          <Trans>授权已变化，本次修改未保存。请刷新授权，重新核对 Agent 和工具范围后再保存。</Trans>
+          {grant.failed ? <Trans>刷新失败，请重试。</Trans> : null}
+          <Button
+            variant="text"
+            disabled={grant.refreshing}
+            onClick={() => {
+              // If access was revoked, never switch the edit to another Agent by default.
+              setSelected(grant.save.input?.botId ?? null);
+              void grant.reload();
+            }}
+          >
+            <Trans>刷新授权</Trans>
+          </Button>
+        </Notice>
+      ) : grant.save.error ? (
+        <Notice tone="error">
+          <Trans>无法保存工具范围，请重试。</Trans>
+        </Notice>
+      ) : null}
       {tools.isError ? (
         <Notice tone="error">
           <Trans>无法获取工具，请检查连接和授权后重试。</Trans>
@@ -302,13 +360,14 @@ export function McpPermissions(props: AccessProps) {
         </Empty>
       ) : (
         <>
-          {!server.organization && assigned.length > 0 && ready ? (
+          {!grant.conflict && !server.organization && assigned.length > 0 && ready ? (
             <Disclosure summary={t`按 Agent 限制工具`}>
               <div className="space-y-4 pt-3">
                 <OptionSelect
                   aria-label={t`选择 Agent`}
                   value={bot?.id ?? null}
                   options={assigned.map((item) => ({ value: item.id, label: item.name }))}
+                  disabled={grant.save.pending}
                   onValueChange={setSelected}
                 />
                 {bot ? (

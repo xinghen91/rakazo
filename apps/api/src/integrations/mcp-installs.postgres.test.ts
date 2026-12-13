@@ -185,7 +185,15 @@ describe.skipIf(!enabled)("legacy MCP installation (PostgreSQL, offline MCP)", (
         expect(await call()).toMatchObject([
           { type: "result", data: { content: [{ text: "12" }] } },
         ]);
-        await rpc.mcp.assignments.replace({ botId, assignments: [] });
+        const expectedAssignments = await rpc.mcp.assignments.list({ botId });
+        await rpc.mcp.assignments.replace({ botId, expectedAssignments, assignments: [] });
+        await expect(
+          rpc.mcp.assignments.replace({
+            botId,
+            expectedAssignments,
+            assignments: [{ serverId: server.id, allowAllTools: false, allowedTools: ["stock"] }],
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
         expect((await rpc.capabilities.install(input)).id).toBe(first.id);
         expect(await grants()).toEqual([]);
         expect(await call()).toMatchObject([{ type: "error" }]);

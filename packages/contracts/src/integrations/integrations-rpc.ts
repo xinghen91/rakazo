@@ -247,6 +247,9 @@ export const integrationsRpc = {
         .input(
           z.object({
             botId: Id,
+            // The complete list for this bot before editing. A legacy request without a
+            // snapshot receives a recoverable conflict instead of an unconditional write.
+            expectedAssignments: z.array(BotMcpServerSchema).optional(),
             assignments: z.array(
               z.object({
                 serverId: Id,

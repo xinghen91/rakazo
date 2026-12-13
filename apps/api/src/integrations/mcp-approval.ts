@@ -15,6 +15,7 @@ import {
 import { requireBotThread } from "../bots/bot-thread.js";
 import { mcpConnectedPrompt } from "../bots/hidden-turns.prompt.js";
 import { queueConnectionFollowUp } from "./connection-follow-up.js";
+import { lockMcpAssignments } from "./mcp-assignments.js";
 
 export type McpApprovalDeps = {
   prisma: PrismaClient;
@@ -247,6 +248,8 @@ export async function resolveMcpApprovalCards<T>(
   const committed = await withTransactionRetry(() =>
     deps.prisma.$transaction(
       async (tx) => {
+        // Replacements also repaint cards. Take the assignment lock before either write.
+        if (effect) await lockMcpAssignments(tx, actor);
         const selectable = settingsApproval
           ? (block: ApprovalBlock) => block.status !== "connected"
           : isOpen;

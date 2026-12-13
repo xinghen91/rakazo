@@ -16,6 +16,7 @@ type MessageQuery = { where?: { blocks?: { array_contains?: unknown } } };
 
 function fixture(blocks: unknown[]) {
   const tx = {
+    $executeRaw: vi.fn(async () => 1),
     run: { findMany: vi.fn(async (): Promise<{ id: string; userId: string }[]> => []) },
     message: {
       findMany: vi.fn(

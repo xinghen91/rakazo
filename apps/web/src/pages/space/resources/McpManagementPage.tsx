@@ -39,7 +39,13 @@ import { desktopBridge } from "../../../lib/platform/desktop";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { mcpServerConfig, mcpServerDraftFor } from "../../integrations/McpServerForm";
-import { McpPermissions, McpUsers, serverAccess, useMcpChanges } from "./McpManagementPageAccess";
+import {
+  McpPermissions,
+  McpUsers,
+  serverAccess,
+  useMcpChanges,
+  useToolGrant,
+} from "./McpManagementPageAccess";
 import type { McpEditorTarget } from "./McpManagementPageEditor";
 import { McpEditor } from "./McpManagementPageEditor";
 import { McpMarket } from "./McpManagementPageMarket";
@@ -445,6 +451,7 @@ function McpDetails({
       if (status === "cancelled") toast.info(t`授权已取消，可稍后继续。`);
     },
   });
+  const grant = useToolGrant(server);
   const busy = action.pending || !ready;
   const canCheck = manageable && supported && !busy && server.health.status !== "installing";
   const canList =
@@ -590,7 +597,7 @@ function McpDetails({
       {manageable ? (
         <TabsContent value="tools">
           {canList ? (
-            <McpPermissions {...access} />
+            <McpPermissions {...access} grant={grant} />
           ) : (
             <Notice tone="warning">
               <Trans>请先启用连接、完成认证并通过连接检测。</Trans>

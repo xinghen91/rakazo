@@ -39,6 +39,11 @@ import {
   revertConnectedMcpApprovals,
 } from "../integrations/mcp-approval.js";
 import {
+  botAssignmentsWhere,
+  clearExpectedMcpAssignments,
+  lockMcpAssignments,
+} from "../integrations/mcp-assignments.js";
+import {
   getMcpDefaultClients,
   removeMcpDefaultClient,
   saveMcpDefaultClient,
@@ -342,6 +347,7 @@ export function mcpRoutes(ctx: RouterContext) {
           // After the owner locks, as a create takes them before the Space policy's.
           const toolKeys = accounts.movedToolKeys(existing, accountMoves);
           if (moves) await assertOwnsSpacesAllowing(tx, actor.userId, toolKeys);
+          if (access && !existing.organizationId) await lockMcpAssignments(tx, actor);
           await accounts.lockServerAndMoves(tx, input.id, accountMoves);
           const current = await tx.mcpServer.findFirst({
             where: { id: input.id, ...managed },
@@ -672,6 +678,7 @@ export function mcpRoutes(ctx: RouterContext) {
         agents: authed.mcp.servers.agents.handler(async ({ context, input }) => {
           const owner = { spaceId: context.actor.spaceId, userId: context.actor.userId };
           const { server, assignments, seqs } = await deps.prisma.$transaction(async (tx) => {
+            await lockMcpAssignments(tx, context.actor);
             const existing = await tx.mcpServer.findFirst({
               where: { id: input.id, ...availableInSpace(context.actor) },
               select: { id: true },
@@ -749,12 +756,7 @@ export function mcpRoutes(ctx: RouterContext) {
           });
           if (!bot) throw new IsolationError();
           const rows = await deps.prisma.botMcpServer.findMany({
-            where: {
-              botId: bot.id,
-              spaceId: context.actor.spaceId,
-              userId: context.actor.userId,
-              server: personalOrOrganizationItemIn(context.actor),
-            },
+            where: botAssignmentsWhere(context.actor, bot.id),
             orderBy: { createdAt: "asc" },
           });
           return rows.map(mcpAssignmentDto);
@@ -777,10 +779,12 @@ export function mcpRoutes(ctx: RouterContext) {
         }),
         replace: authed.mcp.assignments.replace.handler(async ({ context, input }) => {
           const { rows, seqs } = await deps.prisma.$transaction(async (tx) => {
+            await lockMcpAssignments(tx, context.actor);
             const bot = await tx.bot.findFirst({
               where: {
                 id: input.botId,
                 spaceId: context.actor.spaceId,
+                archivedAt: null,
               },
               select: { id: true },
             });
@@ -793,25 +797,16 @@ export function mcpRoutes(ctx: RouterContext) {
               select: { id: true },
             });
             if (servers.length !== input.assignments.length) throw new IsolationError();
-            const previous = await tx.botMcpServer.findMany({
-              where: {
-                botId: bot.id,
-                spaceId: context.actor.spaceId,
-                userId: context.actor.userId,
-              },
-              select: { serverId: true },
-            });
+            const previous = await clearExpectedMcpAssignments(
+              tx,
+              context.actor,
+              bot.id,
+              input.expectedAssignments,
+            );
             const nextIds = new Set(input.assignments.map((assignment) => assignment.serverId));
             const removed = previous
               .map((row) => row.serverId)
               .filter((serverId) => !nextIds.has(serverId));
-            await tx.botMcpServer.deleteMany({
-              where: {
-                botId: bot.id,
-                spaceId: context.actor.spaceId,
-                userId: context.actor.userId,
-              },
-            });
             if (input.assignments.length)
               await tx.botMcpServer.createMany({
                 data: input.assignments.map((assignment) => ({
@@ -836,11 +831,7 @@ export function mcpRoutes(ctx: RouterContext) {
               )
             ).flat();
             const rows = await tx.botMcpServer.findMany({
-              where: {
-                botId: bot.id,
-                spaceId: context.actor.spaceId,
-                userId: context.actor.userId,
-              },
+              where: botAssignmentsWhere(context.actor, bot.id),
               orderBy: { createdAt: "asc" },
             });
             return { rows, seqs };

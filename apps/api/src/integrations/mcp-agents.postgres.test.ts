@@ -245,6 +245,48 @@ describe.skipIf(!enabled)("MCP server agents (PostgreSQL)", () => {
   );
 
   it(
+    "serializes competing first grants and rejects a stale tool edit after agent removal",
+    asActor(async () => {
+      const rpc = client().mcp;
+      const owner = { spaceId: actor.spaceId, userId: actor.userId };
+      const { id: botId } = await prisma.bot.create({
+        data: { ...owner, name: "Concurrent reader", color: "blue" },
+      });
+      const server = await prisma.mcpServer.create({
+        data: {
+          ...owner,
+          name: "Inventory",
+          slug: "concurrent-inventory",
+          transport: "streamable_http",
+          endpoint: "https://inventory.example.test/mcp",
+          allBots: false,
+        },
+      });
+      const expectedAssignments = await rpc.assignments.list({ botId });
+      expect(expectedAssignments).toEqual([]);
+      const changes = ["stock", "price"].map((tool) => ({
+        botId,
+        expectedAssignments,
+        assignments: [{ serverId: server.id, allowAllTools: false, allowedTools: [tool] }],
+      }));
+      const results = await Promise.allSettled(
+        changes.map((input) => rpc.assignments.replace(input)),
+      );
+      expect(results.filter((result) => result.status === "rejected")).toMatchObject([
+        { reason: { code: "CONFLICT" } },
+      ]);
+      const winner = results.findIndex((result) => result.status === "fulfilled");
+      const snapshot = await rpc.assignments.list({ botId });
+      expect(snapshot).toMatchObject(changes[winner]!.assignments);
+      await rpc.servers.agents({ id: server.id, allBots: false, botIds: [] });
+      await expect(
+        rpc.assignments.replace({ ...changes[winner]!, expectedAssignments: snapshot }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await rpc.assignments.list({ botId })).toEqual([]);
+    }),
+  );
+
+  it(
     "saves a server's settings and chosen agents in one call",
     asActor(async () => {
       const config = {
