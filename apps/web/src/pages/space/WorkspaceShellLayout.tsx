@@ -19,7 +19,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
-import { useReducer } from "react";
+import { useReducer, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
@@ -55,6 +55,19 @@ export function WorkspaceShellLayout() {
   const activeSpace =
     spaces.find((space) => space.id === activeSpaceId) ?? spacesQuery.data?.current;
   const unreadCount = inboxStats.data?.unread ?? 0;
+  const [outletSpace, setOutletSpace] = useState(() => ({
+    spaceId: activeSpaceId,
+    epoch: 0,
+  }));
+  if (activeSpaceId && activeSpaceId !== outletSpace.spaceId) {
+    setOutletSpace({
+      spaceId: activeSpaceId,
+      // Remount the workspace route only when switching between two resolved spaces.
+      // Initial resolution from "" to the default space keeps open dialogs and in-flight queries intact.
+      epoch: outletSpace.spaceId ? outletSpace.epoch + 1 : outletSpace.epoch,
+    });
+  }
+  const outletKey = `space-epoch-${outletSpace.epoch}`;
 
   function switchSpace(nextSpaceId: string) {
     if (!nextSpaceId || nextSpaceId === activeSpaceId) return;
@@ -191,7 +204,7 @@ export function WorkspaceShellLayout() {
       </aside>
 
       <div className="rk-workspace-main">
-        <Outlet key={activeSpaceId} context={activeSpaceId} />
+        <Outlet key={outletKey} context={activeSpaceId} />
       </div>
     </div>
   );

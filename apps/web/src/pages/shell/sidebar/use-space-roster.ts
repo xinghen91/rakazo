@@ -10,6 +10,7 @@ import type {
   Space,
   ThreadSnapshot,
 } from "@rakazo/contracts";
+import { enabledWorkspaceApps, parseLabs } from "@rakazo/contracts";
 import { reorderBotTo } from "@rakazo/core";
 import type { RosterDropTarget } from "@rakazo/core/bot-sections";
 import { resolveRosterDrop } from "@rakazo/core/bot-sections";
@@ -52,6 +53,17 @@ function routeChatListed(route: ChatRoute, bots: readonly Bot[], groups: readonl
   return route.groupId
     ? groups.some((group) => group.id === route.groupId)
     : bots.some((bot) => bot.id === route.botId);
+}
+
+function isWorkspaceAppPathEnabled(pathname: string, labs: readonly string[] | undefined) {
+  if (!pathname.startsWith("/app/")) return false;
+  const segment = pathname.split("/")[2] ?? "";
+  if (!segment) return false;
+  const enabled = enabledWorkspaceApps(parseLabs(labs));
+  if (segment === "board" || segment === "inbox" || segment === "documents") {
+    return enabled.some((app) => app.id === "board");
+  }
+  return enabled.some((app) => app.id === segment);
 }
 
 /** Start a revisited Space with its last roster while fresh bootstrap data loads. */
@@ -114,6 +126,8 @@ export function useSpaceRoster({
   // A failed first load falls back to the shell, whose re-reads and footer can still recover.
   const [initialLoadFailed, setInitialLoadFailed] = useState(false);
   const [bootstrapMe, setBootstrapMe] = useState<Me | null | undefined>(seed?.me);
+  const labsRef = useRef<readonly string[] | undefined>(seed?.me?.labs);
+  labsRef.current = bootstrapMe?.labs;
   // Set when the first load failed without a seed: roster re-reads then fetch the account too,
   // or what it decides (Labs, Billing, ...) would stay hidden until a reload.
   const meMissingRef = useRef(false);
@@ -147,6 +161,7 @@ export function useSpaceRoster({
   /** The chat the URL names now, not at the shell's last render; null on another page's URL. */
   const liveRoute = useCallback((): ChatRoute | null => {
     const { pathname } = window.location;
+    if (isWorkspaceAppPathEnabled(pathname, labsRef.current)) return null;
     const route = initialBootstrapTarget(pathname, false);
     if (!route || route.botId || route.groupId) return route;
     // Only the router knows which chatless paths under /app are the shell's: those it rendered.
@@ -514,7 +529,13 @@ export function useSpaceBootstrap({
         // The user may have opened another chat while this loaded, so the route is read now.
         const route = liveRoute();
         // A switch begun meanwhile is taking the user elsewhere, and moving the route cancels it.
-        if (!route || switchingSpace.current?.()) return;
+        if (
+          !route ||
+          switchingSpace.current?.() ||
+          isWorkspaceAppPathEnabled(window.location.pathname, bootstrap.me.labs)
+        ) {
+          return;
+        }
         // Checked before the roster gate: a refresh that landed first may already have moved away.
         // The server placed the chat this load asked about, so the route must still name it.
         const linked =
