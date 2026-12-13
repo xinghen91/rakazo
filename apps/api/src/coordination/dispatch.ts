@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { createTicket, createTicketChangeNotifier, wakeRun } from "@rakazo/adapters";
 import type { Actor, LabFeature } from "@rakazo/contracts";
-import { disabledBuiltinToolSet, hasLab, resolveLabs, ticketRef } from "@rakazo/contracts";
+import {
+  disabledBuiltinToolSet,
+  hasLab,
+  isBuiltinToolName,
+  resolveLabs,
+  ticketRef,
+} from "@rakazo/contracts";
 import type { CoordinationPlan, CoordinationState } from "@rakazo/core";
 import {
   ACTIVE_RUN_STATUSES,
@@ -155,12 +161,21 @@ function prepare(input: CoordinationDispatch) {
   return {
     title: node.title,
     due: node.due,
+    capabilities: node.capabilities ?? [],
     decision: evaluation.decisions[nodeKey]!,
     description,
     fingerprint,
     planHash,
     predecessors,
   };
+}
+
+function isSkillCapability(key: string) {
+  return (
+    key.startsWith("skill:") ||
+    key.startsWith("skill-id:") ||
+    (!key.startsWith("mcp:") && !key.startsWith("mcp__") && !key.includes(":"))
+  );
 }
 
 async function authorize(
@@ -177,14 +192,17 @@ async function authorize(
   await lockSpaceForContentCreation(tx, scope);
   const user = await tx.user.findUnique({ where: { id: userId }, select: { labs: true } });
   if (!user || !hasLab(resolveLabs(user.labs, labs), "board")) throw new IsolationError();
-  const [bot] = await tx.$queryRaw<{ disabledBuiltinTools: string[] }[]>`
-    SELECT "disabledBuiltinTools" FROM bots WHERE id = ${botId} AND "spaceId" = ${spaceId}
+  const [bot] = await tx.$queryRaw<
+    { disabledBuiltinTools: string[]; maxTaskConcurrency: number }[]
+  >`
+    SELECT "disabledBuiltinTools", "maxTaskConcurrency" FROM bots WHERE id = ${botId} AND "spaceId" = ${spaceId}
       AND "userId" = ${userId} AND "archivedAt" IS NULL FOR SHARE`;
   if (!bot) throw new IsolationError();
   const disabled = disabledBuiltinToolSet(bot.disabledBuiltinTools);
   if (disabled.has("ticket_get") || disabled.has("ticket_comment")) {
     throw new ClientError("FORBIDDEN", "Choose an agent allowed to read and comment on tickets.");
   }
+  return { disabled, maxTaskConcurrency: bot.maxTaskConcurrency };
 }
 
 async function rootTicket(tx: Prisma.TransactionClient, { spaceId, userId }: Scope, id: string) {
@@ -343,9 +361,10 @@ export async function dispatchInTransaction(
 ) {
   const scope = { spaceId, userId };
   const { rootTicketId, nodeKey, botId, planVersion, round, idempotencyKey } = input;
-  const { title, due, decision, description, fingerprint, planHash, predecessors } = prepare(input);
+  const { title, due, capabilities, decision, description, fingerprint, planHash, predecessors } =
+    prepare(input);
   const sourceKey = `coordination/${digest([spaceId, idempotencyKey])}`;
-  await authorize(tx, scope, botId, deps.deploymentLabs);
+  const botAuth = await authorize(tx, scope, botId, deps.deploymentLabs);
   const root = await rootTicket(tx, scope, rootTicketId);
   const { boardId } = root;
   const { history, version } = await dispatchHistory(
@@ -393,6 +412,35 @@ export async function dispatchInTransaction(
     rounds.some((item) => item.round > round)
   )
     conflict();
+  for (const key of capabilities) {
+    if (key.startsWith("agent:") && key !== `agent:${botId}`) {
+      throw new ClientError(
+        "FORBIDDEN",
+        "This node requires a different authorized agent.",
+        "COORDINATION_CAPABILITY_BLOCKED",
+        { details: { nodeKey, reason: "agent", missing: [key] } },
+      );
+    }
+    if (key.startsWith("tool:")) {
+      const name = key.slice(5).trim();
+      if (!isBuiltinToolName(name) || botAuth.disabled.has(name)) {
+        throw new ClientError(
+          "FORBIDDEN",
+          "A required built-in tool is revoked for this agent.",
+          "COORDINATION_CAPABILITY_BLOCKED",
+          { details: { nodeKey, reason: "capabilities", missing: [key] } },
+        );
+      }
+    }
+    if (isSkillCapability(key) && botAuth.disabled.has("skill_read")) {
+      throw new ClientError(
+        "FORBIDDEN",
+        "Skill access is revoked for this agent.",
+        "COORDINATION_CAPABILITY_BLOCKED",
+        { details: { nodeKey, reason: "capabilities", missing: [key] } },
+      );
+    }
+  }
   if (
     rounds.length &&
     (await tx.run.count({
@@ -404,6 +452,24 @@ export async function dispatchInTransaction(
     }))
   )
     throw new ClientError("CONFLICT", "The previous round is still active.");
+  if (
+    typeof botAuth.maxTaskConcurrency === "number" &&
+    (await tx.run.count({
+      where: {
+        ...scope,
+        botId,
+        trigger: "tickets",
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+      },
+    })) >= botAuth.maxTaskConcurrency
+  ) {
+    throw new ClientError(
+      "CONFLICT",
+      "The selected agent has reached its task concurrency limit.",
+      "COORDINATION_CAPACITY_EXCEEDED",
+      { details: { nodeKey, botId, reason: "capacity" } },
+    );
+  }
   if (decision.status !== "ready") {
     throw new ClientError(
       "CONFLICT",

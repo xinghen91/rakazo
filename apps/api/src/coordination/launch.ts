@@ -1,41 +1,68 @@
 import { createHash } from "node:crypto";
+import { runJobKey } from "@rakazo/adapter-kit";
 import { createTicket, wakeRun } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type { CoordinationPlan } from "@rakazo/core";
-import { ClientError, coordinationDueBlock, evaluateCoordinationPlan } from "@rakazo/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  ClientError,
+  coordinationDueBlock,
+  evaluateCoordinationPlan,
+  runStatusSources,
+} from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import { IsolationError, lockSpaceForContentCreation, withTransactionRetry } from "@rakazo/db";
+import {
+  cancelRunsInTransaction,
+  IsolationError,
+  lockSpaceForContentCreation,
+  withTransactionRetry,
+} from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { mcpStdioPolicy } from "../integrations/mcp-servers.js";
 import type { RouterDeps } from "../router.js";
 import { deploymentModelAccess } from "../routes/shared.js";
-import { matchCoordinationCapabilities } from "./capabilities.js";
+import {
+  activePlanToolUsage,
+  matchCoordinationCapabilities,
+  waitingReasonForMatch,
+} from "./capabilities.js";
 import { assertNotDeliveryRequest } from "./delivery-requests.js";
 import { coordinationDiscovery } from "./discovery.js";
 import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
 import type { Command, Progress, Scope } from "./execution.js";
-import { readProgress, rootStatus, transition } from "./execution.js";
+import { currentAssignments, readProgress, rootStatus, transition } from "./execution.js";
 import { inspectAssignments, recordReview } from "./review.js";
 import { verifyPlanningTicket } from "./ticket-source.js";
 
-async function cancelQueued(tx: Prisma.TransactionClient, scope: Scope, log: Progress) {
-  const rows = await tx.run.updateManyAndReturn({
+async function cancelActiveRuns(
+  tx: Prisma.TransactionClient,
+  scope: Scope,
+  log: Progress,
+  requestId: string,
+) {
+  if (!log.assignments.length) return [];
+  const activeRuns = await tx.run.findMany({
     where: {
       ...scope,
       trigger: "tickets",
-      status: "queued",
-      startedAt: null,
+      status: runStatusSources("cancelled"),
       id: { in: log.assignments.map((a) => a.runId) },
     },
-    data: { status: "cancelled", completedAt: new Date() },
-    select: { taskId: true },
+    select: { id: true, taskId: true, userId: true, spaceId: true },
   });
-  if (rows.length)
-    await tx.task.updateMany({
-      where: { ...scope, id: { in: rows.map((r) => r.taskId) }, status: "queued" },
-      data: { status: "cancelled" },
-    });
+  if (!activeRuns.length) return [];
+  const now = new Date();
+  const cancelled = await cancelRunsInTransaction(tx, activeRuns, now);
+  if (!cancelled.length) return [];
+  const cancelledIds = new Set(cancelled.map((row) => row.id));
+  const stoppedAt = now.toISOString();
+  for (const item of log.assignments) {
+    if (cancelledIds.has(item.runId) && !item.stopped) {
+      item.stopped = { reason: "canceled", at: stoppedAt, requestId };
+    }
+  }
+  return [...cancelledIds];
 }
 
 export async function releaseReady(
@@ -66,9 +93,18 @@ export async function releaseReady(
       ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
       : null;
   // An amendment already locked and inspected this snapshot in the same transaction.
-  const { nodes, facts, factVersion } =
-    amendment ??
-    (await inspectAssignments(tx, scope, plan, log, rootTicketId, deps.artifacts, true));
+  const inspected = amendment
+    ? null
+    : await inspectAssignments(tx, scope, plan, log, rootTicketId, deps.artifacts, true);
+  const { nodes, facts, factVersion } = amendment ?? inspected!;
+  const activeStatusByNode = new Map<string, boolean>(
+    inspected
+      ? inspected.assignments.map((item) => [
+          item.nodeKey,
+          Boolean(item.status && (ACTIVE_RUN_STATUSES as readonly string[]).includes(item.status)),
+        ])
+      : Object.entries(nodes).map(([nodeKey, state]) => [nodeKey, state.status === "running"]),
+  );
   const evaluation = evaluateCoordinationPlan(plan, { nodes, facts });
   for (const node of plan.nodes) {
     if (amendment && !amendment.only.includes(node.key)) continue;
@@ -79,6 +115,7 @@ export async function releaseReady(
         log.waiting.push({ nodeKey: node.key, reason: decision.reason, missing: [] });
       continue;
     }
+    const activeToolUsage = activePlanToolUsage(plan, currentAssignments(log), activeStatusByNode);
     // A previous branch may have occupied the last slot on an agent in this transaction.
     const [match] = await matchCoordinationCapabilities(
       {
@@ -90,6 +127,8 @@ export async function releaseReady(
         billingEnabled,
         defaults: { settings, deployment },
         hostedProvider: billingEnabled ? deps.env.defaultProvider : undefined,
+        resourceLimits: log.resourceLimits,
+        activeToolUsage,
       },
       scope,
       { nodes: [node] },
@@ -101,14 +140,7 @@ export async function releaseReady(
     }
     const candidate = match?.candidates[0];
     if (!candidate) {
-      log.waiting.push({
-        nodeKey: node.key,
-        reason:
-          match?.excluded.find((e) => e.reason === "capabilities")?.reason ??
-          match?.excluded[0]?.reason ??
-          "agent",
-        missing: match?.missingCapabilities ?? [],
-      });
+      log.waiting.push({ nodeKey: node.key, ...waitingReasonForMatch(match) });
       continue;
     }
     const round = 1;
@@ -116,9 +148,9 @@ export async function releaseReady(
     if (node.joinChildren)
       for (const child of plan.nodes)
         if (child.parent === node.key && child.required !== false) needs.add(child.key);
-    const accepted = [
-      ...new Map(log.assignments.map((item) => [item.nodeKey, item])).values(),
-    ].filter((a) => needs.has(a.nodeKey) && evaluation.accepted.includes(a.nodeKey));
+    const accepted = currentAssignments(log).filter(
+      (a) => needs.has(a.nodeKey) && evaluation.accepted.includes(a.nodeKey),
+    );
     const inputVersions = Object.fromEntries(accepted.map((a) => [a.nodeKey, a.review!.version]));
     const predecessorRunIds = Object.fromEntries(accepted.map((a) => [a.nodeKey, a.runId]));
     const key = [scope.spaceId, rootTicketId, planVersion, node.key, round];
@@ -141,6 +173,7 @@ export async function releaseReady(
       },
     );
     log.assignments.push({ nodeKey: node.key, round, inputVersions, factVersion, ...result });
+    activeStatusByNode.set(node.key, true);
     if (result.created) wake.push({ runId: result.runId, due: node.due });
   }
   return wake;
@@ -193,7 +226,8 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
             rootTicketId = created.ticket.id;
           }
         }
-        if (phase === "canceled") await cancelQueued(tx, scope, log);
+        const cancelledRunIds =
+          phase === "canceled" ? await cancelActiveRuns(tx, scope, log, input.requestId) : [];
         let wake: Awaited<ReturnType<typeof releaseReady>> = [];
         if (phase === "active") {
           if (!rootTicketId) throw new ClientError("CONFLICT", "The root ticket is unavailable.");
@@ -235,13 +269,20 @@ export async function applyCoordinationCommand(deps: RouterDeps, actor: Actor, i
           select: { id: true },
         });
         for (const item of wake) assertDispatchStillTimely(item.due);
-        return wake.map((item) => item.runId);
+        return { wakeRunIds: wake.map((item) => item.runId), cancelledRunIds };
       },
       { timeout: 20000 },
     ),
   );
   if (result) {
-    await Promise.all(result.map((id) => wakeRun(deps.jobs, id)));
+    await Promise.all([
+      ...result.wakeRunIds.map((id) => wakeRun(deps.jobs, id)),
+      ...(typeof deps.jobs.cancel === "function"
+        ? result.cancelledRunIds.map((id) =>
+            bestEffort("cancel coordination run job", deps.jobs.cancel!(runJobKey(id))),
+          )
+        : []),
+    ]);
     await bestEffort("notify coordination board", deps.boardEvents.notify(spaceId));
   }
 }

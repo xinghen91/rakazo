@@ -25,13 +25,26 @@ const historyItem = z.object({
   round: z.number().optional(),
   version: z.string().optional(),
   reworkDigest: z.string().optional(),
+  stopDigest: z.string().optional(),
   decision: z.enum(["accepted", "rejected"]).optional(),
   revision: z.number(),
   reason: z.string(),
   at: z.string(),
 });
+export const coordinationResourceLimits = z.object({
+  maxAgentConcurrency: z.number().int().positive().optional(),
+  agentConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  maxComputerConcurrency: z.number().int().positive().optional(),
+  computerConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  maxToolConcurrency: z.number().int().positive().optional(),
+  toolConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  maxTotalRetries: z.number().int().nonnegative().optional(),
+});
+export type CoordinationResourceLimits = z.infer<typeof coordinationResourceLimits>;
+
 const progress = z.object({
   factAmendments: z.array(factReceipt).optional(),
+  resourceLimits: coordinationResourceLimits.optional(),
   retryPolicy: z
     .object({
       maxRetries: z.number().int().nonnegative(),
@@ -56,6 +69,13 @@ const progress = z.object({
       threadId: z.string(),
       inputVersions: z.record(z.string(), z.string()).optional(),
       factVersion: z.number().int().nonnegative().optional(),
+      stopped: z
+        .object({
+          reason: z.enum(["run_timeout", "queue_timeout", "canceled"]),
+          at: z.string(),
+          requestId: z.string(),
+        })
+        .optional(),
       review: z
         .object({ version: z.string(), decision: z.enum(["accepted", "rejected"]) })
         .optional(),
@@ -63,6 +83,33 @@ const progress = z.object({
   ),
 });
 export type Progress = z.infer<typeof progress>;
+export type ProgressAssignment = Progress["assignments"][number];
+
+/** A view for inspection only. Persist the complete log, never this projection. */
+export function currentAssignments(log: Progress): ProgressAssignment[] {
+  const latest = new Map<string, ProgressAssignment>();
+  const runs = new Set<string>();
+  for (const item of log.assignments) {
+    const previous = latest.get(item.nodeKey);
+    if (item.round !== (previous?.round ?? 0) + 1 || runs.has(item.runId))
+      throw new ClientError("CONFLICT", "The coordination round history is inconsistent.");
+    runs.add(item.runId);
+    latest.set(item.nodeKey, item);
+  }
+  return [...latest.values()];
+}
+
+export function isCurrentAssignment(
+  log: Progress,
+  callback: Pick<ProgressAssignment, "nodeKey" | "round" | "runId">,
+) {
+  return currentAssignments(log).some(
+    (item) =>
+      item.nodeKey === callback.nodeKey &&
+      item.round === callback.round &&
+      item.runId === callback.runId,
+  );
+}
 
 export function readProgress(row: Row): Progress {
   if (!row.phase) return { history: [], waiting: [], assignments: [] };
@@ -86,6 +133,7 @@ export function transition(row: Row, log: Progress, input: Command) {
   if (
     prior &&
     !prior.reworkDigest &&
+    !prior.stopDigest &&
     (action !== "start" ||
       ("confirmed" in input &&
         log.retryPolicy?.maxRetries === input.retryPolicy?.maxRetries &&

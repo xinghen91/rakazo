@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { runJobKey } from "@rakazo/adapter-kit";
 import { wakeRun } from "@rakazo/adapters";
 import type { Actor, ReworkCoordination } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
@@ -12,7 +13,8 @@ import { deploymentModelAccess } from "../routes/shared.js";
 import { assertNotDeliveryRequest } from "./delivery-requests.js";
 import { assertDispatchStillTimely, dispatchInTransaction } from "./dispatch.js";
 import { readProgress } from "./execution.js";
-import { planReworkInTransaction } from "./rework.js";
+import type { StopTimedOutNodeRequest } from "./rework.js";
+import { planReworkInTransaction, stopTimedOutNodeInTransaction } from "./rework.js";
 
 export async function applyRework(deps: RouterDeps, actor: Actor, request: ReworkCoordination) {
   const { spaceId, userId } = actor;
@@ -71,6 +73,8 @@ export async function applyRework(deps: RouterDeps, actor: Actor, request: Rewor
                 deadline: new Date(policy.deadline),
                 allowReassignment: policy.allowReassignment,
                 allowedCauses: ["failed", "rejected", "stale"],
+                maxTotalRetries: log.resourceLimits?.maxTotalRetries,
+                resourceLimits: log.resourceLimits,
               }
             : null,
         );
@@ -79,7 +83,15 @@ export async function applyRework(deps: RouterDeps, actor: Actor, request: Rewor
             "CONFLICT",
             "Cannot start another round. Review the task and its limits.",
             "COORDINATION_REWORK_BLOCKED",
-            { details: { reason: planned.reason } },
+            {
+              details: {
+                status: planned.status,
+                reason: planned.reason,
+                ...(planned.status === "blocked" && planned.missing.length
+                  ? { missing: planned.missing }
+                  : {}),
+              },
+            },
           );
         }
         const receipt = await dispatchInTransaction(
@@ -122,4 +134,41 @@ export async function applyRework(deps: RouterDeps, actor: Actor, request: Rewor
     await wakeRun(deps.jobs, runId);
     await bestEffort("notify revised dispatch", deps.boardEvents.notify(spaceId));
   }
+}
+
+export async function stopTimedOutNode(
+  deps: RouterDeps,
+  actor: Actor,
+  request: StopTimedOutNodeRequest,
+  options?: { runTimeoutMs?: number },
+) {
+  const scope = { spaceId: actor.spaceId, userId: actor.userId };
+  const outcome = await withTransactionRetry(() =>
+    deps.prisma.$transaction((tx) => stopTimedOutNodeInTransaction(tx, scope, request, options), {
+      timeout: 20000,
+    }),
+  );
+  if (outcome.status === "blocked") {
+    throw new ClientError(
+      "CONFLICT",
+      "Cannot stop this task as timed out. Reload and verify its live status.",
+      "COORDINATION_TIMEOUT_STOP_BLOCKED",
+      {
+        details: {
+          reason: outcome.reason,
+          ...(outcome.missing.length ? { missing: outcome.missing } : {}),
+        },
+      },
+    );
+  }
+  if (outcome.status === "stopped") {
+    if (typeof deps.jobs.cancel === "function") {
+      await bestEffort(
+        "cancel timed-out coordination job",
+        deps.jobs.cancel(runJobKey(outcome.runId)),
+      );
+    }
+    await bestEffort("notify timed-out stop", deps.boardEvents.notify(actor.spaceId));
+  }
+  return outcome;
 }

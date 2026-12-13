@@ -59,6 +59,7 @@ async function serversFor(prisma: PrismaClient, scope: Scope, botIds: string[]) 
       id: true,
       slug: true,
       organizationId: true,
+      enabled: true,
       allBots: true,
       transport: true,
       command: true,
@@ -85,6 +86,7 @@ function currentTools(
   now: number,
 ) {
   if (
+    server.enabled === false ||
     !discovery ||
     discovery.revision !== server.revision ||
     server.healthStatus !== "ok" ||

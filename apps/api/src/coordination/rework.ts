@@ -1,63 +1,217 @@
 import { createHash } from "node:crypto";
 import { ReworkCoordination as ReworkRequest } from "@rakazo/contracts";
 import type { CoordinationPlan, CoordinationState } from "@rakazo/core";
-import { ClientError, coordinationDueBlock, evaluateCoordinationPlan } from "@rakazo/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  ClientError,
+  coordinationDueBlock,
+  evaluateCoordinationPlan,
+  WORKING_RUN_STATUSES,
+} from "@rakazo/core";
+import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
+  cancelRunsInTransaction,
   currentDbContext,
   IsolationError,
   lockSpaceForContentCreation,
   RUN_TURN_CHECKPOINT_KIND,
 } from "@rakazo/db";
-import { matchCoordinationCapabilities } from "./capabilities.js";
+import { z } from "zod";
+import { activePlanToolUsage, matchCoordinationCapabilities } from "./capabilities.js";
+import { assertNotDeliveryRequest } from "./delivery-requests.js";
 import { coordinationDiscovery } from "./discovery.js";
 import type { CoordinationDispatch, dispatchInTransaction } from "./dispatch.js";
 import { unpack } from "./drafts.js";
-import type { Progress, Scope } from "./execution.js";
-import { readProgress, rootStatus } from "./execution.js";
+import type { CoordinationResourceLimits, Progress, Scope } from "./execution.js";
+import { currentAssignments, isCurrentAssignment, readProgress, rootStatus } from "./execution.js";
 import { inspectAssignments } from "./review.js";
+
+export { currentAssignments, isCurrentAssignment };
 
 type Assignment = Progress["assignments"][number];
 type Inspection = Awaited<ReturnType<typeof inspectAssignments>>;
 type Observed = Inspection["assignments"][number];
 
-/** A view for inspection only. Persist the complete log, never this projection. */
-export function currentAssignments(log: Progress): Assignment[] {
-  const latest = new Map<string, Assignment>();
-  const runs = new Set<string>();
-  for (const item of log.assignments) {
-    const previous = latest.get(item.nodeKey);
-    if (item.round !== (previous?.round ?? 0) + 1 || runs.has(item.runId))
-      throw new ClientError("CONFLICT", "The coordination round history is inconsistent.");
-    runs.add(item.runId);
-    latest.set(item.nodeKey, item);
-  }
-  return [...latest.values()];
-}
-
-export function isCurrentAssignment(
-  log: Progress,
-  callback: Pick<Assignment, "nodeKey" | "round" | "runId">,
-) {
-  return currentAssignments(log).some(
-    (item) =>
-      item.nodeKey === callback.nodeKey &&
-      item.round === callback.round &&
-      item.runId === callback.runId,
-  );
-}
-
 /** Resolved by the server for this node. The deadline is absolute across all rounds. */
-interface ReworkPolicy {
+export interface ReworkPolicy {
   maxRetries: number;
   deadline: Date;
   allowReassignment: boolean;
   allowedCauses: readonly ReworkRequest["cause"][];
+  maxTotalRetries?: number;
+  resourceLimits?: CoordinationResourceLimits;
 }
 
-export function assessRework(item: Pick<Observed, "status" | "review" | "evidence">) {
+export const StopTimedOutNodeRequest = z.strictObject({
+  id: z.string().min(1),
+  requestId: z.string().uuid(),
+  revision: z.number().int().positive(),
+  planVersion: z.number().int().positive(),
+  nodeKey: z.string().min(1),
+  round: z.number().int().positive(),
+  runId: z.string().min(1),
+  reason: z.string().trim().min(1).max(1000),
+  confirmed: z.literal(true),
+});
+export type StopTimedOutNodeRequest = z.infer<typeof StopTimedOutNodeRequest>;
+
+/** Evaluate whether an in-flight run has exceeded its execution or queue timeout threshold. */
+export function assessRunTimeout(
+  run: {
+    status: string | null | undefined;
+    startedAt?: Date | null;
+    createdAt?: Date | null;
+    maxRunMinutes?: number | null;
+    queueTimeoutHours?: number | null;
+  },
+  now = Date.now(),
+  options?: { runTimeoutMs?: number; deadline?: Date },
+) {
+  if (!run.status || !(ACTIVE_RUN_STATUSES as readonly string[]).includes(run.status)) {
+    return { timedOut: false as const };
+  }
+  const working = (WORKING_RUN_STATUSES as readonly string[]).includes(run.status);
+  if (
+    (run.status === "queued" || (run.status === "leased" && !run.startedAt)) &&
+    run.createdAt instanceof Date &&
+    Number.isFinite(run.createdAt.getTime()) &&
+    typeof run.queueTimeoutHours === "number" &&
+    run.queueTimeoutHours > 0 &&
+    now >= run.createdAt.getTime() + run.queueTimeoutHours * 3_600_000
+  ) {
+    return { timedOut: true as const, reason: "queue_timeout" as const };
+  }
+  if (working && run.startedAt instanceof Date && Number.isFinite(run.startedAt.getTime())) {
+    const botLimitMs =
+      typeof run.maxRunMinutes === "number" && run.maxRunMinutes > 0
+        ? run.maxRunMinutes * 60_000
+        : undefined;
+    const explicitLimitMs =
+      typeof options?.runTimeoutMs === "number" && options.runTimeoutMs > 0
+        ? options.runTimeoutMs
+        : undefined;
+    const limitMs =
+      botLimitMs !== undefined && explicitLimitMs !== undefined
+        ? Math.min(botLimitMs, explicitLimitMs)
+        : (botLimitMs ?? explicitLimitMs);
+    if (limitMs !== undefined && now >= run.startedAt.getTime() + limitMs) {
+      return { timedOut: true as const, reason: "run_timeout" as const };
+    }
+  }
+  if (
+    options?.deadline instanceof Date &&
+    Number.isFinite(options.deadline.getTime()) &&
+    now >= options.deadline.getTime()
+  ) {
+    return { timedOut: true as const, reason: "run_timeout" as const };
+  }
+  return { timedOut: false as const };
+}
+
+/** Verify whether a callback belongs to the live, active, unstopped assignment for a node. */
+export function guardAssignmentCallback(
+  row: { phase: string | null; revision: number },
+  log: Progress,
+  callback: Pick<Assignment, "nodeKey" | "round" | "runId"> & { planVersion?: number },
+) {
+  if (row.phase === "canceled")
+    return { allowed: false as const, reason: "plan_canceled" as const };
+  if (callback.planVersion !== undefined && callback.planVersion !== row.revision)
+    return { allowed: false as const, reason: "plan_version_changed" as const };
+  const current = currentAssignments(log).find((item) => item.nodeKey === callback.nodeKey);
+  if (!current || current.round !== callback.round || current.runId !== callback.runId)
+    return { allowed: false as const, reason: "stale_round" as const };
+  if (current.stopped) return { allowed: false as const, reason: "assignment_stopped" as const };
+  return { allowed: true as const, assignment: current };
+}
+
+/** Explicitly classify a node's retry and time budget as unconfigured, exhausted, or available. */
+export function assessRetryBudget(
+  log: Progress,
+  nodeKey: string,
+  policy: ReworkPolicy | null,
+  now = Date.now(),
+) {
+  if (
+    !policy ||
+    !Number.isSafeInteger(policy.maxRetries) ||
+    policy.maxRetries < 0 ||
+    !Array.isArray(policy.allowedCauses) ||
+    !(policy.deadline instanceof Date) ||
+    !Number.isFinite(policy.deadline.getTime()) ||
+    (policy.maxTotalRetries !== undefined &&
+      (!Number.isSafeInteger(policy.maxTotalRetries) || policy.maxTotalRetries < 0))
+  ) {
+    return { status: "unconfigured" as const, reason: "policy_missing" as const };
+  }
+  const current = currentAssignments(log);
+  const node = current.find((item) => item.nodeKey === nodeKey);
+  const round = node?.round ?? 0;
+  const used = Math.max(0, round - 1);
+  const totalUsed = current.reduce((sum, item) => sum + Math.max(0, item.round - 1), 0);
+  const totalLimit = policy.maxTotalRetries ?? null;
+  const deadline = policy.deadline.toISOString();
+  if (round > policy.maxRetries) {
+    return {
+      status: "exhausted" as const,
+      reason: "retry_limit" as const,
+      used,
+      limit: policy.maxRetries,
+      remaining: 0,
+      totalUsed,
+      totalLimit,
+      deadline,
+    };
+  }
+  if (policy.maxTotalRetries !== undefined && totalUsed >= policy.maxTotalRetries) {
+    return {
+      status: "exhausted" as const,
+      reason: "total_retry_limit" as const,
+      used,
+      limit: policy.maxRetries,
+      remaining: 0,
+      totalUsed,
+      totalLimit,
+      deadline,
+    };
+  }
+  if (now >= policy.deadline.getTime()) {
+    return {
+      status: "exhausted" as const,
+      reason: "time_budget" as const,
+      used,
+      limit: policy.maxRetries,
+      remaining: Math.max(0, policy.maxRetries - used),
+      totalUsed,
+      totalLimit,
+      deadline,
+    };
+  }
+  return {
+    status: "available" as const,
+    used,
+    limit: policy.maxRetries,
+    remaining: Math.max(0, policy.maxRetries - used),
+    totalUsed,
+    totalLimit,
+    deadline,
+    allowReassignment: policy.allowReassignment,
+  };
+}
+
+export function assessRework(
+  item: Pick<Observed, "status" | "review" | "evidence"> & { stopped?: Assignment["stopped"] },
+) {
   if (!item.status) return "missing";
-  if (item.status === "cancelled") return "canceled";
+  if (item.status === "cancelled") {
+    if (
+      (item.stopped?.reason === "run_timeout" || item.stopped?.reason === "queue_timeout") &&
+      !item.review
+    )
+      return "failed";
+    return "canceled";
+  }
   if (item.status === "waiting_input" || item.status === "waiting_takeover") return item.status;
   if (item.status === "failed") return item.review ? "conflict" : "failed";
   if (item.status !== "completed") return "running";
@@ -96,8 +250,9 @@ function blocked(reason: string, missing: string[] = []) {
 
 function prepareRework(
   plan: CoordinationPlan,
+  log: Progress,
   current: Assignment[],
-  inspection: Pick<Inspection, "assignments" | "nodes" | "facts">,
+  inspection: Pick<Inspection, "assignments" | "nodes" | "facts" | "stoppedByNode">,
   request: ReworkRequest,
   policy: ReworkPolicy | null,
 ) {
@@ -115,26 +270,17 @@ function prepareRework(
     observed.ticketId !== previous.ticketId
   )
     return blocked("round_changed");
-  const actual = assessRework(observed);
+  const actual = assessRework({ ...observed, stopped: inspection.stoppedByNode?.get(nodeKey) });
   if (actual !== "failed" && actual !== "rejected" && actual !== "stale") return blocked(actual);
   if (cause !== actual || request.version !== (observed.evidence?.version ?? null))
     return blocked("evidence_changed");
   if ((action === "reassign") !== (previous.botId !== botId)) return blocked("human_decision");
-  if (
-    !policy ||
-    !Number.isSafeInteger(policy.maxRetries) ||
-    policy.maxRetries < 0 ||
-    !Array.isArray(policy.allowedCauses) ||
-    !(policy.deadline instanceof Date) ||
-    !Number.isFinite(policy.deadline.getTime())
-  )
-    return { status: "manual", reason: "policy_missing" } as const;
-  if (!policy.allowedCauses.includes(actual))
+  const budget = assessRetryBudget(log, nodeKey, policy);
+  if (budget.status === "unconfigured") return { status: "manual", reason: budget.reason } as const;
+  if (!policy!.allowedCauses.includes(actual))
     return { status: "manual", reason: "policy_denied" } as const;
-  if (round > policy.maxRetries) return { status: "manual", reason: "retry_limit" } as const;
-  if (Date.now() >= policy.deadline.getTime())
-    return { status: "manual", reason: "time_budget" } as const;
-  if (action === "reassign" && policy.allowReassignment !== true)
+  if (budget.status === "exhausted") return { status: "manual", reason: budget.reason } as const;
+  if (action === "reassign" && policy!.allowReassignment !== true)
     return blocked("reassignment_denied");
 
   // A new business round inherits neither acceptance nor approval. Keep the old
@@ -173,7 +319,7 @@ function prepareRework(
     nodes,
     predecessorRunIds,
     inputVersions,
-    deadline: policy.deadline,
+    deadline: policy!.deadline,
   };
 }
 
@@ -285,29 +431,43 @@ export async function planReworkInTransaction(
     tx,
     scope,
     plan,
-    { ...log, assignments: current },
+    log,
     rootTicketId,
     deps.artifacts,
     true,
   );
-  const prepared = prepareRework(plan, current, inspection, request, policy);
+  const prepared = prepareRework(plan, log, current, inspection, request, policy);
   if (prepared.status !== "prepared") return prepared;
   const { previous, node, nodes, predecessorRunIds, inputVersions, deadline } = prepared;
   const refusal = await checkPrevious(tx, scope, rootTicketId, previous);
   if (refusal) return refusal;
+  const activeStatusByNode = new Map(
+    inspection.assignments.map((item) => [
+      item.nodeKey,
+      Boolean(item.status && (ACTIVE_RUN_STATUSES as readonly string[]).includes(item.status)),
+    ]),
+  );
+  const resourceLimits = policy?.resourceLimits ?? log.resourceLimits;
+  const activeToolUsage = activePlanToolUsage(plan, current, activeStatusByNode);
   const [match] = await matchCoordinationCapabilities(
     {
       ...deps,
       prisma: tx as PrismaClient,
       organizationModelPrisma: deps.prisma,
       discoveries: coordinationDiscovery(deps.prisma).read(scope),
+      resourceLimits,
+      activeToolUsage,
     },
     scope,
     { nodes: [node] },
   );
+  if (match?.blockReason === "tool_capacity") {
+    return blocked("tool_capacity", match.missingCapabilities);
+  }
   if (!match?.candidates.some((candidate) => candidate.botId === botId)) {
     const excluded = match?.excluded.find((candidate) => candidate.botId === botId);
-    return blocked(excluded?.reason ?? "agent", excluded?.missingCapabilities);
+    if (!excluded) return blocked("agent", [`agent:${botId}`]);
+    return blocked(excluded.reason, excluded.missingCapabilities);
   }
   const dueBlock = coordinationDueBlock(node.due);
   if (dueBlock) return blocked(dueBlock);
@@ -372,5 +532,142 @@ export async function planReworkInTransaction(
         ],
       };
     },
+  };
+}
+
+/**
+ * Atomically stop a confirmed timed-out in-flight assignment so a later rework or
+ * reassignment can proceed cleanly without letting the old run overwrite the next round.
+ */
+export async function stopTimedOutNodeInTransaction(
+  tx: Prisma.TransactionClient,
+  { userId, spaceId }: Scope,
+  input: StopTimedOutNodeRequest,
+  options?: { runTimeoutMs?: number },
+) {
+  const scope = { userId, spaceId };
+  const context = currentDbContext();
+  if (context?.kind !== "tenant" || context.userId !== userId || context.spaceId !== spaceId)
+    throw new IsolationError();
+  const parsed = StopTimedOutNodeRequest.safeParse(input);
+  if (!parsed.success) return blocked("human_decision");
+  const request = parsed.data;
+  const { id, requestId, revision, planVersion, nodeKey, round, runId, reason } = request;
+  const digest = createHash("sha256").update(stableJsonValue(request)).digest("hex");
+  await lockSpaceForContentCreation(tx, scope);
+  await tx.$queryRaw`SELECT id FROM coordination_drafts WHERE id=${id}
+    AND "spaceId"=${spaceId} AND "userId"=${userId} FOR UPDATE`;
+  const row = await tx.coordinationDraft.findFirst({ where: { ...scope, id, state: "draft" } });
+  if (!row) throw new IsolationError();
+  assertNotDeliveryRequest(row.content, requestId);
+  const log = readProgress(row);
+  const prior = log.history.find((entry) => entry.requestId === requestId);
+  if (prior) {
+    if (prior.stopDigest === digest) return { status: "replayed" as const, runId };
+    return blocked("request_used");
+  }
+  if (log.factAmendments?.some((item) => item.requestId === requestId))
+    return blocked("request_used");
+  if (row.revision !== planVersion || row.controlRevision !== revision)
+    return blocked("revision_changed");
+  const { rootTicketId } = row;
+  if (row.phase !== "active" || !rootTicketId || !row.startRequestId)
+    return blocked(row.phase ?? "unconfirmed");
+  const current = currentAssignments(log);
+  const target = current.find(
+    (item) => item.nodeKey === nodeKey && item.round === round && item.runId === runId,
+  );
+  if (!target) return blocked("round_changed");
+  if (target.stopped) return blocked("canceled");
+  await tx.$queryRaw`SELECT id FROM tickets WHERE id=${rootTicketId} AND "spaceId"=${spaceId} FOR UPDATE`;
+  const root = await rootStatus(tx, scope, rootTicketId);
+  if (root.blocked) return blocked(root.blocked);
+  const run = await tx.run.findFirst({
+    where: {
+      ...scope,
+      id: runId,
+      botId: target.botId,
+      taskId: target.taskId,
+      threadId: target.threadId,
+      trigger: "tickets",
+    },
+    select: {
+      id: true,
+      taskId: true,
+      userId: true,
+      spaceId: true,
+      status: true,
+      startedAt: true,
+      createdAt: true,
+      bot: { select: { maxRunMinutes: true, queueTimeoutHours: true } },
+    },
+  });
+  if (!run) return blocked("missing");
+  if (run.status === "completed") return blocked("completed");
+  if (run.status === "failed") return blocked("failed");
+  if (run.status === "cancelled") return blocked("canceled");
+  const now = new Date();
+  const deadline = log.retryPolicy?.deadline ? new Date(log.retryPolicy.deadline) : undefined;
+  const timeout = assessRunTimeout(
+    {
+      status: run.status,
+      startedAt: run.startedAt,
+      createdAt: run.createdAt,
+      maxRunMinutes: run.bot?.maxRunMinutes,
+      queueTimeoutHours: run.bot?.queueTimeoutHours,
+    },
+    now.getTime(),
+    { runTimeoutMs: options?.runTimeoutMs, deadline },
+  );
+  if (!timeout.timedOut) return blocked("not_timed_out");
+  const cancelled = await cancelRunsInTransaction(tx, [run], now);
+  if (cancelled.length === 0) return blocked("round_changed");
+  const stoppedAt = now.toISOString();
+  const next: Progress = {
+    ...log,
+    assignments: log.assignments.map((item) =>
+      item.nodeKey === nodeKey && item.round === round && item.runId === runId
+        ? { ...item, stopped: { reason: timeout.reason, at: stoppedAt, requestId } }
+        : item,
+    ),
+    history: [
+      ...log.history,
+      {
+        action: "cancel",
+        nodeKey,
+        round,
+        requestId,
+        revision,
+        reason,
+        stopDigest: digest,
+        at: stoppedAt,
+      },
+    ],
+    waiting: [
+      ...log.waiting.filter((item) => item.nodeKey !== nodeKey),
+      { nodeKey, reason: timeout.reason, missing: [] },
+    ],
+  };
+  const content = JSON.parse(row.content);
+  await tx.coordinationDraft.update({
+    where: {
+      ...scope,
+      id,
+      state: "draft",
+      phase: "active",
+      revision: row.revision,
+      controlRevision: row.controlRevision,
+    },
+    data: {
+      controlRevision: { increment: 1 },
+      content: JSON.stringify({ ...content, progress: next }),
+    },
+    select: { id: true },
+  });
+  return {
+    status: "stopped" as const,
+    runId,
+    reason: timeout.reason,
+    nextRevision: revision + 1,
   };
 }

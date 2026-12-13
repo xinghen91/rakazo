@@ -22,6 +22,7 @@ import { readMessageBlocks } from "@rakazo/db";
 import { inspectArtifactEvidence } from "./artifact-evidence.js";
 import { commentEvidence } from "./comment-evidence.js";
 import type { Progress, Scope } from "./execution.js";
+import { currentAssignments } from "./execution.js";
 import { factState } from "./facts.js";
 
 type Assignment = Progress["assignments"][number];
@@ -91,7 +92,7 @@ export async function inspectAssignments(
   lock = false,
 ) {
   // Historical rounds remain in the log. A late callback cannot provide evidence for a successor.
-  const current = [...new Map(log.assignments.map((item) => [item.nodeKey, item])).values()];
+  const current = currentAssignments(log);
   const runIds = current.map((a) => a.runId);
   const ticketIds = current.map((a) => a.ticketId);
   if (lock && runIds.length) {
@@ -111,10 +112,13 @@ export async function inspectAssignments(
       id: true,
       status: true,
       leaseFence: true,
+      startedAt: true,
+      createdAt: true,
+      leaseExpiresAt: true,
       taskId: true,
       threadId: true,
       botId: true,
-      bot: { select: { name: true } },
+      bot: { select: { name: true, maxRunMinutes: true, queueTimeoutHours: true } },
       thread: {
         select: {
           ticketId: true,
@@ -155,6 +159,7 @@ export async function inspectAssignments(
   // Hash one assignment at a time to bound peak memory for large files.
   const assignments = [];
   const sources = new Map<string, CoordinationDeliveryInput["sources"][number]>();
+  const stoppedByNode = new Map<string, NonNullable<Assignment["stopped"]>>();
   for (const item of current) {
     const { nodeKey, round, ticketId, ref } = item;
     const run = runs.find(
@@ -165,9 +170,14 @@ export async function inspectAssignments(
         r.botId === item.botId &&
         r.thread.ticketId === ticketId,
     );
-    const status = run ? RunStatus.parse(run.status) : null;
+    const rawStatus = run ? RunStatus.parse(run.status) : null;
+    // Once this round has been explicitly stopped or canceled, a late completion cannot revive it.
+    const status =
+      item.stopped && rawStatus && rawStatus !== "failed" ? ("cancelled" as const) : rawStatus;
+    if (item.stopped) stoppedByNode.set(nodeKey, item.stopped);
     const node = plan.nodes.find((n) => n.key === nodeKey);
     const eligible =
+      !item.stopped &&
       status === "completed" &&
       run?.thread.ticket?.spaceId === scope.spaceId &&
       run.thread.ticket.assigneeBotId === item.botId &&
@@ -287,6 +297,7 @@ export async function inspectAssignments(
     assignments,
     evidenceByNode,
     sources: [...sources.values()],
+    stoppedByNode,
   };
 }
 
@@ -299,7 +310,7 @@ export async function recordReview(
   input: ReviewCoordination,
   artifacts: ArtifactStore,
 ) {
-  const item = log.assignments.findLast((a) => a.nodeKey === input.nodeKey);
+  const item = currentAssignments(log).find((a) => a.nodeKey === input.nodeKey);
   const { nodes, facts, evidenceByNode } = await inspectAssignments(
     tx,
     scope,
@@ -312,6 +323,7 @@ export async function recordReview(
   const evidence = evidenceByNode.get(input.nodeKey);
   if (
     !item ||
+    item.stopped ||
     item.review ||
     item.round !== input.round ||
     !evidence ||
