@@ -1,7 +1,7 @@
 // This computer without Docker: API, worker and web run locally, Postgres and bot computers run
 // as VMs through the `local-vm` sandbox provider, driving the same setup state as Docker.
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type {
@@ -32,7 +32,6 @@ import {
   startInterrupted,
 } from "./local-stack.js";
 import type {
-  BundledResource,
   ContainerRuntime,
   Fetch,
   RuntimeDeps,
@@ -40,22 +39,13 @@ import type {
   ServerManifest,
 } from "./mac-runtime.js";
 import {
-  CONTAINER_KERNEL_FILE,
-  CONTAINER_KERNEL_RESOURCE,
-  CONTAINER_RUNTIME_ARCHIVE,
-  CONTAINER_RUNTIME_DOWNLOAD,
-  CONTAINER_RUNTIME_RESOURCE,
   CONTAINER_RUNTIME_VERSION,
   DownloadError,
   fetchServerBundle,
-  installContainerRuntime,
   installServerBundle,
   isInside,
-  POSTGRES_IMAGE_ARCHIVE,
-  POSTGRES_IMAGE_RESOURCE,
   pruneRuntimes,
   RuntimeTooOldError,
-  readBundledResource,
   resolveContainerRuntime,
 } from "./mac-runtime.js";
 import type { ServiceSpec, SpawnProcess } from "./native-stack-processes.js";
@@ -72,7 +62,6 @@ export const DATABASE_CONTAINER =
 /** The image and digest Compose runs, so both stacks run the same database. */
 export const POSTGRES_IMAGE =
   "postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5";
-const POSTGRES_INDEX = "sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5";
 const POSTGRES_PLATFORM = "linux/arm64";
 /** The owner and database. Fixed, so the owner can never be the runtime login whatever the `.env` names. */
 const NATIVE_OWNER = "rakazo";
@@ -148,7 +137,6 @@ export interface NativeStackDeps extends StackAliasDeps {
         appRoot: string;
         logRoot: string;
         keepOurs?: boolean;
-        kernel?: BundledResource;
       },
     ) => Promise<ContainerRuntime>;
   }>;
@@ -384,44 +372,20 @@ export class NativeStackController extends StackLifecycle {
       onLine: (line) => this.push({ type: "output", line }),
     };
     const installers = this.deps.installers ?? {};
-    // The desktop package ships these beside the stack files so this computer starts offline.
-    const offlineDir = path.join(this.deps.resourceDir, "offline-runtime");
-    const bundledRuntime = await readBundledResource({
-      resourcesPath: offlineDir,
-      descriptor: CONTAINER_RUNTIME_RESOURCE,
-      archive: CONTAINER_RUNTIME_ARCHIVE,
-    });
-    const bundledKernel = await readBundledResource({
-      resourcesPath: offlineDir,
-      descriptor: CONTAINER_KERNEL_RESOURCE,
-      archive: CONTAINER_KERNEL_FILE,
-    });
-    const bundledPostgres = await readBundledResource({
-      resourcesPath: offlineDir,
-      descriptor: POSTGRES_IMAGE_RESOURCE,
-      archive: POSTGRES_IMAGE_ARCHIVE,
-    });
     const ports = await this.ports();
     let server: { dir: string; manifest: ServerManifest };
     let runtime: ContainerRuntime;
     const installs = [
       (installers.server ?? installServerBundle)(runtimeDeps, this.deps.serverBundle),
-      (
-        installers.containerRuntime ??
-        ((runtime) =>
-          resolveContainerRuntime(runtime, () =>
-            installContainerRuntime(runtime, bundledRuntime ?? CONTAINER_RUNTIME_DOWNLOAD),
-          ))
-      )({
+      (installers.containerRuntime ?? resolveContainerRuntime)({
         ...runtimeDeps,
         uid: this.deps.uid,
         exists: this.deps.exists,
         appRoot: this.dir("vm"),
         logRoot: this.dir("vm-logs"),
         keepOurs: ports.database === "ours",
-        kernel: bundledKernel ?? undefined,
       }).then(async (resolved) => {
-        await this.pullDatabaseImage(resolved.cli, runtimeDeps.signal, bundledPostgres);
+        await this.pullDatabaseImage(resolved.cli, runtimeDeps.signal);
         return resolved;
       }),
     ] as const;
@@ -753,51 +717,13 @@ export class NativeStackController extends StackLifecycle {
   }
 
   /** Fetches only the image's Apple silicon variant; one already present is not fetched again. */
-  private async pullDatabaseImage(
-    cli: string,
-    signal: AbortSignal,
-    bundled?: BundledResource | null,
-  ) {
+  private async pullDatabaseImage(cli: string, signal: AbortSignal) {
     const options = { cwd: this.deps.stackDir, env: this.baseEnv(), signal };
-    if (bundled) {
-      const content = this.dir("vm", "content");
-      await mkdir(path.join(content, "blobs", "sha256"), { recursive: true, mode: 0o700 });
-      const archive = path.join(this.dir("runtime", "downloads"), "postgres-image.tar");
-      await mkdir(path.dirname(archive), { recursive: true, mode: 0o700 });
-      await cp(bundled.file, archive);
-      const scratch = path.join(this.dir("runtime", "postgres-image"));
-      await rm(scratch, { recursive: true, force: true });
-      await mkdir(scratch, { recursive: true, mode: 0o700 });
-      await this.deps.run("/usr/bin/tar", ["-xf", archive, "-C", scratch], {
-        ...options,
-        timeoutMs: IMAGE_PULL_TIMEOUT_MS,
-      });
-      await cp(path.join(scratch, "blobs", "sha256"), path.join(content, "blobs", "sha256"), {
-        recursive: true,
-        force: false,
-        errorOnExist: false,
-      });
-      const index = await readFile(
-        path.join(scratch, "blobs", "sha256", POSTGRES_INDEX.slice(7)),
-        "utf8",
-      );
-      const stateFile = path.join(this.dir("vm"), "state.json");
-      const state = JSON.parse((await readFile(stateFile, "utf8").catch(() => "{}")) || "{}");
-      state[POSTGRES_IMAGE] = {
-        digest: POSTGRES_INDEX,
-        size: Buffer.byteLength(index),
-        mediaType: "application/vnd.oci.image.index.v1+json",
-      };
-      await writeFile(stateFile, JSON.stringify(state), { mode: 0o600 });
-      await rm(scratch, { recursive: true, force: true });
-      await rm(archive, { force: true });
-    }
     const present = await this.deps.run(cli, ["image", "inspect", POSTGRES_IMAGE], {
       ...options,
       timeoutMs: CLI_TIMEOUT_MS,
     });
     if (present.code === 0) return;
-    if (bundled) throw new DownloadError("The bundled database image did not load.");
     const pulled = await this.deps.run(
       cli,
       ["image", "pull", "--platform", POSTGRES_PLATFORM, "--progress", "plain", POSTGRES_IMAGE],
