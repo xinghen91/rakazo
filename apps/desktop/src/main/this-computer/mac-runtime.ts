@@ -27,12 +27,40 @@ export interface PinnedDownload {
   size: number;
 }
 
+interface ArchivePin {
+  sha256: string;
+  size: number;
+}
+
+export interface BundledResource {
+  file: string;
+  filePin: ArchivePin;
+}
+
+function isPinnedResource(value: unknown): value is ArchivePin {
+  if (typeof value !== "object" || value === null) return false;
+  const pin = value as Record<string, unknown>;
+  return (
+    typeof pin.sha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(pin.sha256) &&
+    typeof pin.size === "number" &&
+    Number.isSafeInteger(pin.size) &&
+    pin.size > 0
+  );
+}
+
 export const CONTAINER_RUNTIME_VERSION = "1.7.1";
 export const CONTAINER_RUNTIME_DOWNLOAD: PinnedDownload = {
   url: `https://github.com/apple/container/releases/download/${CONTAINER_RUNTIME_VERSION}/container-${CONTAINER_RUNTIME_VERSION}-installer-signed.pkg`,
   sha256: "b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97",
   size: 169_630_704,
 };
+export const CONTAINER_RUNTIME_RESOURCE = "container-runtime.json";
+export const CONTAINER_RUNTIME_ARCHIVE = "container-runtime.tar.xz";
+export const CONTAINER_KERNEL_RESOURCE = "container-kernel.json";
+export const CONTAINER_KERNEL_FILE = "vmlinuz-arm64";
+export const POSTGRES_IMAGE_RESOURCE = "postgres-image.json";
+export const POSTGRES_IMAGE_ARCHIVE = "postgres-image.oci.tar";
 const CONTAINER_RUNTIME_SIGNER =
   "Developer ID Installer: Apple Inc. - Containerization (UPBK2H6LZM)";
 /** What the computers need; the experimental cluster and image build plugins are left out. */
@@ -46,9 +74,27 @@ export const MIN_CONTAINER_RUNTIME = "1.7.0";
 export const USER_CONTAINER_CLI = "/usr/local/bin/container";
 const CONTAINER_API_LABEL = "com.apple.container.apiserver";
 
-interface ArchivePin {
-  sha256: string;
-  size: number;
+/** Reads a pinned resource the app ships. A malformed or absent descriptor means no resource. */
+export async function readBundledResource(input: {
+  resourcesPath: string;
+  descriptor: string;
+  archive: string;
+}): Promise<BundledResource | null> {
+  const raw = await readFile(path.join(input.resourcesPath, input.descriptor), "utf8").catch(
+    () => null,
+  );
+  if (raw === null) return null;
+  try {
+    const pin: unknown = JSON.parse(raw);
+    return isPinnedResource(pin)
+      ? {
+          file: path.join(input.resourcesPath, input.archive),
+          filePin: pin,
+        }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface ServerBundle {
@@ -275,16 +321,16 @@ async function verifyLocalArchive(
   signal: AbortSignal,
 ): Promise<void> {
   const info = await stat(file).catch((error: unknown) => {
-    throw new DownloadError("The bundled server archive could not be read.", { cause: error });
+    throw new DownloadError("The bundled archive could not be read.", { cause: error });
   });
   if (!info.isFile() || info.size !== pin.size) {
-    throw new DownloadError("The bundled server archive does not match its pinned size.");
+    throw new DownloadError("The bundled archive does not match its pinned size.");
   }
 
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file, { signal })) hash.update(chunk);
   if (hash.digest("hex") !== pin.sha256) {
-    throw new DownloadError("The bundled server archive does not match its pinned checksum.");
+    throw new DownloadError("The bundled archive does not match its pinned checksum.");
   }
 }
 
@@ -333,13 +379,17 @@ export function verifyRuntimeSignature(output: string): boolean {
 /** Returns the `container` CLI of our own copy of the computer runtime. */
 export async function installContainerRuntime(
   deps: RuntimeDeps,
-  pinned = CONTAINER_RUNTIME_DOWNLOAD,
+  source: PinnedDownload | BundledResource = CONTAINER_RUNTIME_DOWNLOAD,
 ): Promise<string> {
   const root = await installVersion(
     deps,
     `container-${CONTAINER_RUNTIME_VERSION}`,
-    pinned,
+    source,
     async (pkg, into) => {
+      if (pkg.endsWith(".tar.xz")) {
+        await runChecked(deps, "/usr/bin/tar", ["-xJf", pkg, "-C", into], RUNTIME_TIMEOUT_MS);
+        return;
+      }
       const signature = await deps.run("/usr/sbin/pkgutil", ["--check-signature", pkg], {
         cwd: deps.dir,
         env: deps.env,
@@ -397,6 +447,8 @@ export interface ContainerRuntime {
 export interface ResolveRuntimeDeps extends RuntimeDeps {
   uid: number;
   exists: (file: string) => boolean;
+  /** A pinned kernel the app ships, used instead of asking the network for the recommended one. */
+  kernel?: BundledResource;
   /** Where the app's own system keeps its images, VMs and logs. */
   appRoot: string;
   logRoot: string;
@@ -488,6 +540,16 @@ async function ensureDefaultKernel(deps: ResolveRuntimeDeps, system: RunningSyst
   if (system.appRoot === "") return;
   if (deps.exists(path.join(system.appRoot, "kernels", "default.kernel-arm64"))) return;
   deps.onLine("Installing the computer kernel");
+  if (deps.kernel !== undefined) {
+    await verifyLocalArchive(deps.kernel.file, deps.kernel.filePin, deps.signal);
+    await runChecked(
+      deps,
+      system.cli,
+      ["system", "kernel", "set", "--binary", deps.kernel.file, "--arch", "arm64", "--force"],
+      RUNTIME_TIMEOUT_MS,
+    );
+    return;
+  }
   await runChecked(
     deps,
     system.cli,

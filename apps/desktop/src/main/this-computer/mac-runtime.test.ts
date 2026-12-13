@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RunDocker, RunDockerResult } from "./docker-cli.js";
 import type { PinnedDownload, ResolveRuntimeDeps } from "./mac-runtime.js";
 import {
+  CONTAINER_KERNEL_FILE,
+  CONTAINER_RUNTIME_ARCHIVE,
+  CONTAINER_RUNTIME_RESOURCE,
   DownloadError,
   downloadVerified,
   fetchServerBundle,
@@ -14,6 +17,7 @@ import {
   nativeStackEligible,
   pruneRuntimes,
   RuntimeTooOldError,
+  readBundledResource,
   readServerBundle,
   resolveContainerRuntime,
   USER_CONTAINER_CLI,
@@ -167,6 +171,55 @@ describe("downloadVerified", () => {
 });
 
 describe("installers", () => {
+  it("reads a pinned bundled resource and ignores malformed descriptors", async () => {
+    const body = "offline archive";
+    const archive = path.join(dir, CONTAINER_RUNTIME_ARCHIVE);
+    await writeFile(archive, body);
+    await writeFile(
+      path.join(dir, CONTAINER_RUNTIME_RESOURCE),
+      JSON.stringify({
+        sha256: createHash("sha256").update(body).digest("hex"),
+        size: body.length,
+      }),
+    );
+    await expect(
+      readBundledResource({
+        resourcesPath: dir,
+        descriptor: CONTAINER_RUNTIME_RESOURCE,
+        archive: CONTAINER_RUNTIME_ARCHIVE,
+      }),
+    ).resolves.toMatchObject({ file: archive, filePin: { size: body.length } });
+
+    await writeFile(
+      path.join(dir, CONTAINER_RUNTIME_RESOURCE),
+      JSON.stringify({ size: body.length }),
+    );
+    await expect(
+      readBundledResource({
+        resourcesPath: dir,
+        descriptor: CONTAINER_RUNTIME_RESOURCE,
+        archive: CONTAINER_RUNTIME_ARCHIVE,
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it("unpacks a bundled runtime archive without checking an installer signature", async () => {
+    const body = new TextEncoder().encode("runtime archive");
+    const archive = path.join(dir, "runtime.tar.xz");
+    await writeFile(archive, body);
+    const calls: string[][] = [];
+    const run: RunDocker = async (binary, args) => {
+      calls.push([binary, ...args]);
+      return ok();
+    };
+    const { deps } = runtimeDeps(run);
+    await installContainerRuntime(deps, {
+      file: archive,
+      filePin: { sha256: createHash("sha256").update(body).digest("hex"), size: body.length },
+    });
+    expect(calls).toEqual([["/usr/bin/tar", "-xJf", archive, "-C", expect.stringContaining(".")]]);
+  });
+
   it("never unpacks a download whose checksum does not match", async () => {
     const calls: string[][] = [];
     const run: RunDocker = async (binary, args) => {
@@ -417,6 +470,36 @@ describe("resolveContainerRuntime", () => {
     ]);
     expect(lines).toContain("Installing the computer kernel");
     expect(fake.calls.some((call) => call.includes("start") || call.includes("stop"))).toBe(false);
+  });
+
+  it("installs a bundled kernel file instead of downloading the recommended one", async () => {
+    const body = "bundled kernel";
+    const kernel = path.join(dir, CONTAINER_KERNEL_FILE);
+    await writeFile(kernel, body);
+    const fake = fakeRuntime({
+      running: { root: theirRoot },
+      launchdRoot: theirRoot,
+      kernel: false,
+    });
+    const { deps } = runtimeDeps(fake.run, {
+      exists: fake.exists,
+      kernel: {
+        file: kernel,
+        filePin: { sha256: createHash("sha256").update(body).digest("hex"), size: body.length },
+      },
+    });
+    await resolveContainerRuntime(deps, async () => ourCli());
+    expect(fake.calls.at(-1)).toEqual([
+      USER_CONTAINER_CLI,
+      "system",
+      "kernel",
+      "set",
+      "--binary",
+      kernel,
+      "--arch",
+      "arm64",
+      "--force",
+    ]);
   });
 
   it("leaves the kernel of a running system alone when it has one", async () => {
