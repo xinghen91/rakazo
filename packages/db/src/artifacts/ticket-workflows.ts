@@ -300,12 +300,17 @@ export async function resolveTicketWorkflow(
         values[key] = field.defaultValue;
     }
   }
-  if (changing || updates.length) {
+  const transitioning =
+    Boolean(current) && ((stage != null && stage.key !== current?.stageKey) || status !== previous);
+  const exemptTerminal = status === "closed";
+  if ((changing || updates.length || transitioning) && !exemptTerminal) {
     for (const [key, field] of fields) {
       const value = values[key];
+      const blankString = typeof value === "string" && value.trim().length === 0;
+      const nonFiniteNumber = typeof value === "number" && !Number.isFinite(value);
       if (
         field.required &&
-        (value == null || value === "" || (Array.isArray(value) && !value.length))
+        (value == null || blankString || nonFiniteNumber || (Array.isArray(value) && !value.length))
       ) {
         return { error: `Ticket field "${field.name}" is required.` };
       }
