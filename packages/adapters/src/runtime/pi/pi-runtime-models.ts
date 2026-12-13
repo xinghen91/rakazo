@@ -271,11 +271,15 @@ export function withOutputBudget(
 
 /** "Unsupported reasoning effort", "invalid reasoning_effort", "reasoning effort is not supported". */
 const UNSUPPORTED_REASONING_EFFORT =
-  /\b(?:unsupported|invalid) reasoning[ _]effort\b|\breasoning[ _]effort\b[^.;:\n]{0,30}?\b(?:not supported|unsupported|invalid)\b/i;
+  /\b(?:unsupported|invalid) reasoning[ _]effort\b|\breasoning[ _]effort\b[^.;:\n]{0,30}?\b(?:not supported|unsupported|invalid)\b|不支持关闭思考|不支持[^。.;；\n]{0,20}?思考/i;
 
 /** "must be" lists choices only when an effort name follows it, unlike "must be omitted". */
 const REASONING_EFFORT_CHOICES =
   /\breasoning_effort\b[\s\S]{0,120}?\b(?:one of|supported values|must be(?=\s*:?\s*['"[]?(?:none|minimal|low|medium|high|xhigh|max)\b))\b\s*(?:are|:)?\s*([^.}"]*)/i;
+
+/** Chinese gateways may reject thinking effort/off and list accepted levels in Chinese prose. */
+const ZH_REASONING_EFFORT_CHOICES =
+  /(?:不支持关闭思考|不支持[^。.;；\n]{0,20}?思考|思考(?:级别|强度))[\s\S]{0,60}?(?:请使用|仅支持|支持(?:以下)?(?:值|级别)?|可选)\s*[:：]?\s*([^。.;；}"\n]*)/i;
 
 /** Responses-style errors name the parameter in a `param` field after the message instead. */
 const REASONING_EFFORT_PARAM = /"param"\s*:\s*"reasoning[._]effort"/;
@@ -284,6 +288,7 @@ const EFFORT_CHOICES = /\b(?:one of|supported values)\b\s*(?:are|:)?\s*([^.}"]*)
 function reasoningEffortChoices(message: string): string | undefined {
   return (
     message.match(REASONING_EFFORT_CHOICES)?.[1] ||
+    message.match(ZH_REASONING_EFFORT_CHOICES)?.[1] ||
     (REASONING_EFFORT_PARAM.test(message) ? message.match(EFFORT_CHOICES)?.[1] : undefined)
   );
 }

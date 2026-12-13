@@ -309,6 +309,21 @@ describe("reasoning efforts an endpoint refuses", () => {
   ])("ignores a rejection that names no usable effort: %s", (error) => {
     expect(acceptedReasoningEfforts(model({ off: "none" }), error)).toBeUndefined();
   });
+
+  it("narrows accepted levels from Chinese always-thinking gateway errors", () => {
+    const error =
+      '400: {"message":"该模型始终思考，不支持关闭思考；请使用 low、high 或 max。","type":"invalid_request_error"}';
+    expect(
+      acceptedReasoningEfforts(model({ off: "none", xhigh: "xhigh", max: "max" }), error),
+    ).toEqual({
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: "max",
+    });
+  });
 });
 
 it("keeps protocol selection scoped to the request connection", () => {

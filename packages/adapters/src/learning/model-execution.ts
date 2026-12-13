@@ -145,9 +145,11 @@ async function generate(
   if (!text) return null;
   // Preserve the compiler's distinction between unavailable and malformed responses.
   if (text.length > 1_000_000) return {};
+  const trimmed = text.trim();
+  const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed);
   let reply: unknown;
   try {
-    reply = JSON.parse(text);
+    reply = JSON.parse(fenced?.[1] ?? trimmed);
   } catch {
     return {};
   }
