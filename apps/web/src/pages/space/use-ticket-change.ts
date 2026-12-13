@@ -8,7 +8,7 @@ import { ticketInScope } from "@rakazo/contracts";
 import { toast } from "@rakazo/ui-web";
 import { useQueryClient } from "@tanstack/react-query";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query";
-import { errorText } from "../../lib/query/user-error";
+import { errorCode, errorText } from "../../lib/query/user-error";
 
 export type TicketChange = Pick<Ticket, "id"> &
   Partial<
@@ -25,6 +25,7 @@ export type TicketChange = Pick<Ticket, "id"> &
     >
   > & {
     stageKey?: string;
+    expectedLeaderBotId?: string;
     archived?: boolean;
     triage?: UpdateTicketInput["triage"];
   };
@@ -62,6 +63,11 @@ export function useTicketChange(scope: TicketListScope, input: ListTicketsInput)
       });
     },
     stale: [queries.tickets.list.key(), queries.tickets.get.key()],
-    onFailed: (error) => toast.error(errorText(error)),
+    onFailed: (error, change) => {
+      if (change.assigneeGroupId && errorCode(error) === "CONFLICT") {
+        void client.invalidateQueries({ queryKey: queries.groups.list.key() });
+      }
+      toast.error(errorText(error));
+    },
   });
 }

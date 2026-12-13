@@ -313,6 +313,8 @@ export const CreateTicketInput = z.object({
   labelIds: z.array(Id).max(20).optional(),
   assigneeBotId: Id.nullish(),
   assigneeGroupId: Id.nullish(),
+  /** 创建工单时，核对提交人选中小队时看到的队长。 */
+  expectedLeaderBotId: Id.optional(),
   assigneeUserId: Id.nullish(),
   triagePending: z.boolean().optional(),
   ...workflowUpdates,
@@ -331,6 +333,8 @@ export const UpdateTicketInput = z.object({
   archived: z.boolean().optional(),
   assigneeBotId: Id.nullish(),
   assigneeGroupId: Id.nullish(),
+  /** 分拣接受可省略小队，使用锁定工单上已有的小队核对。 */
+  expectedLeaderBotId: Id.optional(),
   assigneeUserId: Id.nullish(),
   triage: z.enum(["send", "accept", "tomorrow", "nextWeek"]).optional(),
   ...workflowUpdates,

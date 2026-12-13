@@ -89,8 +89,13 @@ async function resolveSpaceBoard(
 
 export function boardsRoutes(ctx: RouterContext) {
   const { deps, repos, boardEnabled, ticketDeps } = ctx;
-  const ticketUpdateDeps: Parameters<typeof updateTicket>[0] = {
+  const assignmentDeps = {
     ...ticketDeps,
+    jobs: deps.jobs,
+    deploymentLabs: deps.env.deploymentLabs,
+  };
+  const ticketUpdateDeps: Parameters<typeof updateTicket>[0] = {
+    ...assignmentDeps,
     onTicketEvent: ({ ticket, ...event }) =>
       wakeTaskEventRoutines(deps, {
         ...event,
@@ -465,9 +470,10 @@ export function boardsRoutes(ctx: RouterContext) {
         return toTicketDto(row, board.ticketPrefix);
       }),
       create: boardEnabled.tickets.create.handler(async ({ context, input }) => {
-        await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
+        if (input.boardId !== undefined)
+          await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
         if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
-        const result = await createTicket(ticketDeps, {
+        const result = await createTicket(assignmentDeps, {
           ...input,
           spaceId: context.actor.spaceId,
           userId: context.actor.userId,

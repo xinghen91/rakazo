@@ -44,7 +44,7 @@ import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId } from "../../lib/query/rpc";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../lib/query/space-rpc";
-import { errorText } from "../../lib/query/user-error";
+import { errorCode, errorText } from "../../lib/query/user-error";
 import { ticketCrewOption } from "./crews/ticket-crew-option";
 import {
   SprintAvailabilityField,
@@ -129,7 +129,15 @@ function TicketEditor({
   const viewer = useQueryUserId();
   const [descriptionDraft, setDescription] = useState<TextDraft | null>(null);
   const [newOwner, setOwner] = useState<string | null>(null);
-  const [newCrew, setCrew] = useState<string | null>(null);
+  const [crewChoice, setCrew] = useState<{ id: string; leader?: string } | null>(null);
+  const newCrew = crewChoice?.id ?? null;
+  const currentCrew = groups.find((group) => group.id === newCrew);
+  const crewChanged =
+    !ticket &&
+    !!crewChoice &&
+    (!currentCrew ||
+      ticketCrewOption(currentCrew).disabled ||
+      currentCrew.leaderBotId !== crewChoice.leader);
   const [newAssignee, setAssignee] = useState<string | null>(null);
   const [newTriage, setTriage] = useState(false);
   const [newStatus, setStatus] = useState<TicketStatus>("todo");
@@ -243,6 +251,7 @@ function TicketEditor({
           ...(workflowDraft.workflowId || newStatus === "todo" ? {} : { status: newStatus }),
           assigneeBotId: newCrew ? null : newOwner,
           assigneeGroupId: newOwner ? null : newCrew,
+          ...(crewChoice?.leader && !newOwner ? { expectedLeaderBotId: crewChoice.leader } : {}),
           ...(newAssignee ? { assigneeUserId: newAssignee } : {}),
           ...(newTriage ? { triagePending: true } : {}),
           ...(newProjectId ? { projectId: newProjectId } : {}),
@@ -255,6 +264,12 @@ function TicketEditor({
       }
     },
     stale: [queries.tickets.list.key(), queries.tickets.get.key()],
+    onFailed: (error) => {
+      if (newCrew && errorCode(error) === "CONFLICT") {
+        void queryClient.invalidateQueries({ queryKey: queries.groups.list.key() });
+        setCrew(null);
+      }
+    },
     closesScreen: true,
     onSaved: () => onClose(),
   });
@@ -383,14 +398,24 @@ function TicketEditor({
         </FieldLabel>
         <OptionSelect
           id={`${formId}-crew`}
-          value={crew ?? UNASSIGNED_OWNER}
+          value={crewChanged ? null : (crew ?? UNASSIGNED_OWNER)}
+          placeholder={crewChanged ? t`请重新选择小队` : undefined}
           onValueChange={(value) => {
             const assigneeGroupId = value === UNASSIGNED_OWNER ? null : value;
+            const target = groups.find((group) => group.id === assigneeGroupId);
+            if (assigneeGroupId && (!target || ticketCrewOption(target).disabled)) return;
+            const leader = target?.leaderBotId ?? undefined;
             if (!ticket) {
-              setCrew(assigneeGroupId);
+              saving.reset();
+              setCrew(assigneeGroupId ? { id: assigneeGroupId, leader } : null);
               if (assigneeGroupId) setOwner(null);
             } else if (assigneeGroupId !== ticket.assigneeGroupId || ticket.assigneeBotId)
-              changeField({ id: ticket.id, assigneeGroupId, assigneeBotId: null });
+              changeField({
+                id: ticket.id,
+                assigneeGroupId,
+                assigneeBotId: null,
+                ...(leader ? { expectedLeaderBotId: leader } : {}),
+              });
           }}
           disabled={busy}
           options={[
@@ -398,6 +423,9 @@ function TicketEditor({
             ...groups.map(ticketCrewOption),
           ]}
         />
+        {crewChanged ? (
+          <Notice tone="warning">{t`小队队长已变化，请重新选择小队后再创建工单。`}</Notice>
+        ) : null}
         {ownerCrew ? (
           <Link
             to={`/app/g/${encodeURIComponent(ownerCrew.id)}`}
@@ -772,7 +800,7 @@ function TicketEditor({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (busy || blockedTriage || sprint.blocked || !title.trim()) return;
+              if (busy || crewChanged || blockedTriage || sprint.blocked || !title.trim()) return;
               commenting.reset();
               saving.run();
             }}
@@ -834,7 +862,7 @@ function TicketEditor({
                 <Button
                   type="submit"
                   className="ml-auto"
-                  disabled={busy || blockedTriage || sprint.blocked || !title.trim()}
+                  disabled={busy || crewChanged || blockedTriage || sprint.blocked || !title.trim()}
                 >
                   <Trans>Create</Trans>
                 </Button>

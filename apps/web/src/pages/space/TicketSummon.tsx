@@ -1,10 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot } from "@rakazo/contracts";
 import { Button, OptionSelect, SectionHeading, Spinner, Textarea, toast } from "@rakazo/ui-web";
+import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
-import { errorText } from "../../lib/query/user-error";
+import { errorCode, errorText } from "../../lib/query/user-error";
 import type { TicketCrew } from "./crews/ticket-crew-option";
 import { ticketCrewOption } from "./crews/ticket-crew-option";
 
@@ -27,6 +28,7 @@ export function TicketSummon({
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
+  const queryClient = useQueryClient();
   const pickerId = useId();
   const [target, setTarget] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -56,6 +58,12 @@ export function TicketSummon({
     save: (input: { botId: string } | { groupId: string }, rpc) =>
       rpc.tickets.summon({ ticketId, ...input, message: message.trim() || undefined }),
     stale: [queries.tickets.timeline.key(), queries.tickets.conversations.key()],
+    onFailed: (error, input) => {
+      if ("groupId" in input && errorCode(error) === "CONFLICT") {
+        setTarget(null);
+        void queryClient.invalidateQueries({ queryKey: queries.groups.list.key() });
+      }
+    },
     onSaved: () => {
       setMessage("");
       setTarget(null);

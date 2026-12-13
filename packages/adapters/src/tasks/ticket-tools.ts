@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { TicketStatus } from "@rakazo/contracts";
+import type { JobPublisher } from "@rakazo/adapter-kit";
+import type { LabFeature, TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
   CreateTicketInput,
@@ -8,8 +9,8 @@ import {
   TicketStatusSchema,
   UpdateTicketInput,
 } from "@rakazo/contracts";
-import { sliceWellFormed } from "@rakazo/core";
-import type { PrismaClient, RunLease } from "@rakazo/db";
+import { ClientError, sliceWellFormed } from "@rakazo/core";
+import type { Prisma, PrismaClient, RunLease } from "@rakazo/db";
 import {
   allocateTicketNumber,
   assertRunCanWriteHistory,
@@ -23,6 +24,7 @@ import {
   toTicketCommentDto,
   toTicketDto,
 } from "@rakazo/db";
+import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { TOOL_RESULT_TEXT_LIMIT } from "../runtime/pi/pi-runtime-limits.js";
 import type { TicketChangeNotifier } from "./ticket-changes.js";
 import {
@@ -32,9 +34,12 @@ import {
   ticketCrewLeader,
   ticketStatusInclude,
 } from "./ticket-dispatch.js";
+import { wakeTicketCrewLeader } from "./ticket-wake.js";
 
 type TicketToolDeps = {
   prisma: PrismaClient;
+  jobs?: JobPublisher;
+  deploymentLabs?: readonly LabFeature[];
   onTicketChange?: TicketChangeNotifier;
   onTicketEvent?: (event: {
     ticket: ReturnType<typeof toTicketDto>;
@@ -97,6 +102,69 @@ async function lockTicketAssignee(
       AND "userId" = ${assigneeUserId} FOR KEY SHARE`;
   return rows.length > 0;
 }
+
+// 与小队编辑互斥，随后锁定成员关系和 Bot，避免校验后离队或归档。
+async function lockedCrewLeader(
+  tx: Prisma.TransactionClient,
+  spaceId: string,
+  groupId: string | null | undefined,
+  expectedLeaderBotId?: string,
+) {
+  let leader: string | null = null;
+  if (groupId) {
+    const groups = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM chat_groups
+      WHERE id = ${groupId} AND "spaceId" = ${spaceId} AND "archivedAt" IS NULL FOR SHARE`;
+    if (groups.length) leader = await ticketCrewLeader(tx, spaceId, groupId);
+    if (leader) {
+      const members = await tx.$queryRaw<{ id: string }[]>`
+        SELECT b.id FROM bots b JOIN chat_group_members m ON m."botId" = b.id
+        WHERE m."groupId" = ${groupId} AND b.id = ${leader}
+          AND b."spaceId" = ${spaceId} AND b."archivedAt" IS NULL FOR SHARE OF b, m`;
+      if (!members.length) leader = null;
+    }
+  }
+  if (expectedLeaderBotId !== undefined && leader !== expectedLeaderBotId)
+    throw new ClientError("CONFLICT", "小队队长已变更，请刷新后重新确认。");
+  return leader;
+}
+
+// 复用派工事务（嵌套保存点）确定运行对象。提交后只唤醒该运行，避免通知器再次选人。
+async function prepareCrewWake(
+  tx: Prisma.TransactionClient,
+  deps: TicketToolDeps,
+  ticket: { id: string; spaceId: string; assigneeGroupId: string | null },
+  expectedLeaderBotId: string | undefined,
+  wake: boolean,
+) {
+  if (
+    !wake ||
+    !expectedLeaderBotId ||
+    !ticket.assigneeGroupId ||
+    !deps.jobs ||
+    !deps.onTicketChange
+  )
+    return;
+  const jobs = deps.jobs;
+  let runId: string | undefined;
+  await wakeTicketCrewLeader(
+    {
+      prisma: tx as PrismaClient,
+      deploymentLabs: deps.deploymentLabs,
+      jobs: {
+        ...jobs,
+        enqueue: async (job) => {
+          if (job.name === "run.continue") runId = job.payload.runId;
+        },
+      },
+    },
+    { spaceId: ticket.spaceId, ticketId: ticket.id, groupId: ticket.assigneeGroupId },
+  );
+  return async () => {
+    if (runId) await wakeRun(jobs, runId);
+  };
+}
+
 const LIST_TICKETS_LIMIT = 50;
 const LIST_DESCRIPTION_CHARS = 200;
 
@@ -255,7 +323,10 @@ export async function getTicket(deps: TicketToolDeps, input: { spaceId: string; 
 
 export async function createTicket(
   deps: TicketToolDeps,
-  input: Pick<CreateTicketInput, "workflowId" | "stageKey" | "fieldValues"> & {
+  input: Pick<
+    CreateTicketInput,
+    "workflowId" | "stageKey" | "fieldValues" | "expectedLeaderBotId"
+  > & {
     spaceId: string;
     botId?: string;
     userId: string;
@@ -287,18 +358,20 @@ export async function createTicket(
   if (data.assigneeBotId && data.assigneeGroupId) {
     return { error: "Choose an agent or a crew, not both." };
   }
-  const leader = data.assigneeGroupId
-    ? await ticketCrewLeader(deps.prisma, input.spaceId, data.assigneeGroupId)
-    : null;
-  if (data.assigneeGroupId && !leader) return { error: "Unknown crew." };
-  const board = await ensureBoard(deps.prisma, input.spaceId);
-  const row = await deps.prisma.$transaction(async (tx) => {
+  const result = await deps.prisma.$transaction(async (tx) => {
     if (
       data.assigneeUserId &&
       !(await lockTicketAssignee(tx, input.spaceId, data.assigneeUserId))
     ) {
       return null;
     }
+    const leader = await lockedCrewLeader(
+      tx,
+      input.spaceId,
+      data.assigneeGroupId,
+      data.expectedLeaderBotId,
+    );
+    if (data.assigneeGroupId && !leader) return { error: "Unknown crew." };
     const workflow = await resolveTicketWorkflow(tx, input.spaceId, data);
     if (workflow.error !== undefined) return { error: workflow.error };
     if (
@@ -319,6 +392,7 @@ export async function createTicket(
     ) {
       return { error: "Active project not found in this space." };
     }
+    const board = await ensureBoard(tx as PrismaClient, input.spaceId);
     const number = await allocateTicketNumber(tx, board.id);
     const row = await tx.ticket.create({
       include: ticketStatusInclude,
@@ -352,27 +426,32 @@ export async function createTicket(
       kind: "created",
       actor: input.botId ? { type: "bot", id: input.botId } : { type: "user", id: input.userId },
     });
-    return row;
+    const executor = row.assigneeBotId ?? leader;
+    const wake = canDispatchTicket(row) && !!executor && executor !== input.botId;
+    const prepared = await prepareCrewWake(tx, deps, row, data.expectedLeaderBotId, wake);
+    return { row, board, wake, prepared };
   });
-  if (!row) return { error: "Unknown space member." };
-  if ("error" in row) return row;
+  if (!result) return { error: "Unknown space member." };
+  if (result.error !== undefined) return { error: result.error };
+  const { row, board, prepared } = result;
+  await prepared?.();
   await deps.onTicketChange?.({
     spaceId: input.spaceId,
     boardId: board.id,
     ticketId: row.id,
     assigneeBotId: row.assigneeBotId,
     assigneeGroupId: row.assigneeGroupId,
-    wakeAssignee:
-      canDispatchTicket(row) &&
-      Boolean(row.assigneeBotId ?? leader) &&
-      (row.assigneeBotId ?? leader) !== input.botId,
+    wakeAssignee: result.wake && !prepared,
   });
   return { ticket: toTicketDto(row, board.ticketPrefix) };
 }
 
 export async function updateTicket(
   deps: TicketToolDeps,
-  input: Pick<UpdateTicketInput, "workflowId" | "stageKey" | "fieldValues"> & {
+  input: Pick<
+    UpdateTicketInput,
+    "workflowId" | "stageKey" | "fieldValues" | "expectedLeaderBotId"
+  > & {
     spaceId: string;
     botId?: string;
     userId: string;
@@ -404,10 +483,6 @@ export async function updateTicket(
   if (data.assigneeBotId && data.assigneeGroupId) {
     return { error: "Choose an agent or a crew, not both." };
   }
-  const leader = data.assigneeGroupId
-    ? await ticketCrewLeader(deps.prisma, input.spaceId, data.assigneeGroupId)
-    : null;
-  if (data.assigneeGroupId && !leader) return { error: "Unknown crew." };
   const board = await ensureBoard(deps.prisma, input.spaceId);
   const result = await deps.prisma.$transaction(async (tx) => {
     if (
@@ -427,6 +502,17 @@ export async function updateTicket(
     if (triage && (current.archivedAt || (!inTriage && triage !== "send"))) {
       return { error: "This ticket cannot be moved in triage." } as const;
     }
+    const groupId = data.assigneeBotId
+      ? null
+      : data.assigneeGroupId === undefined
+        ? current.assigneeGroupId
+        : data.assigneeGroupId;
+    const checkCrew =
+      data.assigneeGroupId || data.expectedLeaderBotId !== undefined || triage === "accept";
+    const leader = checkCrew
+      ? await lockedCrewLeader(tx, input.spaceId, groupId, data.expectedLeaderBotId)
+      : null;
+    if (checkCrew && groupId && !leader) return { error: "Unknown crew." } as const;
     const workflow = await resolveTicketWorkflow(tx, input.spaceId, data, current);
     if (workflow.error !== undefined) return { error: workflow.error };
     // Keep edits and acceptance available for the existing queue, including snoozed tickets.
@@ -530,22 +616,27 @@ export async function updateTicket(
       });
       events.push({ kind: "assignee_changed", eventId: assignmentEvent.id });
     }
-    return {
+    const wake = ready && (reassigned || !wasReady);
+    const prepared = await prepareCrewWake(
+      tx,
+      deps,
       row,
-      events,
-      wake: ready && (reassigned || !wasReady),
-    };
+      data.expectedLeaderBotId,
+      wake && leader !== input.botId,
+    );
+    return { row, events, wake, leader, prepared };
   });
   if (!result) return { error: "Ticket not found." };
   if (result.error !== undefined) return { error: result.error };
   const { assigneeBotId, assigneeGroupId } = result.row;
+  await result.prepared?.();
   let wakeAssignee = false;
   if (result.wake && assigneeBotId && assigneeBotId !== input.botId) {
     wakeAssignee =
       data.assigneeBotId === assigneeBotId || (await ownBotInSpace(deps, input, assigneeBotId));
-  } else if (result.wake && assigneeGroupId) {
+  } else if (result.wake && assigneeGroupId && !result.prepared) {
     const executor =
-      leader ?? (await ticketCrewLeader(deps.prisma, input.spaceId, assigneeGroupId));
+      result.leader ?? (await ticketCrewLeader(deps.prisma, input.spaceId, assigneeGroupId));
     wakeAssignee = executor !== null && executor !== input.botId;
   }
   await deps.onTicketChange?.({

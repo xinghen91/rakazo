@@ -36,7 +36,7 @@ import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId } from "../../lib/query/rpc";
 import { useBoundSpaceId } from "../../lib/query/space-rpc";
-import { errorText } from "../../lib/query/user-error";
+import { errorCode, errorText } from "../../lib/query/user-error";
 import { ticketCrewOption } from "./crews/ticket-crew-option";
 import { TicketDialog } from "./TicketDialog";
 import { useTicketPriorityLabels } from "./ticket-priority";
@@ -93,6 +93,11 @@ function TriageQueue({ activeSpaceId }: { activeSpaceId: string }) {
     save: (input: UpdateTicketInput, rpc) => rpc.tickets.update(input),
     stale: [queries.tickets.list.key(), queries.tickets.get.key()],
     failed: t`分拣操作失败`,
+    onFailed: (error, input) => {
+      if (input.assigneeGroupId && errorCode(error) === "CONFLICT") {
+        void groupsQuery.refetch();
+      }
+    },
     onSaved: () => {
       toast.success(t`已更新任务分拣状态`);
     },
@@ -144,7 +149,14 @@ function TriageQueue({ activeSpaceId }: { activeSpaceId: string }) {
     if (ownerValue.startsWith("bot:")) {
       act.run({ id: ticket.id, assigneeBotId: ownerValue.slice(4), triage: "accept" });
     } else if (ownerValue.startsWith("group:")) {
-      act.run({ id: ticket.id, assigneeGroupId: ownerValue.slice(6), triage: "accept" });
+      const group = groups.find((item) => item.id === ownerValue.slice(6));
+      if (!group || ticketCrewOption(group).disabled) return;
+      act.run({
+        id: ticket.id,
+        assigneeGroupId: group.id,
+        expectedLeaderBotId: group.leaderBotId ?? undefined,
+        triage: "accept",
+      });
     }
   }
 

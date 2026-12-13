@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
-import type { Ticket } from "@rakazo/contracts";
+import type { Group, Ticket } from "@rakazo/contracts";
 import { deferred, flush } from "@rakazo/core/test-async";
 import { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -707,4 +707,67 @@ it("requires an explicit opt-out when triage closes during ticket creation", asy
   await click(submit);
   expect(api.tickets.create).toHaveBeenCalledOnce();
   expect(api.tickets.create.mock.calls[0]?.[0]).not.toHaveProperty("triagePending");
+});
+
+it("preserves a draft and requires a fresh crew choice when leadership changes", async () => {
+  api.boards.plans.mockResolvedValue([]);
+  api.spaceTaskSettings.get.mockResolvedValue({ triageEnabled: true });
+  const editor = (leaderBotId: string) => {
+    const group: Group = {
+      id: "crew",
+      name: "协调组",
+      spaceId: "work",
+      archivedAt: null,
+      leaderBotId,
+      leaderConfirmed: true,
+      description: "",
+      instructions: "",
+      sharedTaskDirectory: true,
+      pinned: false,
+      sectionId: null,
+      threadId: "crew-thread",
+      preview: "",
+      unread: false,
+      updatedAt: "2026-01-01T00:00:00Z",
+      createdAt: "2026-01-01T00:00:00Z",
+      members: ["甲", "乙"].map((name) => ({ botId: name, name, color: "green" })),
+    };
+    return (
+      <TicketDialog
+        ticket={null}
+        changing={false}
+        onChange={vi.fn()}
+        bots={[]}
+        groups={[group]}
+        onClose={vi.fn()}
+        onOpen={onOpen}
+      />
+    );
+  };
+  const choose = async (name: string) => {
+    await click(document.querySelector<HTMLElement>('[id$="-crew"]')!);
+    const row = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
+      o.textContent?.includes(name),
+    );
+    expect(row).toBeTruthy();
+    await click(row!);
+  };
+  await render(editor("乙"));
+  await type("布展准备", document.querySelector<HTMLInputElement>('input[id$="-title"]')!);
+  await choose("队长 乙");
+  const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(submit.disabled).toBe(false);
+  await render(editor("甲"));
+  expect(submit.disabled).toBe(true);
+  await click(submit);
+  expect(api.tickets.create).not.toHaveBeenCalled();
+  await choose("队长 甲");
+  await click(submit);
+  expect(api.tickets.create).toHaveBeenCalledOnce();
+  expect(api.tickets.create.mock.calls[0]?.[0]).toMatchObject({
+    title: "布展准备",
+    assigneeGroupId: "crew",
+    expectedLeaderBotId: "甲",
+    assigneeBotId: null,
+  });
 });
