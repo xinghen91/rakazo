@@ -15,6 +15,7 @@ export type LearningSource = {
     | "exposure"
     | "executed";
   usedRevisionId?: string;
+  usedRevisionIds?: readonly string[];
 };
 
 export type ApprovedMcpContract = {

@@ -60,8 +60,14 @@ export function compileLearning(input: LearningInput, reply: unknown): LearningR
     }
     if (
       cited.some((id) => {
-        const used = sources.get(id)?.usedRevisionId;
-        return used && used !== proposal.baseRevisionId;
+        const source = sources.get(id);
+        if (!source) return false;
+        if (source.usedRevisionIds?.length) {
+          return (
+            !proposal.baseRevisionId || !source.usedRevisionIds.includes(proposal.baseRevisionId)
+          );
+        }
+        return Boolean(source.usedRevisionId && source.usedRevisionId !== proposal.baseRevisionId);
       })
     ) {
       issues.push({ index, code: "stale_revision" });

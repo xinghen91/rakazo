@@ -7,7 +7,58 @@ export type {
   ReplayOutcome,
 } from "./evaluation.js";
 export { evaluateCounterexamples } from "./evaluation.js";
+export type {
+  ActivationBlockReason,
+  ActivationCheckResult,
+  ActiveRevisionResolution,
+  AffectedAsset,
+  AssetBindingImpact,
+  EvolutionReviewReport,
+  FeedbackEvolutionInput,
+  FeedbackEvolutionProposal,
+  FeedbackEvolutionResult,
+  ImpactReason,
+  RevisionLifecycleState,
+  RevisionReviewRecord,
+} from "./evolution.js";
+export {
+  buildEvolutionReviewReport,
+  canActivateRevision,
+  locateAffectedAssets,
+  proposeFeedbackEvolution,
+  resolveActiveRevision,
+} from "./evolution.js";
 export { buildLearningPrompt } from "./extraction.prompt.js";
+export type {
+  AssetUsageFeedback,
+  FeedbackAttribution,
+  FeedbackEventType,
+  FeedbackSourceKind,
+  FirstPassAcceptanceMetric,
+  RevisionFeedbackSummary,
+} from "./feedback.js";
+export {
+  feedbackToLearningSources,
+  isRevisionTriggerFeedback,
+  normalizeFeedbackEvents,
+  participatingRevisionIds,
+  summarizeRevisionFeedback,
+} from "./feedback.js";
+export type {
+  InventoryBasis,
+  InventoryFormula,
+  InventoryPlanningInput,
+  InventoryPlanningOutcome,
+  InventoryRegressionCaseResult,
+  InventoryRegressionReport,
+} from "./inventory-regression.js";
+export {
+  buildInventoryCounterexampleCases,
+  evaluateInventoryPlanV1,
+  evaluateInventoryPlanV2,
+  INVENTORY_REGRESSION_FIXTURES,
+  runInventoryRegressionSuite,
+} from "./inventory-regression.js";
 export type { LearningJudgment } from "./judge.prompt.js";
 export {
   buildLearningJudgePrompt,

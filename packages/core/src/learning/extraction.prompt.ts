@@ -18,12 +18,13 @@ export function buildLearningPrompt(input: LearningInput) {
     system: extractionInstructions,
     user: JSON.stringify({
       families: families.map((family) =>
-        family.map(({ id, kind, text, signal, usedRevisionId }) => ({
+        family.map(({ id, kind, text, signal, usedRevisionId, usedRevisionIds }) => ({
           id,
           kind,
           text,
           signal,
           usedRevisionId,
+          usedRevisionIds,
         })),
       ),
       approvedContracts: [...contracts.values()],

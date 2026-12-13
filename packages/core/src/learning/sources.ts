@@ -21,6 +21,7 @@ const sourceKeys = [
   "origin",
   "signal",
   "usedRevisionId",
+  "usedRevisionIds",
 ] satisfies (keyof LearningSource)[];
 
 function validateSource(source: LearningSource) {
@@ -31,6 +32,11 @@ function validateSource(source: LearningSource) {
     !isId(source.caseKey) ||
     (source.lineageKey !== undefined && !isId(source.lineageKey)) ||
     (source.usedRevisionId !== undefined && !isId(source.usedRevisionId)) ||
+    (source.usedRevisionIds !== undefined &&
+      (!isIds(source.usedRevisionIds) || !source.usedRevisionIds.length)) ||
+    (source.usedRevisionId !== undefined &&
+      source.usedRevisionIds !== undefined &&
+      !source.usedRevisionIds.includes(source.usedRevisionId)) ||
     !safeText(source.text, 32000) ||
     (source.origin !== undefined &&
       !["original", "derived", "generated", "synthetic"].includes(source.origin)) ||
@@ -63,7 +69,11 @@ export function deduplicateSources(sources: readonly LearningSource[]): Learning
   for (const source of sources) {
     validateSource(source);
     const existing = byId.get(source.id);
-    if (existing && sourceKeys.some((key) => existing[key] !== source[key])) invalidInput();
+    if (
+      existing &&
+      sourceKeys.some((key) => JSON.stringify(existing[key]) !== JSON.stringify(source[key]))
+    )
+      invalidInput();
     byId.set(source.id, source);
     if (source.origin === "synthetic" || source.origin === "generated") continue;
     const family = root(`lineage:${source.lineageKey ?? source.id}`);
