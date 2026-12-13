@@ -445,6 +445,7 @@ function AboutSettings() {
           control={
             <Button
               variant="link"
+              nativeButton={false}
               render={<a href={CHANGELOG_URL} target="_blank" rel="noreferrer" />}
             >
               <Trans>Changelog</Trans>

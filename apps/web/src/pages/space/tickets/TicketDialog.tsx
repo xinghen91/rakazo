@@ -612,7 +612,7 @@ function TicketEditor({
         }
       >
         <DialogHeader>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pr-8">
             {ticket?.ref ? (
               <button
                 type="button"

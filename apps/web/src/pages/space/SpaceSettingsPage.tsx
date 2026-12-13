@@ -67,11 +67,11 @@ function SpaceSettings({
   const { t } = useLingui();
   const root = `${ROOT}/${encodeURIComponent(space.id)}`;
   const tabs = [
-    { id: "general", label: t`General` },
-    { id: "members", label: t`Members` },
-    { id: "tasks", label: t`Tasks` },
+    { id: "general", label: t`通用` },
+    { id: "members", label: t`成员` },
+    { id: "tasks", label: t`任务` },
     { id: "git", label: t`Git` },
-    { id: "danger", label: t`Danger zone` },
+    { id: "danger", label: t`危险区域` },
   ].filter(({ id }) => boardEnabled || (id !== "tasks" && id !== "general"));
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">

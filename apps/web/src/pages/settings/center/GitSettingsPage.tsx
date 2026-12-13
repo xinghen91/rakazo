@@ -23,6 +23,8 @@ import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/que
 import { SpaceRpcProvider } from "../../../lib/query/space-rpc";
 import { errorText } from "../../../lib/query/user-error";
 
+const ORG_GIT_SCOPE_VALUE = "__organization__";
+
 /**
  * Git commit authors for the organization, a Space or an Agent, plus the repositories
  * each may read and write.
@@ -38,7 +40,7 @@ export function GitSettingsPage({ fixedSpaceId }: { fixedSpaceId?: string } = {}
   const scope = ownerId ?? navigation.data?.current.id;
   const available = fixedSpaceId || (!navigation.error && spaces.some(({ id }) => id === scope));
   return (
-    <div className={`mx-auto space-y-6 ${SETTINGS_CONTENT_WIDTH}`}>
+    <div className={`${fixedSpaceId ? "" : "mx-auto "}space-y-6 ${SETTINGS_CONTENT_WIDTH}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHeading as="h2" variant="heading">
           <Trans>Git 仓库与 Git 设置</Trans>
@@ -47,13 +49,15 @@ export function GitSettingsPage({ fixedSpaceId }: { fixedSpaceId?: string } = {}
           <OptionSelect
             aria-label={t`Git 设置范围`}
             className="max-w-60"
-            value={available ? (selected ?? "") : null}
+            value={available ? (selected ?? ORG_GIT_SCOPE_VALUE) : null}
             placeholder={t`空间不可用`}
             options={[
-              { value: "", label: t`组织` },
+              { value: ORG_GIT_SCOPE_VALUE, label: t`组织` },
               ...spaces.map(({ id, name }) => ({ value: id, label: name })),
             ]}
-            onValueChange={(value) => setSelected(value || undefined)}
+            onValueChange={(value) =>
+              setSelected(!value || value === ORG_GIT_SCOPE_VALUE ? undefined : value)
+            }
           />
         ) : null}
       </div>
