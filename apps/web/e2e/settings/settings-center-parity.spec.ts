@@ -348,17 +348,13 @@ test("S3: 全设置中心 5 大分组 24 项逐项切换与核心配置刷新持
     await settingsLink(nav, "preferences").click();
     await expect(main.getByTestId("settings-section-title")).toHaveText("偏好设置");
 
-    const autoOpenAssign = main.locator("#pref-open-on-assign");
+    const autoOpenAssign = main.getByRole("switch", { name: /分配给我时自动打开任务会话/ });
     await expect(autoOpenAssign).toBeVisible();
     const initialChecked = (await autoOpenAssign.getAttribute("aria-checked")) === "true";
 
     await main.getByRole("button", { name: /经典深色/ }).click();
     await autoOpenAssign.click();
-    if (initialChecked) {
-      await expect(autoOpenAssign).not.toBeChecked();
-    } else {
-      await expect(autoOpenAssign).toBeChecked();
-    }
+    await expect(autoOpenAssign).toHaveAttribute("aria-checked", initialChecked ? "false" : "true");
 
     const [savePreferencesResponse] = await Promise.all([
       page.waitForResponse(
@@ -375,12 +371,8 @@ test("S3: 全设置中心 5 大分组 24 项逐项切换与核心配置刷新持
     await expect(main.getByTestId("settings-section-title")).toHaveText("偏好设置");
     await expect(main.locator('[role="alert"]')).toHaveCount(0);
 
-    const reloadedAssign = main.locator("#pref-open-on-assign");
-    if (initialChecked) {
-      await expect(reloadedAssign).not.toBeChecked();
-    } else {
-      await expect(reloadedAssign).toBeChecked();
-    }
+    const reloadedAssign = main.getByRole("switch", { name: /分配给我时自动打开任务会话/ });
+    await expect(reloadedAssign).toHaveAttribute("aria-checked", initialChecked ? "false" : "true");
     const savedPrefs = await rpc<RpcOutput<"workspaceSettings/user/get">>(
       page,
       "workspaceSettings/user/get",
