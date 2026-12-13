@@ -26,6 +26,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  FieldLabel,
   Input,
   OptionSelect,
   SectionHeading,
@@ -900,9 +901,9 @@ function RemediationWorkbench({
                         <Trans>允许字段：{item.allowedFields.join(", ")}</Trans>
                       </div>
                       {item.status === "revoked" && item.revokeReason ? (
-                        <div className="text-destructive">
+                        <Notice tone="error">
                           <Trans>撤销原因：{item.revokeReason}</Trans>
-                        </div>
+                        </Notice>
                       ) : null}
                       {isRevoking ? (
                         <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border p-3">
@@ -972,9 +973,12 @@ function RemediationWorkbench({
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-body-sm">
               <div className="space-y-1">
-                <label htmlFor={sourceNameId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={sourceNameId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>经营源名称</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={sourceNameId}
                   aria-label={t`经营源名称`}
@@ -1012,9 +1016,12 @@ function RemediationWorkbench({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label htmlFor={credentialRefId} className="block text-muted-foreground">
+                  <FieldLabel
+                    htmlFor={credentialRefId}
+                    className="text-body-sm font-normal text-muted-foreground"
+                  >
                     <Trans>凭据引用名</Trans>
-                  </label>
+                  </FieldLabel>
                   <Input
                     id={credentialRefId}
                     aria-label={t`凭据引用名`}
@@ -1024,9 +1031,12 @@ function RemediationWorkbench({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor={timeZoneId} className="block text-muted-foreground">
+                  <FieldLabel
+                    htmlFor={timeZoneId}
+                    className="text-body-sm font-normal text-muted-foreground"
+                  >
                     <Trans>时区</Trans>
-                  </label>
+                  </FieldLabel>
                   <Input
                     id={timeZoneId}
                     aria-label={t`时区`}
@@ -1037,9 +1047,12 @@ function RemediationWorkbench({
                 </div>
               </div>
               <div className="space-y-1">
-                <label htmlFor={allowedFieldsId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={allowedFieldsId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>允许字段（逗号分隔）</Trans>
-                </label>
+                </FieldLabel>
                 <Textarea
                   id={allowedFieldsId}
                   aria-label={t`允许字段`}
@@ -1050,9 +1063,12 @@ function RemediationWorkbench({
                 />
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">
-                <label htmlFor={backfillSupportedSwitchId} className="text-muted-foreground">
+                <FieldLabel
+                  htmlFor={backfillSupportedSwitchId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>允许按时间窗口补算</Trans>
-                </label>
+                </FieldLabel>
                 <Switch
                   id={backfillSupportedSwitchId}
                   aria-label={t`允许按时间窗口补算`}
@@ -1117,9 +1133,12 @@ function RemediationWorkbench({
                   disabled={!canManage || busyAction !== null}
                   onCheckedChange={setUseSyntheticDemo}
                 />
-                <label htmlFor={syntheticDemoSwitchId} className="text-muted-foreground">
+                <FieldLabel
+                  htmlFor={syntheticDemoSwitchId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>使用合成演示数据</Trans>
-                </label>
+                </FieldLabel>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -1145,9 +1164,12 @@ function RemediationWorkbench({
             <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 lg:grid-cols-12">
               <div className="flex flex-wrap items-end gap-2 lg:col-span-7">
                 <div className="min-w-44 flex-1 space-y-1">
-                  <label htmlFor={windowStartId} className="block text-muted-foreground">
+                  <FieldLabel
+                    htmlFor={windowStartId}
+                    className="text-body-sm font-normal text-muted-foreground"
+                  >
                     <Trans>补算开始时间</Trans>
-                  </label>
+                  </FieldLabel>
                   <Input
                     id={windowStartId}
                     aria-label={t`补算开始时间`}
@@ -1157,9 +1179,12 @@ function RemediationWorkbench({
                   />
                 </div>
                 <div className="min-w-44 flex-1 space-y-1">
-                  <label htmlFor={windowEndId} className="block text-muted-foreground">
+                  <FieldLabel
+                    htmlFor={windowEndId}
+                    className="text-body-sm font-normal text-muted-foreground"
+                  >
                     <Trans>补算结束时间</Trans>
-                  </label>
+                  </FieldLabel>
                   <Input
                     id={windowEndId}
                     aria-label={t`补算结束时间`}
@@ -1182,9 +1207,12 @@ function RemediationWorkbench({
 
               <div className="flex flex-wrap items-end gap-2 lg:col-span-5">
                 <div className="min-w-28 flex-1 space-y-1">
-                  <label htmlFor={escalationOwnerInputId} className="block text-muted-foreground">
+                  <FieldLabel
+                    htmlFor={escalationOwnerInputId}
+                    className="text-body-sm font-normal text-muted-foreground"
+                  >
                     <Trans>升级接管人</Trans>
-                  </label>
+                  </FieldLabel>
                   <Input
                     id={escalationOwnerInputId}
                     aria-label={t`升级接管人`}
@@ -1194,9 +1222,12 @@ function RemediationWorkbench({
                   />
                 </div>
                 <div className="w-24 space-y-1">
-                  <label htmlFor={escalationStepInputId} className="block text-muted-foreground">
+                  <FieldLabel
+                    htmlFor={escalationStepInputId}
+                    className="text-body-sm font-normal text-muted-foreground"
+                  >
                     <Trans>步长(分)</Trans>
-                  </label>
+                  </FieldLabel>
                   <Input
                     id={escalationStepInputId}
                     aria-label={t`升级步长`}
@@ -1293,9 +1324,12 @@ function RemediationWorkbench({
                 disabled={!canManage || busyAction !== null}
                 onCheckedChange={setRequireIndependentReviewer}
               />
-              <label htmlFor={independentReviewerSwitchId} className="text-muted-foreground">
+              <FieldLabel
+                htmlFor={independentReviewerSwitchId}
+                className="text-body-sm font-normal text-muted-foreground"
+              >
                 <Trans>要求独立复核人</Trans>
-              </label>
+              </FieldLabel>
             </div>
             <div className="w-36">
               <OptionSelect
@@ -1383,7 +1417,8 @@ function RemediationWorkbench({
                     {latestHandoff ? (
                       <div className="text-muted-foreground">
                         <Trans>
-                          最近移交：{latestHandoff.fromOwnerId ?? "—"} → {latestHandoff.toOwnerId}
+                          最近移交：{latestHandoff.fromOwnerId ?? "未指定"} →{" "}
+                          {latestHandoff.toOwnerId}
                           （原因：{latestHandoff.reason}）
                         </Trans>
                       </div>
@@ -1562,9 +1597,12 @@ function RemediationWorkbench({
             </SectionHeading>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-body-sm">
-            <label htmlFor={recurrenceThresholdInputId} className="text-muted-foreground">
+            <FieldLabel
+              htmlFor={recurrenceThresholdInputId}
+              className="text-body-sm font-normal text-muted-foreground"
+            >
               <Trans>复发阈值</Trans>
-            </label>
+            </FieldLabel>
             <Input
               id={recurrenceThresholdInputId}
               aria-label={t`复发阈值`}
@@ -1611,7 +1649,7 @@ function RemediationWorkbench({
                   <CardDescription>
                     <Trans>
                       重复 {proposal.recurrenceCount} 次 · 指标 {proposal.metricKey} · 关联工单{" "}
-                      {proposal.ticketIds.join(", ") || "—"}
+                      {proposal.ticketIds.join(", ") || "暂无"}
                     </Trans>
                   </CardDescription>
                 </CardHeader>

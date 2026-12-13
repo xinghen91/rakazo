@@ -210,9 +210,9 @@ export function BoardColumns({
                 {onCreate ? (
                   <Button
                     type="button"
-                    size="icon-sm"
+                    size="icon-xs"
                     variant="ghost"
-                    className="ml-auto size-6 text-muted-foreground hover:text-foreground"
+                    className="ml-auto text-muted-foreground hover:text-foreground"
                     aria-label={t`在 ${name} 新建任务`}
                     onClick={onCreate}
                   >

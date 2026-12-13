@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { UserWorkspaceSettings, WorkspaceDensity, WorkspaceTheme } from "@rakazo/contracts";
 import { WORKSPACE_DENSITIES, WORKSPACE_THEMES } from "@rakazo/contracts";
-import { Button, OptionSelect, Switch } from "@rakazo/ui-web";
+import { Button, FieldLabel, OptionSelect, Switch } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { Monitor, Moon, Palette, Sun, Type, Zap } from "lucide-react";
 import type { ReactNode } from "react";
@@ -220,9 +220,9 @@ function SwitchRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <label htmlFor={id} className="text-body font-medium">
+        <FieldLabel htmlFor={id} className="text-body font-medium">
           {label}
-        </label>
+        </FieldLabel>
         <p className="mt-0.5 text-caption text-muted-foreground">{description}</p>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />

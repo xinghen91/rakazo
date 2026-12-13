@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import {
   Badge,
   Button,
+  FieldError,
   Input,
   OptionSelect,
   Spinner,
@@ -605,7 +606,7 @@ function ExternalSyncWorkbench({ canManage }: { canManage?: boolean }) {
       } else if (result.status === "succeeded" || result.status === "deduplicated") {
         setBanner({
           tone: "success",
-          message: t`企业微信授权通知已发送（消息 ID：${result.externalMessageId ?? "—"}），回执已刷新。`,
+          message: t`企业微信授权通知已发送（消息 ID：${result.externalMessageId ?? "暂无"}），回执已刷新。`,
         });
       } else {
         setBanner({
@@ -782,8 +783,8 @@ function ExternalSyncWorkbench({ canManage }: { canManage?: boolean }) {
                 <div className="mt-0.5 truncate text-body-sm text-muted-foreground">
                   {wecomChannel
                     ? wecomChannel.config.mode === "webhook"
-                      ? t`Webhook 机器人 · ${wecomChannel.config.webhookUrl ?? "—"}`
-                      : t`企业应用 · CorpId ${wecomChannel.config.corpId ?? "—"} / AgentId ${wecomChannel.config.agentId ?? "—"}`
+                      ? t`Webhook 机器人 · ${wecomChannel.config.webhookUrl ?? "未配置"}`
+                      : t`企业应用 · CorpId ${wecomChannel.config.corpId ?? "未配置"} / AgentId ${wecomChannel.config.agentId ?? "未配置"}`
                     : t`尚未配置企业微信通知与入站通道`}
                 </div>
               </div>
@@ -1423,9 +1424,7 @@ function ExternalSyncWorkbench({ canManage }: { canManage?: boolean }) {
                       </div>
                     ) : null}
                     {receipt.errorCode ? (
-                      <div className="font-mono text-label text-destructive">
-                        {receipt.errorCode}
-                      </div>
+                      <FieldError className="font-mono text-label">{receipt.errorCode}</FieldError>
                     ) : null}
                     {!receipt.conflict && !receipt.errorCode ? (
                       <span className="text-muted-foreground">—</span>
@@ -1434,9 +1433,7 @@ function ExternalSyncWorkbench({ canManage }: { canManage?: boolean }) {
                   <TableCell className="pr-4">
                     <div className="text-foreground">{receipt.summary}</div>
                     {receipt.errorMessage ? (
-                      <div className="mt-0.5 text-label text-destructive">
-                        {receipt.errorMessage}
-                      </div>
+                      <FieldError className="mt-0.5 text-label">{receipt.errorMessage}</FieldError>
                     ) : null}
                     {receipt.externalMessageId || receipt.ticketId ? (
                       <div className="mt-0.5 font-mono text-label text-muted-foreground">

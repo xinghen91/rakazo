@@ -2,6 +2,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import {
   Badge,
   Button,
+  FieldError,
+  FieldLabel,
   Input,
   OptionSelect,
   Spinner,
@@ -1027,24 +1029,24 @@ function RolloutGovernanceWorkbench({
                         </Trans>
                       </p>
                       {evaluation.triggerReasons.length > 0 ? (
-                        <p className="mt-1 text-destructive">
+                        <FieldError className="mt-1 text-body-sm">
                           <Trans>
                             退化触发原因：
                             {evaluation.triggerReasons
                               .map((reason) => triggerReasonLabels[reason])
                               .join("、")}
                           </Trans>
-                        </p>
+                        </FieldError>
                       ) : null}
                       {evaluation.safetySignals.length > 0 ? (
-                        <p className="mt-1 text-destructive">
+                        <FieldError className="mt-1 text-body-sm">
                           <Trans>
                             安全信号：
                             {evaluation.safetySignals
                               .map((signal) => safetySignalLabels[signal])
                               .join("、")}
                           </Trans>
-                        </p>
+                        </FieldError>
                       ) : null}
                       {evaluation.summary ? (
                         <p className="mt-1 text-muted-foreground">{evaluation.summary}</p>
@@ -1053,13 +1055,13 @@ function RolloutGovernanceWorkbench({
                   ) : null}
 
                   {plan.rollbackReason ? (
-                    <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive">
+                    <Notice tone="error">
                       <Trans>
                         回退记录：{plan.rollbackReason.summary}（目标稳定版本{" "}
                         {plan.rollbackReason.targetRevisionId ?? plan.baselineRevisionId}，时间{" "}
                         {formatTimestamp(plan.rollbackReason.at)}）
                       </Trans>
-                    </div>
+                    </Notice>
                   ) : null}
 
                   {plan.rollbackCooldowns.length > 0 ? (
@@ -1130,9 +1132,12 @@ function RolloutGovernanceWorkbench({
           >
             <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="space-y-1 text-body-sm">
-                <label htmlFor={sampleCountId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={sampleCountId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>候选样本数</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={sampleCountId}
                   aria-label={t`候选样本数`}
@@ -1144,9 +1149,12 @@ function RolloutGovernanceWorkbench({
                 />
               </div>
               <div className="space-y-1 text-body-sm">
-                <label htmlFor={successCountId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={successCountId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>成功次数</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={successCountId}
                   aria-label={t`成功次数`}
@@ -1158,9 +1166,12 @@ function RolloutGovernanceWorkbench({
                 />
               </div>
               <div className="space-y-1 text-body-sm">
-                <label htmlFor={reworkCountId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={reworkCountId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>返工次数</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={reworkCountId}
                   aria-label={t`返工次数`}
@@ -1172,9 +1183,12 @@ function RolloutGovernanceWorkbench({
                 />
               </div>
               <div className="space-y-1 text-body-sm">
-                <label htmlFor={timeoutCountId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={timeoutCountId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>超时次数</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={timeoutCountId}
                   aria-label={t`超时次数`}
@@ -1186,9 +1200,12 @@ function RolloutGovernanceWorkbench({
                 />
               </div>
               <div className="space-y-1 text-body-sm">
-                <label htmlFor={humanInterventionCountId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={humanInterventionCountId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>人工介入次数</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={humanInterventionCountId}
                   aria-label={t`人工介入次数`}
@@ -1200,9 +1217,12 @@ function RolloutGovernanceWorkbench({
                 />
               </div>
               <div className="space-y-1 text-body-sm">
-                <label htmlFor={consecutiveFailuresId} className="block text-muted-foreground">
+                <FieldLabel
+                  htmlFor={consecutiveFailuresId}
+                  className="text-body-sm font-normal text-muted-foreground"
+                >
                   <Trans>连续失败次数</Trans>
-                </label>
+                </FieldLabel>
                 <Input
                   id={consecutiveFailuresId}
                   aria-label={t`连续失败次数`}

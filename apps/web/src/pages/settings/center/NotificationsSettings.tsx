@@ -5,7 +5,16 @@ import type {
   UserWorkspaceSettings,
 } from "@rakazo/contracts";
 import { NOTIFICATION_CHANNELS, NOTIFICATION_EVENTS } from "@rakazo/contracts";
-import { Button, Checkbox } from "@rakazo/ui-web";
+import {
+  Button,
+  Checkbox,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Notice } from "../../../components/Notice";
@@ -100,78 +109,76 @@ export function NotificationsSettings() {
     >
       {save.error ? <Notice tone="error">{errorText(save.error)}</Notice> : null}
       <SettingsCardBlock title={<Trans>通知矩阵</Trans>}>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left">
-            <thead>
-              <tr>
-                <th className="sticky left-0 z-10 bg-card px-3 py-2 text-caption font-medium text-muted-foreground">
-                  <Trans>渠道</Trans>
-                </th>
-                {NOTIFICATION_EVENTS.map((eventKey) => (
-                  <th
-                    key={eventKey}
-                    className="px-2 py-2 text-center text-caption font-medium text-muted-foreground"
-                  >
-                    <span className="block">{EVENT_META[eventKey].label}</span>
-                    <div className="mt-1 flex items-center justify-center gap-1 text-caption font-normal">
-                      <Checkbox
-                        aria-label={t`${EVENT_META[eventKey].label}全部渠道`}
-                        checked={columnEnabled(eventKey)}
-                        onCheckedChange={(checked) => {
-                          const next = { ...channels };
-                          for (const channel of NOTIFICATION_CHANNELS) {
-                            next[channel] = { ...next[channel], [eventKey]: checked };
-                          }
-                          setChannels(next);
-                        }}
-                      />
-                      <span aria-hidden="true">
-                        <Trans>全选</Trans>
-                      </span>
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {NOTIFICATION_CHANNELS.map((channel) => (
-                <tr key={channel} className="group">
-                  <th
-                    scope="row"
-                    className="sticky left-0 z-10 border-t border-border bg-card px-3 py-2.5 text-left align-top"
-                  >
-                    <p className="text-body font-medium">{CHANNEL_META[channel].label}</p>
-                    <p className="mt-0.5 max-w-[180px] text-caption font-normal text-muted-foreground">
-                      {CHANNEL_META[channel].description}
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-1 text-caption font-normal">
-                      <Checkbox
-                        aria-label={t`启用 ${CHANNEL_META[channel].label}全部事件`}
-                        checked={allEnabled(channel)}
-                        onCheckedChange={(checked) => setChannel(channel, checked)}
-                      />
-                      <span aria-hidden="true">
-                        <Trans>全部</Trans>
-                      </span>
-                    </div>
-                  </th>
-                  {NOTIFICATION_EVENTS.map((eventKey) => (
-                    <td
-                      key={eventKey}
-                      className="border-t border-border px-2 py-2.5 text-center align-middle"
-                    >
-                      <Checkbox
-                        aria-label={`${CHANNEL_META[channel].label} ${EVENT_META[eventKey].label}`}
-                        checked={channels[channel]?.[eventKey] ?? false}
-                        onCheckedChange={(checked) => setCell(channel, eventKey, checked)}
-                      />
-                    </td>
-                  ))}
-                </tr>
+        <Table className="min-w-[720px] border-separate border-spacing-0 text-left">
+          <TableHeader>
+            <TableRow className="border-b-0 hover:bg-transparent">
+              <TableHead className="sticky left-0 z-10 h-auto bg-card px-3 py-2 text-caption font-medium text-muted-foreground">
+                <Trans>渠道</Trans>
+              </TableHead>
+              {NOTIFICATION_EVENTS.map((eventKey) => (
+                <TableHead
+                  key={eventKey}
+                  className="h-auto px-2 py-2 text-center text-caption font-medium text-muted-foreground"
+                >
+                  <span className="block">{EVENT_META[eventKey].label}</span>
+                  <div className="mt-1 flex items-center justify-center gap-1 text-caption font-normal">
+                    <Checkbox
+                      aria-label={t`${EVENT_META[eventKey].label}全部渠道`}
+                      checked={columnEnabled(eventKey)}
+                      onCheckedChange={(checked) => {
+                        const next = { ...channels };
+                        for (const channel of NOTIFICATION_CHANNELS) {
+                          next[channel] = { ...next[channel], [eventKey]: checked };
+                        }
+                        setChannels(next);
+                      }}
+                    />
+                    <span aria-hidden="true">
+                      <Trans>全选</Trans>
+                    </span>
+                  </div>
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {NOTIFICATION_CHANNELS.map((channel) => (
+              <TableRow key={channel} className="group border-b-0 hover:bg-transparent">
+                <TableHead
+                  scope="row"
+                  className="sticky left-0 z-10 h-auto border-t border-border bg-card px-3 py-2.5 text-left align-top whitespace-normal"
+                >
+                  <p className="text-body font-medium">{CHANNEL_META[channel].label}</p>
+                  <p className="mt-0.5 max-w-[180px] text-caption font-normal text-muted-foreground">
+                    {CHANNEL_META[channel].description}
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-1 text-caption font-normal">
+                    <Checkbox
+                      aria-label={t`启用 ${CHANNEL_META[channel].label}全部事件`}
+                      checked={allEnabled(channel)}
+                      onCheckedChange={(checked) => setChannel(channel, checked)}
+                    />
+                    <span aria-hidden="true">
+                      <Trans>全部</Trans>
+                    </span>
+                  </div>
+                </TableHead>
+                {NOTIFICATION_EVENTS.map((eventKey) => (
+                  <TableCell
+                    key={eventKey}
+                    className="border-t border-border px-2 py-2.5 text-center align-middle"
+                  >
+                    <Checkbox
+                      aria-label={`${CHANNEL_META[channel].label} ${EVENT_META[eventKey].label}`}
+                      checked={channels[channel]?.[eventKey] ?? false}
+                      onCheckedChange={(checked) => setCell(channel, eventKey, checked)}
+                    />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </SettingsCardBlock>
       <SettingsCardBlock title={<Trans>事件说明</Trans>}>
         <dl className="grid gap-3 sm:grid-cols-2">

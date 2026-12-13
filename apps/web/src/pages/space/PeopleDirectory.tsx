@@ -202,10 +202,6 @@ export function PeopleDirectory({
   const skillsQuery = useQuery(queries.agentSkills.list.queryOptions());
   const mcpQuery = useQuery(queries.mcp.servers.list.queryOptions());
   const meQuery = useQuery(queries.me.queryOptions());
-  const computerProviderQuery = useQuery({
-    ...queries.computerProvider.get.queryOptions(),
-    enabled: Boolean(meQuery.data?.isAdmin),
-  });
 
   const activeOrgId = orgsQuery.data?.activeOrganizationId ?? "";
   const orgMembersQuery = useQuery({
@@ -739,16 +735,6 @@ export function PeopleDirectory({
 
         {!isLoading && category === "computers" ? (
           <section className="space-y-3" aria-label={t`Computers`}>
-            {computerProviderQuery.data ? (
-              <div className="rounded-lg border bg-muted/30 px-4 py-3 text-body-sm">
-                <span className="font-medium text-foreground">
-                  <Trans>Compute runtime</Trans>
-                </span>
-                <span className="ml-2 text-muted-foreground">
-                  {computerProviderQuery.data.provider ?? t`Local host`}
-                </span>
-              </div>
-            ) : null}
             {filteredComputers.length === 0 ? (
               <p className="rounded-lg border border-dashed p-6 text-center text-body-sm text-muted-foreground">
                 <Trans>No active computers</Trans>
@@ -815,9 +801,9 @@ export function PeopleDirectory({
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         <div className="flex items-center gap-2">
           <Users className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>成员与资源</Trans>
-          </h1>
+          </SectionHeading>
         </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{content}</main>

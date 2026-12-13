@@ -219,6 +219,18 @@ function asRecord(value: unknown): Record<string, unknown> {
   return {};
 }
 
+function isExportedAttachmentSummary(value: unknown): value is ExportedAttachmentSummary {
+  const item = asRecord(value);
+  return (
+    typeof item.sourceKey === "string" &&
+    typeof item.filename === "string" &&
+    typeof item.mimeType === "string" &&
+    typeof item.sizeBytes === "number" &&
+    typeof item.sha256 === "string" &&
+    (item.contentPreview === undefined || typeof item.contentPreview === "string")
+  );
+}
+
 function readStringRecord(value: unknown): Record<string, string> {
   const raw = asRecord(value);
   const result: Record<string, string> = {};
@@ -1053,7 +1065,7 @@ export function createPrismaImportExportStore(params: {
             : null;
 
         const attachments = Array.isArray(entity.attachments)
-          ? (entity.attachments as ExportedAttachmentSummary[])
+          ? entity.attachments.filter(isExportedAttachmentSummary)
           : [];
         const digests: Record<string, string> = {};
         const previews: Record<string, string> = {};

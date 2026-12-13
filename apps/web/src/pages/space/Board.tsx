@@ -277,7 +277,8 @@ export function BoardPage() {
               <Input
                 aria-label={t`Search tickets`}
                 type="search"
-                className="h-8 w-44 pl-8 text-body-sm transition-[width] focus:w-56"
+                size="sm"
+                className="w-44 pl-8 text-body-sm transition-[width] focus:w-56"
                 value={searchDraft ?? query}
                 onChange={(event) => setSearchDraft(event.target.value)}
                 placeholder={t`Search tickets`}

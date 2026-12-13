@@ -1,3 +1,4 @@
+import { deferred } from "@rakazo/core/test-async";
 import type { PrismaClient } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import type { TaskAutomationCandidate, TaskAutomationEvent } from "./task-automation-dedupe.js";
@@ -113,12 +114,9 @@ describe("multi-trigger task automation deduplication", () => {
     });
     const event = makeEvent({ eventId: "evt-100", triggers: ["task", "webhook"] });
 
-    let releaseDelivery!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      releaseDelivery = resolve;
-    });
+    const gate = deferred();
     const deliver = vi.fn(async () => {
-      await gate;
+      await gate.promise;
       return { ignored: false };
     });
 
@@ -127,7 +125,7 @@ describe("multi-trigger task automation deduplication", () => {
       guard.dispatch({ events: [event], candidates: [candidate], store, deliver }),
       guard.dispatch({ events: [event], candidates: [candidate], store, deliver }),
     ];
-    releaseDelivery();
+    gate.resolve();
     const results = await Promise.all(concurrent);
 
     expect(deliver).toHaveBeenCalledTimes(1);

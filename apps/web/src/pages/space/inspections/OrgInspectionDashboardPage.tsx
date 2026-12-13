@@ -14,6 +14,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  FieldError,
   OptionSelect,
   SectionHeading,
   Spinner,
@@ -781,7 +782,7 @@ function InspectionBoard({
                           {card.numerator !== null || card.denominator !== null ? (
                             <span>
                               <Trans>
-                                样本：{card.numerator ?? "—"} / {card.denominator ?? "—"}
+                                样本：{card.numerator ?? "暂无"} / {card.denominator ?? "暂无"}
                                 {card.unit ? ` ${card.unit}` : ""}
                               </Trans>
                             </span>
@@ -906,7 +907,7 @@ function InspectionBoard({
                         <CardContent className="flex flex-col gap-2 text-body-sm">
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
                             <span>
-                              <Trans>证据编号：{finding.risk.evidenceRef ?? "—"}</Trans>
+                              <Trans>证据编号：{finding.risk.evidenceRef ?? "暂无"}</Trans>
                             </span>
                             <span>
                               <Trans>命中值：{finding.risk.value}</Trans>
@@ -1130,9 +1131,9 @@ function InspectionBoard({
                             <Trans>依赖字段：{suggestion.requiredFields.join(", ")}</Trans>
                           </p>
                           {suggestion.conflicts.length > 0 ? (
-                            <p className="text-label text-destructive">
+                            <FieldError className="text-label">
                               <Trans>冲突逻辑字段：{suggestion.conflicts.join(", ")}</Trans>
-                            </p>
+                            </FieldError>
                           ) : null}
                         </div>
                       ))}

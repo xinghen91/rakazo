@@ -1,5 +1,6 @@
 import { SectionHeading } from "@rakazo/ui-web";
 import type { ReactNode } from "react";
+import { SettingsCard } from "../../../components/settings/SettingsRows";
 
 /** The heading block every settings page shares: a title, one line of purpose, and its actions. */
 export function SettingsSection({
@@ -44,10 +45,12 @@ export function SettingsCardBlock({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-border bg-card">
+    <SettingsCard className="bg-card p-0">
       <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <div className="min-w-0">
-          <h3 className="text-body font-medium">{title}</h3>
+          <SectionHeading as="h3" variant="title">
+            {title}
+          </SectionHeading>
           {description ? (
             <p className="mt-0.5 text-caption text-muted-foreground">{description}</p>
           ) : null}
@@ -55,7 +58,7 @@ export function SettingsCardBlock({
         {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
       </header>
       <div className="p-4">{children}</div>
-    </section>
+    </SettingsCard>
   );
 }
 

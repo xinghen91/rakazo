@@ -11,6 +11,7 @@ import {
   OrgTaskLinkTypeSchema,
   OrgTaskStatusSchema,
   SaveTicketTypeStatusesInput,
+  TicketFieldValue,
   TicketWorkflowSettings,
 } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
@@ -19,6 +20,7 @@ import {
   lockManagedOrganization,
   managedOrganizationId,
   Prisma,
+  readJsonColumn,
   requireSpaceOwner,
   runAsSystemInTransaction,
   validTicketField,
@@ -451,7 +453,12 @@ export async function saveCustomField(
       input.defaultValue !== undefined
         ? input.defaultValue
         : before && before.kind === input.kind && before.defaultValue != null
-          ? (before.defaultValue as SaveCustomFieldInput["defaultValue"])
+          ? readJsonColumn(
+              TicketFieldValue,
+              before.defaultValue,
+              { table: "custom_fields", column: "defaultValue", id: before.id },
+              "reject",
+            )
           : undefined;
     const nextRequired = input.required ?? before?.required ?? false;
     const validated = validateCustomFieldDefinition({

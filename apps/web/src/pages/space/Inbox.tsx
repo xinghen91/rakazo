@@ -222,7 +222,8 @@ export function InboxPage() {
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
-              className="h-8 w-44 pl-8 text-body-sm"
+              size="sm"
+              className="w-44 pl-8 text-body-sm"
               placeholder={t`搜索收件箱...`}
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}

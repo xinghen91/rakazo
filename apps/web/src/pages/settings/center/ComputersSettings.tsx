@@ -5,6 +5,7 @@ import { Monitor, RefreshCw, Server } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ComputerDeviceSettings } from "../../../components/computers/ComputerDeviceSettings";
+import { Notice } from "../../../components/Notice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { SettingsCardBlock, SettingsSection } from "./SettingsSection";
@@ -19,7 +20,7 @@ export function ComputersSettings() {
   const meQuery = useQuery(queries.me.queryOptions());
   const providerQuery = useQuery({
     ...queries.computerProvider.get.queryOptions(),
-    enabled: Boolean(meQuery.data?.isAdmin),
+    retry: false,
   });
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const spacesQuery = useQuery(queries.spaces.list.queryOptions());
@@ -68,9 +69,7 @@ export function ComputersSettings() {
         </Button>
       }
     >
-      {refresh.error ? (
-        <p className="text-caption text-destructive">{errorText(refresh.error)}</p>
-      ) : null}
+      {refresh.error ? <Notice tone="error">{errorText(refresh.error)}</Notice> : null}
       <SettingsCardBlock title={<Trans>本地</Trans>}>
         <ComputerDeviceSettings />
         <div className="mt-4 border-t border-border pt-4">
@@ -125,10 +124,12 @@ export function ComputersSettings() {
                   >
                     {bot.name}
                   </Link>
-                  <p className="truncate text-caption text-muted-foreground">
-                    {spaceName(bot.spaceId)}
-                    {bot.computerMode === "dedicated" ? t` · 专属机器` : t` · 共享机器`}
-                  </p>
+                  <div className="flex items-center gap-2 truncate text-caption text-muted-foreground">
+                    <span className="truncate">{spaceName(bot.spaceId)}</span>
+                    <span className="shrink-0">
+                      {bot.computerMode === "dedicated" ? t`专属机器` : t`共享机器`}
+                    </span>
+                  </div>
                 </div>
                 <Badge variant="outline">{statuses[bot.id] ?? t`点击刷新检测`}</Badge>
               </li>

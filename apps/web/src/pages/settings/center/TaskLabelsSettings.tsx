@@ -151,7 +151,8 @@ export function TaskLabelsSettings() {
           ))}
         </div>
         <Input
-          className="h-8 w-48"
+          size="sm"
+          className="w-48"
           placeholder={t`按名称筛选`}
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
@@ -268,10 +269,12 @@ export function TaskLabelsSettings() {
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body font-medium">{label.name}</p>
-                <p className="truncate text-caption text-muted-foreground">
-                  {label.description || t`无描述`}
-                  {label.groupId ? ` · ${groupName(label.groupId)}` : ""}
-                </p>
+                <div className="flex items-center gap-2 truncate text-caption text-muted-foreground">
+                  <span className="truncate">{label.description || t`无描述`}</span>
+                  {label.groupId ? (
+                    <span className="shrink-0">{groupName(label.groupId)}</span>
+                  ) : null}
+                </div>
               </div>
               <span className="rounded-full border border-border px-2 py-0.5 text-caption text-muted-foreground">
                 {label.spaceId ? spaceName(label.spaceId) : t`组织`}
@@ -280,7 +283,7 @@ export function TaskLabelsSettings() {
                 <div className="flex items-center gap-0.5">
                   <Button
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     aria-label={t`编辑 ${label.name}`}
                     onClick={() => edit(label)}
                   >
@@ -288,7 +291,7 @@ export function TaskLabelsSettings() {
                   </Button>
                   <Button
                     variant="destructive-ghost"
-                    size="icon-sm"
+                    size="icon"
                     aria-label={t`删除 ${label.name}`}
                     disabled={remove.pending}
                     onClick={() => void remove.run(label.id)}
@@ -331,7 +334,7 @@ export function TaskLabelsSettings() {
                   >
                     <Trans>保存</Trans>
                   </Button>
-                  <Button size="icon-sm" variant="ghost" onClick={() => setGroupEditingId(null)}>
+                  <Button size="icon" variant="ghost" onClick={() => setGroupEditingId(null)}>
                     <X />
                   </Button>
                 </>
@@ -344,7 +347,7 @@ export function TaskLabelsSettings() {
                   {canManage ? (
                     <>
                       <Button
-                        size="icon-sm"
+                        size="icon"
                         variant="ghost"
                         aria-label={t`重命名 ${group.name}`}
                         onClick={() => {
@@ -355,7 +358,7 @@ export function TaskLabelsSettings() {
                         <Pencil />
                       </Button>
                       <Button
-                        size="icon-sm"
+                        size="icon"
                         variant="destructive-ghost"
                         aria-label={t`删除分组 ${group.name}`}
                         disabled={removeGroup.pending}
@@ -378,7 +381,7 @@ export function TaskLabelsSettings() {
         {canManage ? (
           <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
             <Input
-              className="h-8"
+              size="sm"
               placeholder={t`新分组名称`}
               value={groupDraft}
               maxLength={60}

@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { MyTicketsInput, TicketListScope, TicketStatus } from "@rakazo/contracts";
 import { TICKET_STATUSES } from "@rakazo/contracts";
 import { followStream, refreshQueriesAfterSignal } from "@rakazo/core";
-import { Badge, Button, Input, Spinner, toast } from "@rakazo/ui-web";
+import { Badge, Button, Input, SectionHeading, Spinner, toast } from "@rakazo/ui-web";
 import {
   Table,
   TableBody,
@@ -89,9 +89,9 @@ export function MyTicketsPage() {
       <header className="rk-page-header">
         <div className="flex items-center gap-2">
           <CheckSquare className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>我的任务</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="rk-pill-group">
           {(
@@ -154,7 +154,8 @@ export function MyTicketsPage() {
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 name="q"
-                className="h-8 w-44 pl-8 text-body-sm"
+                size="sm"
+                className="w-44 pl-8 text-body-sm"
                 aria-label={t`Search tickets`}
                 placeholder={t`Search tickets`}
                 type="search"
@@ -188,7 +189,13 @@ export function MyTicketsPage() {
                       aria-hidden
                       className={`size-2 shrink-0 rounded-full ${DOT_BY_STATUS[status]}`}
                     />
-                    <h2 className="text-body-sm font-semibold">{statuses[status]}</h2>
+                    <SectionHeading
+                      as="h2"
+                      variant="label"
+                      className="text-body-sm font-semibold text-foreground"
+                    >
+                      {statuses[status]}
+                    </SectionHeading>
                     <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
                       {groupRows.length}
                     </span>

@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Group, ThreadSnapshot } from "@rakazo/contracts";
+import { bestEffort } from "@rakazo/logging/best-effort";
 import { Button } from "@rakazo/ui-web";
 import { X } from "lucide-react";
 import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react";
@@ -242,7 +243,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
                   onArchive={async () => {
                     await rpc.bots.archive({ botId: active.id });
                     setPanel(null);
-                    await refreshBots().catch(() => undefined);
+                    await bestEffort("refresh bots after archiving one", refreshBots());
                   }}
                 />
               ) : null}

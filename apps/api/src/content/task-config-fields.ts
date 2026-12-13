@@ -152,7 +152,7 @@ export function buildBoundWorkflowFields(
     const defaultValue =
       poolField.defaultValue === undefined || poolField.defaultValue === null
         ? undefined
-        : (poolField.defaultValue as TicketFieldValue);
+        : poolField.defaultValue;
     const parsed = TicketFieldSchema.safeParse({
       key: poolField.key,
       name: poolField.name,

@@ -7,6 +7,7 @@ import {
   parseTicketRef,
   ReconcileSpaceSprintsOutput,
   TICKET_PRIORITIES,
+  TicketPrioritySchema,
   UpdateTicketInput,
 } from "./board.js";
 
@@ -57,7 +58,14 @@ describe("ticket contracts", () => {
   });
 
   it("supports five priority levels including lowest and coerces legacy values safely", () => {
-    expect(TICKET_PRIORITIES).toEqual(["lowest", "low", "normal", "high", "urgent"]);
+    expect(TICKET_PRIORITIES.map((priority) => TicketPrioritySchema.parse(priority))).toEqual([
+      "lowest",
+      "low",
+      "normal",
+      "high",
+      "urgent",
+    ]);
+    expect(() => TicketPrioritySchema.parse("critical")).toThrow();
     expect(CreateTicketInput.parse({ title: "Backlog cleanup", priority: "lowest" })).toMatchObject(
       {
         title: "Backlog cleanup",
