@@ -41,6 +41,20 @@ import {
   reflectHindsight,
   retainHindsight,
 } from "./hindsight-client.js";
+import { previewHindsight, recallHindsightEvidence } from "./hindsight-evidence.js";
+import { HindsightKnowledgeBank } from "./hindsight-knowledge.js";
+import type {
+  DocumentIndexRequest,
+  ExtractPreviewRequest,
+  IndexDocumentRequest,
+  KnowledgeAccess,
+  KnowledgeDocumentRequest,
+  KnowledgeMemoryProvider,
+  RecallWithEvidenceRequest,
+  SearchPassagesRequest,
+} from "./knowledge-memory.js";
+
+export type * from "./knowledge-memory.js";
 
 export const HINDSIGHT_PROVIDER_ID = "hindsight";
 
@@ -64,6 +78,10 @@ const RECALL_BUDGETS = ["low", "mid", "high"];
 const DEFAULT_RECALL_BUDGET = "mid";
 /** With skipUnrelated, the server drops results its reranker scores below this. */
 const MIN_RERANKER_SCORE = 0.25;
+
+function validQuery(request: RecallWithEvidenceRequest): boolean {
+  return Number.isSafeInteger(request.limit) && request.limit > 0 && !!request.query?.trim();
+}
 
 // Best-effort local hints, not cross-instance coordination: other instances may retry the bank.
 // They never suppress writes or cleanup and carry no authorization state.
@@ -265,7 +283,7 @@ export function createHindsightProvider(
   settings: Record<string, string>,
   credentials: Record<string, string>,
   connectionVersion?: string,
-): SemanticMemoryProvider {
+): HindsightMemoryProvider {
   const { connection, options } = parseHindsightConnection(settings, credentials);
   return new HindsightMemoryProvider(
     connection,
@@ -377,7 +395,7 @@ async function operationDone(
   return false;
 }
 
-export class HindsightMemoryProvider implements SemanticMemoryProvider {
+export class HindsightMemoryProvider implements SemanticMemoryProvider, KnowledgeMemoryProvider {
   readonly connectionIdentity?: string;
   private readonly stateKey: string;
   private readonly localHost?: LocalServiceHost;
@@ -429,11 +447,146 @@ export class HindsightMemoryProvider implements SemanticMemoryProvider {
         // Clearing a chat purges what was learned there even after learning is turned off.
         purgesByThread: true,
         sharedScope: true,
+        indexDocument: true,
+        readIndexStatus: true,
+        readDocument: true,
+        searchPassages: true,
+        removeDocument: true,
+        recallWithEvidence: true,
+        extractPreview: true,
         ...(this.options.autoRecall
           ? { recallEachRun: true as const }
           : { recallOnRequestOnly: true as const }),
       } as const,
     };
+  }
+
+  private async withAccess<Result>(
+    request: KnowledgeAccess,
+    context: AdapterContext,
+    timeout: number,
+    run: (
+      connection: HindsightConnectionConfig,
+      signal: AbortSignal,
+    ) => Promise<SemanticMemoryResponse<Result>>,
+  ): Promise<SemanticMemoryResponse<Result>> {
+    if (
+      request.authorized !== true ||
+      !this.connectionIdentity ||
+      request.connectionIdentity !== this.connectionIdentity ||
+      !context.spaceId?.trim() ||
+      !context.userId?.trim() ||
+      context.signal.aborted
+    ) {
+      return { ok: false, error: "Hindsight request is not authorized for this connection." };
+    }
+    const signal = deadlineSignal(timeout, context.signal);
+    const connection = await this.connectionForRequest(signal);
+    if (!connection.ok) return connection;
+    return run(connection.value, signal);
+  }
+
+  private async withKnowledgeBank<Result>(
+    request: KnowledgeAccess & { scopeId: string },
+    context: AdapterContext,
+    timeout: number,
+    run: (bank: HindsightKnowledgeBank) => Promise<SemanticMemoryResponse<Result>>,
+  ): Promise<SemanticMemoryResponse<Result>> {
+    if (!request.scopeId?.trim()) return { ok: false, error: "Missing knowledge scope." };
+    return this.withAccess(request, context, timeout, (connection, signal) =>
+      run(new HindsightKnowledgeBank(connection, signal, context, request)),
+    );
+  }
+
+  indexDocument(request: IndexDocumentRequest, context: AdapterContext) {
+    return this.withKnowledgeBank(request, context, HINDSIGHT_WRITE_TIMEOUT_MS, (bank) =>
+      bank.index(request),
+    );
+  }
+
+  readIndexStatus(request: DocumentIndexRequest, context: AdapterContext) {
+    return this.withKnowledgeBank(request, context, HINDSIGHT_STATUS_TIMEOUT_MS, (bank) =>
+      bank.status(request),
+    );
+  }
+
+  readDocument(request: KnowledgeDocumentRequest, context: AdapterContext) {
+    return this.withKnowledgeBank(request, context, HINDSIGHT_STATUS_TIMEOUT_MS, (bank) =>
+      bank.read(request.documentId),
+    );
+  }
+
+  removeDocument(request: DocumentIndexRequest, context: AdapterContext) {
+    return this.withKnowledgeBank(request, context, HINDSIGHT_PURGE_TIMEOUT_MS, (bank) =>
+      bank.remove(request),
+    );
+  }
+
+  searchPassages(request: SearchPassagesRequest, context: AdapterContext) {
+    if (!Number.isSafeInteger(request.limit) || request.limit <= 0) {
+      return Promise.resolve({ ok: false, error: "Invalid passage search request." } as const);
+    }
+    const query = request.query?.trim();
+    return this.withKnowledgeBank(request, context, HINDSIGHT_RECALL_TIMEOUT_MS, (bank) =>
+      bank.search(
+        {
+          ...request,
+          query: query ? sliceWellFormed(query, MAX_QUERY_CHARS) : "",
+        },
+        this.options.recallBudget,
+        RECALL_MAX_TOKENS,
+      ),
+    );
+  }
+
+  async extractPreview(request: ExtractPreviewRequest, context: AdapterContext) {
+    if (
+      !request.botId?.trim() ||
+      (context.botId !== undefined && request.botId !== context.botId) ||
+      !request.content?.trim() ||
+      byteLength(request.content) > MAX_CONTENT_BYTES
+    ) {
+      return { ok: false, error: "Invalid memory preview request." } as const;
+    }
+    return this.withAccess(request, context, HINDSIGHT_WRITE_TIMEOUT_MS, (connection, signal) =>
+      previewHindsight(
+        connection,
+        ownBank(context.spaceId, request.botId),
+        request.content,
+        signal,
+      ),
+    );
+  }
+
+  async recallWithEvidence(request: RecallWithEvidenceRequest, context: AdapterContext) {
+    if (
+      !request.botId?.trim() ||
+      (context.botId !== undefined && request.botId !== context.botId) ||
+      (request.scope !== "shared" && request.scope !== "isolated") ||
+      !validQuery(request)
+    ) {
+      return { ok: false, error: "Invalid memory evidence request." } as const;
+    }
+    const bank =
+      request.scope === "shared"
+        ? teamBank(context.spaceId)
+        : ownBank(context.spaceId, request.botId);
+    const body = {
+      query: sliceWellFormed(request.query.trim(), MAX_QUERY_CHARS),
+      budget: this.options.recallBudget,
+      max_tokens: RECALL_MAX_TOKENS,
+      ...(this.options.skipUnrelated ? { min_scores: { reranker: MIN_RERANKER_SCORE } } : {}),
+    };
+    return this.withAccess(request, context, HINDSIGHT_RECALL_TIMEOUT_MS, (connection, signal) =>
+      recallHindsightEvidence(
+        connection,
+        bank,
+        body,
+        request.authorizedSources ?? [],
+        request.limit,
+        signal,
+      ),
+    );
   }
 
   /**

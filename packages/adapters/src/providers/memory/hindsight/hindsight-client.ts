@@ -38,9 +38,9 @@ export interface HindsightRecallResult {
   score: number;
 }
 
-const INVALID = "Hindsight returned an invalid response.";
+export const INVALID = "Hindsight returned an invalid response.";
 
-async function hindsightRequest(
+export async function hindsightRequest(
   config: HindsightConnectionConfig,
   path: string,
   body: unknown,
@@ -56,19 +56,22 @@ async function hindsightRequest(
   } = {},
 ): Promise<{ ok: true; value: unknown } | Extract<HindsightWriteResponse, { ok: false }>> {
   const method = options.method ?? "POST";
+  const form = method === "POST" && body instanceof FormData ? body : undefined;
   const result = await memoryHttpRequest({
     url: `${config.baseUrl.replace(/\/+$/, "")}${path}`,
     method,
     apiKey: config.apiKey,
-    body: method === "POST" ? (body ?? {}) : undefined,
+    body: method === "POST" && !form ? (body ?? {}) : undefined,
     timeoutMs: options.timeoutMs ?? HINDSIGHT_TIMEOUT_MS,
     signal: options.signal,
     readJson: options.readJson,
     service: "Hindsight",
-    fetch: (url, init) =>
-      config.baseUrl === HINDSIGHT_CLOUD_BASE_URL
-        ? (config.fetch ?? fetch)(url, init)
-        : fetchLocalService(config, url, init),
+    fetch: (url, init) => {
+      const request = form ? { ...init, body: form } : init;
+      return config.baseUrl === HINDSIGHT_CLOUD_BASE_URL
+        ? (config.fetch ?? fetch)(url, request)
+        : fetchLocalService(config, url, request);
+    },
   });
   if (result.ok) return { ok: true, value: result.data };
   if (result.status === undefined) {
@@ -88,7 +91,7 @@ async function hindsightRequest(
   };
 }
 
-function bankPath(bank: string): string {
+export function bankPath(bank: string): string {
   return `/v1/default/banks/${encodeURIComponent(bank)}`;
 }
 
@@ -169,7 +172,7 @@ export async function hindsightOperationStatus(
   return typeof status === "string" ? { ok: true, value: status } : { ok: false, error: INVALID };
 }
 
-function parseRecallResult(value: unknown): HindsightRecallResult | undefined {
+export function parseRecallResult(value: unknown): HindsightRecallResult | undefined {
   if (!value || typeof value !== "object") return undefined;
   const result = value as Record<string, unknown>;
   if (typeof result.text !== "string") return undefined;
