@@ -113,6 +113,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     "platform",
     "server",
     "settings",
+    ...(process.platform === "darwin" ? ["speech", "tray"] : []),
     "update",
     "window",
   ]);
