@@ -61,9 +61,11 @@ import type { VoiceDeps } from "./calls/voice.js";
 import type { CoordinationPlanner } from "./coordination/planner.js";
 import { coordinationRoutes } from "./coordination/routes.js";
 import type { AppEnv } from "./env.js";
+import { importExportRoutes } from "./import-export/routes.js";
 import { inspectionRoutes } from "./inspections/routes.js";
 import { externalSyncRoutes } from "./integrations/external-sync-routes.js";
 import { learningEvolutionRoutes } from "./learning/evolution-routes.js";
+import { learningRolloutRoutes } from "./learning/rollout-routes.js";
 import { learningRoutes } from "./learning/routes.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
 import type { createMeetingAnswers } from "./meetings/meeting-answers.js";
@@ -272,8 +274,10 @@ export function createRouter(deps: RouterDeps) {
     ...coordinationRoutes(ctx),
     ...learningRoutes(ctx),
     ...learningEvolutionRoutes(ctx),
+    ...learningRolloutRoutes(ctx),
     ...inspectionRoutes(ctx),
     ...externalSyncRoutes(ctx),
+    ...importExportRoutes(ctx),
     ...boardsRoutes(ctx),
     ...capabilitiesRoutes(ctx),
     ...mcpRoutes(ctx),

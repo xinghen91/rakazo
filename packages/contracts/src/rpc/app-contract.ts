@@ -20,9 +20,11 @@ import { phoneCallsRpc } from "../phone-calls/phone-calls.js";
 import { routinesRpc } from "../routines/routines-rpc.js";
 import { runsRpc } from "../runs/runs-rpc.js";
 import { skillsRpc } from "../skills/skills-rpc.js";
+import { importExportRpc } from "../spaces/import-export-rpc.js";
 import { inspectionsRpc } from "../spaces/inspections-rpc.js";
 import { learningAssetsRpc } from "../spaces/learning-assets-rpc.js";
 import { learningEvolutionRpc } from "../spaces/learning-evolution-rpc.js";
+import { learningRolloutRpc } from "../spaces/learning-rollout-rpc.js";
 import { learningRpc } from "../spaces/learning-rpc.js";
 import { spacesRpc } from "../spaces/spaces-rpc.js";
 import { threadsRpc } from "../threads/threads-rpc.js";
@@ -33,6 +35,7 @@ export type AppContract = typeof accountRpc &
   typeof learningRpc &
   typeof learningAssetsRpc &
   typeof learningEvolutionRpc &
+  typeof learningRolloutRpc &
   typeof inspectionsRpc &
   typeof serverRpc &
   typeof computersRpc &
@@ -49,6 +52,7 @@ export type AppContract = typeof accountRpc &
   typeof skillsRpc &
   typeof integrationsRpc &
   typeof externalSyncRpc &
+  typeof importExportRpc &
   typeof runsRpc;
 
 export const appContract: AppContract = {
@@ -58,6 +62,7 @@ export const appContract: AppContract = {
   ...learningRpc,
   ...learningAssetsRpc,
   ...learningEvolutionRpc,
+  ...learningRolloutRpc,
   ...inspectionsRpc,
   ...serverRpc,
   ...computersRpc,
@@ -74,6 +79,7 @@ export const appContract: AppContract = {
   ...skillsRpc,
   ...integrationsRpc,
   ...externalSyncRpc,
+  ...importExportRpc,
   ...runsRpc,
 };
 
