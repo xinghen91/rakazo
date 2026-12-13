@@ -34,6 +34,7 @@ import { LearningAutomation } from "./LearningAutomation";
 import { LearningCompilePreview } from "./LearningCompilePreview";
 import { LearningEvolutionPanel } from "./LearningEvolutionPanel";
 import { LearningExtractCandidates } from "./LearningExtractCandidates";
+import { LearningRolloutPanel } from "./LearningRolloutPanel";
 
 type Learning = RpcClient["learning"];
 type Policy = Awaited<ReturnType<Learning["get"]>>;
@@ -325,6 +326,7 @@ function LearningForm({
   const [preview, setPreview] = useState<Preview>();
   const [showAssets, setShowAssets] = useState(false);
   const [showEvolution, setShowEvolution] = useState(false);
+  const [showRollout, setShowRollout] = useState(false);
   const version = useRef(0);
   const connection = available.connections.find(({ id }) => id === draft.connectionId);
   const authorized = available.connections.find((item) => item.id === policy?.connectionId);
@@ -593,6 +595,25 @@ function LearningForm({
             </SettingsRow>
           </SettingsGroup>
           {showEvolution && !save.pending && !refreshing ? <LearningEvolutionPanel /> : null}
+          <SettingsGroup title={t`灰度放量与自动回退`}>
+            <SettingsRow
+              label={t`版本灰度治理`}
+              description={t`管理已审核公共能力的试点放量、订阅锁版策略、指标劣化自动回退与回退冷却期。`}
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={refreshing || save.pending}
+                aria-expanded={showRollout}
+                onClick={() => setShowRollout(!showRollout)}
+              >
+                {showRollout ? t`收起灰度面板` : t`打开灰度面板`}
+              </Button>
+            </SettingsRow>
+          </SettingsGroup>
+          {showRollout && !save.pending && !refreshing ? (
+            <LearningRolloutPanel canManage={available.canManage} />
+          ) : null}
         </>
       ) : null}
     </div>
