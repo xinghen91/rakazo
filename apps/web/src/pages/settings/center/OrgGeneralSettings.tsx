@@ -12,6 +12,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Notice } from "../../../components/Notice";
+import { UI_LOCALE_STORAGE_KEY } from "../../../lib/locale/ui-locale";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { applyOrgDefaultLanguage } from "./apply-workspace-preferences";
@@ -50,7 +51,7 @@ export function OrgGeneralSettings() {
     onSaved: (saved) => {
       let hasExplicitUserLocale = false;
       try {
-        hasExplicitUserLocale = Boolean(localStorage.getItem("rakazo:ui-locale"));
+        hasExplicitUserLocale = Boolean(localStorage.getItem(UI_LOCALE_STORAGE_KEY));
       } catch {
         hasExplicitUserLocale = false;
       }
