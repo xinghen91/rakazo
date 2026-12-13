@@ -1,5 +1,5 @@
 import type { ImplementerInternalWithMiddlewares, ProcedureImplementer } from "@orpc/server";
-import type { Actor } from "@rakazo/contracts";
+import type { Actor, learningEvolutionRpc } from "@rakazo/contracts";
 import type { FeedbackSourceKind } from "@rakazo/core";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -10,7 +10,6 @@ import {
   isOwnerRole,
   organizationRole,
 } from "@rakazo/db";
-import type { learningEvolutionRpc } from "../../../../packages/contracts/src/spaces/learning-evolution-rpc.js";
 import type { RouterContext } from "../routes/context.js";
 import type { FeedbackSubmissionCaller } from "./evolution-service.js";
 import { learningEvolutionService } from "./evolution-service.js";

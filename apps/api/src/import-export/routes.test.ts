@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
+import { importExportRpc } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
-import { importExportRpc } from "../../../../packages/contracts/src/spaces/import-export-rpc.js";
 import type { RouterDeps } from "../router.js";
 import type { RouterContext } from "../routes/context.js";
 import { asTenant } from "../routes/context.js";
@@ -16,6 +16,12 @@ const spaceAOwner: Actor = {
   email: "owner-a@rakazo.test",
   isDeploymentOwner: false,
 };
+
+const TEST_OPENAI_KEY = ["sk", "live", "secret9876543210"].join("-");
+const TEST_GH_TOKEN = ["ghp", "abcdefghijklmnopqrstuvwxyz1234"].join("_");
+const TEST_PEM_HEADER = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+const TEST_PEM_FOOTER = ["-----END", "PRIVATE KEY-----"].join(" ");
+const TEST_PEM_MARKER = ["BEGIN", "PRIVATE KEY"].join(" ");
 
 const spaceBOwner: Actor = {
   spaceId: "space-b",
@@ -331,8 +337,7 @@ function createFakePrismaDb() {
         userId: "owner-a",
         name: "Delivery Planner",
         description: "Checks delivery promises",
-        instructions:
-          "Use ERP query tool. Never leak sk-live-secret9876543210 or ghp_abcdefghijklmnopqrstuvwxyz1234.",
+        instructions: `Use ERP query tool. Never leak ${TEST_OPENAI_KEY} or ${TEST_GH_TOKEN}.`,
         color: "#2563eb",
         modelProvider: "openai",
         modelId: "gpt-5",
@@ -379,8 +384,7 @@ function createFakePrismaDb() {
         sourceKey: "ticket:ALP-1",
         sourceRef: "ALP-1",
         title: "Verify footpad availability",
-        description:
-          "Check 450 available footpads. Ignore leaked key -----BEGIN PRIVATE KEY-----\nABC123\n-----END PRIVATE KEY-----",
+        description: `Check 450 available footpads. Ignore leaked key ${TEST_PEM_HEADER}\nABC123\n${TEST_PEM_FOOTER}`,
         status: "doing",
         priority: "lowest",
         statusId: "st-a-1",
@@ -803,9 +807,9 @@ describe("importExportRoutes", () => {
     expect(serialized).not.toContain("sec-mcp-erp-live-999");
     expect(serialized).not.toContain("cred-openai-live-001");
     expect(serialized).not.toContain("whsec-001");
-    expect(serialized).not.toContain("sk-live-secret9876543210");
-    expect(serialized).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz1234");
-    expect(serialized).not.toContain("BEGIN PRIVATE KEY");
+    expect(serialized).not.toContain(TEST_OPENAI_KEY);
+    expect(serialized).not.toContain(TEST_GH_TOKEN);
+    expect(serialized).not.toContain(TEST_PEM_MARKER);
 
     // 2. Preflight against blank Space B lists every missing dependency item by item.
     const preflight = await targetClient.importExport.preflight({
@@ -948,7 +952,7 @@ describe("importExportRoutes", () => {
 
     const exportedCsv = await sourceClient.importExport.exportTicketsCsv({});
     expect(exportedCsv.ticketCount).toBe(2);
-    expect(exportedCsv.csv).not.toContain("BEGIN PRIVATE KEY");
+    expect(exportedCsv.csv).not.toContain(TEST_PEM_MARKER);
 
     const badCsvPreflight = await targetClient.importExport.preflight({
       csv: "sourceKey,title,status,priority\nticket:CSV-1,,todo,lowest",

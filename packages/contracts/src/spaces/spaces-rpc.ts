@@ -161,9 +161,7 @@ export const spacesRpc = {
   },
   /** The bound Space's task configuration: identifier, triage, estimates and sprints. */
   spaceTaskSettings: {
-    get: oc
-      .input(z.object({ spaceId: Id.optional() }).optional())
-      .output(SpaceTaskSettingsSchema),
+    get: oc.input(z.object({ spaceId: Id.optional() }).optional()).output(SpaceTaskSettingsSchema),
     /** Owner only. Replaces the whole configuration. */
     save: oc
       .input(SaveSpaceTaskSettingsSchema.extend({ spaceId: Id.optional() }))

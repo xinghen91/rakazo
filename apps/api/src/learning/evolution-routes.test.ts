@@ -1,5 +1,6 @@
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
+import { learningEvolutionRpc } from "@rakazo/contracts";
 import type {
   ApprovedMcpContract,
   AssetUsageFeedback,
@@ -17,7 +18,6 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import { learningEvolutionRpc } from "../../../../packages/contracts/src/spaces/learning-evolution-rpc.js";
 import type { RouterDeps } from "../router.js";
 import type { RouterContext } from "../routes/context.js";
 import { asTenant } from "../routes/context.js";

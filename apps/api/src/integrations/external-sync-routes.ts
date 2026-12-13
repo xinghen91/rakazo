@@ -1,6 +1,12 @@
 import type { ImplementerInternalWithMiddlewares, ProcedureImplementer } from "@orpc/server";
-import type { Actor } from "@rakazo/contracts";
-import { ClientError } from "@rakazo/core";
+import type { Actor, externalSyncRpc } from "@rakazo/contracts";
+import type {
+  ExternalChannelSyncEngineOptions,
+  ExternalChannelSyncRepository,
+  GitLabSyncTransport,
+  WeComTransport,
+} from "@rakazo/core";
+import { ClientError, createExternalChannelSyncEngine } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
   currentDbContext,
@@ -9,14 +15,6 @@ import {
   isOwnerRole,
   organizationRole,
 } from "@rakazo/db";
-import type { externalSyncRpc } from "../../../../packages/contracts/src/integrations/external-sync-rpc.js";
-import type {
-  ExternalChannelSyncEngineOptions,
-  ExternalChannelSyncRepository,
-  GitLabSyncTransport,
-  WeComTransport,
-} from "../../../../packages/core/src/integrations/external-channel-sync.js";
-import { createExternalChannelSyncEngine } from "../../../../packages/core/src/integrations/external-channel-sync.js";
 import type { RouterContext } from "../routes/context.js";
 
 type ExternalSyncAuthed =

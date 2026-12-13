@@ -1,5 +1,5 @@
 import type { ImplementerInternalWithMiddlewares, ProcedureImplementer } from "@orpc/server";
-import type { Actor } from "@rakazo/contracts";
+import type { Actor, learningRolloutRpc } from "@rakazo/contracts";
 import type {
   ApprovedRevisionEntry,
   EvolutionRolloutPlan,
@@ -23,7 +23,6 @@ import {
   isOwnerRole,
   organizationRole,
 } from "@rakazo/db";
-import type { learningRolloutRpc } from "../../../../packages/contracts/src/spaces/learning-rollout-rpc.js";
 import type { RouterContext } from "../routes/context.js";
 
 type RolloutAuthed =

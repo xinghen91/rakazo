@@ -68,7 +68,16 @@ export async function saveCrewEvaluation(
   });
 }
 
-function toDto(row: { id: string; ticketId: string; crewId: string; memberBotId: string; rating: number; note: string; createdAt: Date; member: { name: string } }): CrewEvaluation {
+function toDto(row: {
+  id: string;
+  ticketId: string;
+  crewId: string;
+  memberBotId: string;
+  rating: number;
+  note: string;
+  createdAt: Date;
+  member: { name: string };
+}): CrewEvaluation {
   return {
     id: row.id,
     ticketId: row.ticketId,

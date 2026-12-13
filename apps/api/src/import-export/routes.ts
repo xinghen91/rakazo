@@ -1,17 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ImplementerInternalWithMiddlewares, ProcedureImplementer } from "@orpc/server";
-import type { Actor } from "@rakazo/contracts";
+import type { Actor, importExportRpc } from "@rakazo/contracts";
 import { coerceTicketPriority, TICKET_STATUSES, ticketRef } from "@rakazo/contracts";
-import { ClientError } from "@rakazo/core";
-import type { Prisma, PrismaClient } from "@rakazo/db";
-import {
-  currentDbContext,
-  GUEST_ROLE,
-  IsolationError,
-  isOwnerRole,
-  organizationRole,
-} from "@rakazo/db";
-import type { importExportRpc } from "../../../../packages/contracts/src/spaces/import-export-rpc.js";
 import type {
   ExportedAgent,
   ExportedAttachmentSummary,
@@ -29,8 +19,9 @@ import type {
   SpacePackageBundle,
   SpaceSnapshot,
   TargetSpaceState,
-} from "../../../../packages/core/src/import-export/package-engine.js";
+} from "@rakazo/core";
 import {
+  ClientError,
   canonicalEntityFingerprint,
   executeImport,
   exportSpaceBundle,
@@ -42,7 +33,15 @@ import {
   retryImportBatch,
   SPACE_PACKAGE_SCHEMA_VERSION,
   ticketsCsvToBundle,
-} from "../../../../packages/core/src/import-export/package-engine.js";
+} from "@rakazo/core";
+import type { Prisma, PrismaClient } from "@rakazo/db";
+import {
+  currentDbContext,
+  GUEST_ROLE,
+  IsolationError,
+  isOwnerRole,
+  organizationRole,
+} from "@rakazo/db";
 import type { RouterContext } from "../routes/context.js";
 
 type ImportExportAuthed =

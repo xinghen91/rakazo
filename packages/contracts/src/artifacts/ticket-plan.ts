@@ -39,7 +39,9 @@ export const TicketPlan = z.object({
   tickets: z.number().int().nonnegative(),
   completed: z.number().int().nonnegative(),
   /** Spaces a project gathers work from. A sprint's is always its own one. */
-  spaces: z.array(z.object({ spaceId: Id, name: z.string(), tickets: z.number().int().nonnegative() })),
+  spaces: z.array(
+    z.object({ spaceId: Id, name: z.string(), tickets: z.number().int().nonnegative() }),
+  ),
 });
 export type TicketPlan = z.infer<typeof TicketPlan>;
 

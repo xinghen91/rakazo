@@ -47,14 +47,7 @@ export const ROUTINE_EVENT_CONTAINS_MAX = 10;
 export const ROUTINE_EVENT_PHRASE_MAX_LENGTH = 200;
 
 /** The triggers whose events a routine can narrow, each on its own. */
-export const ROUTINE_EVENT_TRIGGERS = [
-  "webhook",
-  "git",
-  "email",
-  "chat",
-  "watch",
-  "task",
-] as const;
+export const ROUTINE_EVENT_TRIGGERS = ["webhook", "git", "email", "chat", "watch", "task"] as const;
 export type RoutineEventTrigger = (typeof ROUTINE_EVENT_TRIGGERS)[number];
 
 /** Words or phrases an event must contain, any one of them, to start the routine. */

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
+import { importExportRpc } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
-import { importExportRpc } from "../../../../packages/contracts/src/spaces/import-export-rpc.js";
 import { createInMemoryBatchRepository, importExportRoutes } from "../import-export/routes.js";
 import type { RouterDeps } from "../router.js";
 import type { RouterContext } from "../routes/context.js";

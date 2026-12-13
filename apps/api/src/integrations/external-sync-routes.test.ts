@@ -1,18 +1,11 @@
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
+import { externalSyncRpc } from "@rakazo/contracts";
+import type { GitLabRemoteIssue, GitLabSyncTransport, WeComTransport } from "@rakazo/core";
+import { createInMemoryExternalSyncRepository, ExternalSyncTransportError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import { externalSyncRpc } from "../../../../packages/contracts/src/integrations/external-sync-rpc.js";
-import type {
-  GitLabRemoteIssue,
-  GitLabSyncTransport,
-  WeComTransport,
-} from "../../../../packages/core/src/integrations/external-channel-sync.js";
-import {
-  createInMemoryExternalSyncRepository,
-  ExternalSyncTransportError,
-} from "../../../../packages/core/src/integrations/external-channel-sync.js";
 import type { RouterDeps } from "../router.js";
 import type { RouterContext } from "../routes/context.js";
 import { asTenant } from "../routes/context.js";

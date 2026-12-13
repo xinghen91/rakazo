@@ -62,8 +62,8 @@ export async function moveTicketSpace(
     ]);
     const executorBot = ticket.assigneeBotId
       ? await tx.bot.findFirst({
-        where: { id: ticket.assigneeBotId, spaceId: destinationSpaceId, archivedAt: null },
-        select: { id: true },
+          where: { id: ticket.assigneeBotId, spaceId: destinationSpaceId, archivedAt: null },
+          select: { id: true },
         })
       : null;
 

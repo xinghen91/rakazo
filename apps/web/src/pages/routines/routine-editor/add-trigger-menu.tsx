@@ -12,16 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@rakazo/ui-web";
-import {
-  Clock,
-  Eye,
-  GitBranch,
-  Globe,
-  ListTodo,
-  Mail,
-  MessageSquare,
-  Plus,
-} from "lucide-react";
+import { Clock, Eye, GitBranch, Globe, ListTodo, Mail, MessageSquare, Plus } from "lucide-react";
 import { cronFreqLabel } from "../../../lib/routines/cron";
 import type { RoutineDraftState } from "../../../lib/routines/routine-draft";
 import { emptyWatchDraft } from "../../../lib/routines/routine-draft";

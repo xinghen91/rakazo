@@ -59,13 +59,13 @@ import {
   notifyRun,
   runSendsFinishNotification,
 } from "./run-notifications.js";
-import { recordRunTicketEvent } from "./run-ticket-events.js";
 import {
   flushPendingTools,
   flushProgress,
   recordExplicitNoResponse,
   withReplyToolOutcomes,
 } from "./run-progress.js";
+import { recordRunTicketEvent } from "./run-ticket-events.js";
 import {
   assistantTurnSeparator,
   botMessageOutcomeFromMidTurn,

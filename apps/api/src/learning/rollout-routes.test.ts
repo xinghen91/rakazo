@@ -1,14 +1,14 @@
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
-import type { Actor } from "@rakazo/contracts";
+import type {
+  Actor,
+  AdvanceRolloutStageRpcInput,
+  CreateRolloutPlanRpcInput,
+} from "@rakazo/contracts";
+import { learningRolloutRpc } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  AdvanceRolloutStageRpcInput,
-  CreateRolloutPlanRpcInput,
-} from "../../../../packages/contracts/src/spaces/learning-rollout-rpc.js";
-import { learningRolloutRpc } from "../../../../packages/contracts/src/spaces/learning-rollout-rpc.js";
 import type { RouterContext } from "../routes/context.js";
 import { asTenant } from "../routes/context.js";
 import {

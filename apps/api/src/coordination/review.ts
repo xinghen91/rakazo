@@ -22,8 +22,8 @@ import { readMessageBlocks } from "@rakazo/db";
 import { inspectArtifactEvidence } from "./artifact-evidence.js";
 import { commentEvidence } from "./comment-evidence.js";
 import type { Progress, Scope } from "./execution.js";
-import { assessRunTimeout, currentAssignments } from "./execution.js";
 import { factState } from "./facts.js";
+import { assessRunTimeout, currentAssignments } from "./shared-execution.js";
 
 type Assignment = Progress["assignments"][number];
 type Source = { id: string; blocks: unknown };
