@@ -126,12 +126,26 @@ type RowUpgradeState =
       status: "available";
       preview: PluginPreview;
       nextVersion: string;
+      expectedDigest: string | null;
+      expectedVersion: string | null;
       permissionChanges: string[];
       approved: boolean;
       applying: boolean;
       applyError?: { message: string; conflict: boolean };
     }
-  | { status: "upgraded"; version: string }
+  | {
+      status: "upgraded";
+      version: string;
+      previousRevisionId: string;
+      currentDigest: string;
+      rollingBack: boolean;
+      rollbackError?: { message: string; conflict: boolean };
+    }
+  | {
+      status: "rolled_back";
+      version: string;
+      rolledBackFromDigest: string;
+    }
   | { status: "check_error"; message: string; conflict: boolean };
 
 type DuplicateIntent = {
@@ -143,12 +157,21 @@ type DuplicateIntent = {
 
 function isVersionConflict(error: unknown) {
   const code = String(errorCode(error) ?? "");
+  if (code === "PERMISSION_CHANGES_APPROVAL_REQUIRED") return false;
   if (code === "CONFLICT" || code === "PRECONDITION_FAILED") return true;
   const status =
     error && typeof error === "object" && "status" in error
       ? Number((error as { status?: unknown }).status)
       : Number.NaN;
   return status === 409 || status === 412;
+}
+
+function nextLifecycleRequestId(prefix: "upgrade" | "rollback", installId: string) {
+  const suffix =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
+      : String(Date.now());
+  return `${prefix}:${installId}:${suffix}`.slice(0, 128);
 }
 
 function Catalog({
@@ -311,6 +334,8 @@ function Catalog({
           status: "available",
           preview,
           nextVersion,
+          expectedDigest: currentDigest,
+          expectedVersion: currentVersion,
           permissionChanges: permissionChangesFor(preview, target),
           approved: false,
           applying: false,
@@ -340,6 +365,26 @@ function Catalog({
     ) {
       return;
     }
+    const expectedDigest = currentState.expectedDigest ?? target.currentDigest;
+    const expectedVersion = currentState.expectedVersion ?? target.currentVersion;
+    if (!expectedDigest || !expectedVersion) {
+      setUpgrades((current) => {
+        const entry = current[rowKey];
+        if (entry?.status !== "available") return current;
+        return {
+          ...current,
+          [rowKey]: {
+            ...entry,
+            approved: false,
+            applyError: {
+              message: t`当前安装缺少版本或摘要信息`,
+              conflict: true,
+            },
+          },
+        };
+      });
+      return;
+    }
     inFlightUpgrade.current.add(rowKey);
     setUpgrades((current) => {
       const entry = current[rowKey];
@@ -347,22 +392,31 @@ function Catalog({
       return { ...current, [rowKey]: { ...entry, applying: true, applyError: undefined } };
     });
     try {
-      await spaceRpc.capabilities.install({
-        kind: "plugin",
-        name: currentState.preview.name,
-        source: currentState.preview.pinnedSource ?? target.source,
-        pluginDigest: currentState.preview.digest,
-        config: {},
-        pluginParts: target.parts.length ? target.parts : undefined,
+      const upgraded = await spaceRpc.capabilities.upgrade({
+        installId: target.installId,
+        expectedDigest,
+        expectedVersion,
+        targetSource: currentState.preview.pinnedSource ?? target.source,
+        targetDigest: currentState.preview.digest,
+        approvedPermissionChanges: currentState.approved,
+        ...(target.parts.length ? { parts: target.parts } : {}),
+        requestId: nextLifecycleRequestId("upgrade", target.installId),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queries.capabilities.list.key() }),
         queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.key() }),
+        queryClient.invalidateQueries({ queryKey: queries.mcp.servers.list.key() }),
       ]);
       if (!mounted.current) return;
       setUpgrades((current) => ({
         ...current,
-        [rowKey]: { status: "upgraded", version: currentState.nextVersion },
+        [rowKey]: {
+          status: "upgraded",
+          version: currentState.nextVersion,
+          previousRevisionId: upgraded.previousRevisionId,
+          currentDigest: upgraded.install.digest ?? currentState.preview.digest,
+          rollingBack: false,
+        },
       }));
     } catch (error) {
       if (!mounted.current) return;
@@ -377,6 +431,63 @@ function Catalog({
             approved: false,
             applyError: {
               message: errorText(error, t`未能应用新版本`),
+              conflict: isVersionConflict(error),
+            },
+          },
+        };
+      });
+    } finally {
+      inFlightUpgrade.current.delete(rowKey);
+    }
+  }
+  async function applyRollback(rowKey: string, target: UpgradeCheckTarget) {
+    const currentState = upgrades[rowKey];
+    if (
+      currentState?.status !== "upgraded" ||
+      currentState.rollingBack ||
+      inFlightUpgrade.current.has(rowKey)
+    ) {
+      return;
+    }
+    inFlightUpgrade.current.add(rowKey);
+    setUpgrades((current) => {
+      const entry = current[rowKey];
+      if (entry?.status !== "upgraded") return current;
+      return { ...current, [rowKey]: { ...entry, rollingBack: true, rollbackError: undefined } };
+    });
+    try {
+      const rolledBack = await spaceRpc.capabilities.rollback({
+        installId: target.installId,
+        targetRevisionId: currentState.previousRevisionId,
+        expectedDigest: currentState.currentDigest,
+        requestId: nextLifecycleRequestId("rollback", target.installId),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queries.capabilities.list.key() }),
+        queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.key() }),
+        queryClient.invalidateQueries({ queryKey: queries.mcp.servers.list.key() }),
+      ]);
+      if (!mounted.current) return;
+      setUpgrades((current) => ({
+        ...current,
+        [rowKey]: {
+          status: "rolled_back",
+          version: rolledBack.install.version ?? target.currentVersion ?? t`上一稳定版本`,
+          rolledBackFromDigest: rolledBack.rolledBackFromDigest,
+        },
+      }));
+    } catch (error) {
+      if (!mounted.current) return;
+      setUpgrades((current) => {
+        const entry = current[rowKey];
+        if (entry?.status !== "upgraded") return current;
+        return {
+          ...current,
+          [rowKey]: {
+            ...entry,
+            rollingBack: false,
+            rollbackError: {
+              message: errorText(error, t`未能回退到上一版本`),
               conflict: isVersionConflict(error),
             },
           },
@@ -688,7 +799,8 @@ function Catalog({
                 const upgrade = upgrades[row.key];
                 const upgradeBusy =
                   upgrade?.status === "checking" ||
-                  (upgrade?.status === "available" && upgrade.applying);
+                  (upgrade?.status === "available" && upgrade.applying) ||
+                  (upgrade?.status === "upgraded" && upgrade.rollingBack);
                 const versionLabel = row.version
                   ? row.versionKind === "template"
                     ? t`模板版本 ${row.version}`
@@ -802,8 +914,47 @@ function Catalog({
                             </Button>
                           </Notice>
                         ) : upgrade.status === "upgraded" ? (
+                          <div className="space-y-2">
+                            <Notice tone="success">
+                              {t`已升级至版本 ${upgrade.version} 并更新锁版。`}{" "}
+                              <Button
+                                type="button"
+                                variant="text"
+                                disabled={upgrade.rollingBack}
+                                onClick={() => void applyRollback(row.key, row.upgradeTarget!)}
+                              >
+                                {upgrade.rollingBack ? <Spinner /> : null}
+                                <Trans>回退到上一版本</Trans>
+                              </Button>
+                            </Notice>
+                            {upgrade.rollbackError ? (
+                              <Notice tone="error">
+                                {upgrade.rollbackError.conflict
+                                  ? t`回退发生版本冲突（${upgrade.rollbackError.message}）。请重新检查当前版本后再试。`
+                                  : t`回退失败（${upgrade.rollbackError.message}）。请重新检查或前往配置页处理。`}{" "}
+                                <Button
+                                  type="button"
+                                  variant="text"
+                                  disabled={upgrade.rollingBack}
+                                  onClick={() =>
+                                    void checkUpgrade(row.key, row.upgradeTarget!, true)
+                                  }
+                                >
+                                  <Trans>重新检查</Trans>
+                                </Button>
+                              </Notice>
+                            ) : null}
+                          </div>
+                        ) : upgrade.status === "rolled_back" ? (
                           <Notice tone="success">
-                            {t`已升级至版本 ${upgrade.version} 并更新锁版。`}
+                            {t`已回退到稳定版本，未恢复已撤销权限（${upgrade.version}）。`}{" "}
+                            <Button
+                              type="button"
+                              variant="text"
+                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
+                            >
+                              <Trans>重新检查</Trans>
+                            </Button>
                           </Notice>
                         ) : (
                           <div className="space-y-2.5">

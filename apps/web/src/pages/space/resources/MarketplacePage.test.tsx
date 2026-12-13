@@ -826,7 +826,7 @@ it("requires permission re-review before upgrading, preserves the old version on
     ],
     skipped: [],
   };
-  replies["capabilities/install"] = Response.json(
+  replies["capabilities/upgrade"] = Response.json(
     { json: { defined: false, code: "CONFLICT", status: 409, message: "Version conflict" } },
     { status: 409 },
   );
@@ -852,6 +852,8 @@ it("requires permission re-review before upgrading, preserves the old version on
       (item) => item.textContent?.trim() === "确认升级",
     )!;
   expect(upgradeButton().disabled).toBe(true);
+  await click("确认升级");
+  expect(calls.filter((call) => call.path === "capabilities/upgrade")).toHaveLength(0);
 
   const checkbox = document.querySelector<HTMLElement>('[role="checkbox"]')!;
   await act(async () => checkbox.click());
@@ -859,7 +861,23 @@ it("requires permission re-review before upgrading, preserves the old version on
   expect(upgradeButton().disabled).toBe(false);
 
   await click("确认升级");
-  expect(calls.filter((call) => call.path === "capabilities/install")).toHaveLength(1);
+  const upgradeCalls = calls.filter((call) => call.path === "capabilities/upgrade");
+  expect(upgradeCalls).toHaveLength(1);
+  expect(calls.filter((call) => call.path === "capabilities/install")).toHaveLength(0);
+  expect(upgradeCalls[0]).toMatchObject({
+    path: "capabilities/upgrade",
+    space: "a",
+    input: {
+      installId: "installed-pack",
+      expectedDigest: oldDigest,
+      expectedVersion: "1.2",
+      targetSource: `https://github.com/example/analysis@${"c".repeat(40)}`,
+      targetDigest: newDigest,
+      approvedPermissionChanges: true,
+      parts: ["skills"],
+      requestId: expect.stringMatching(/^upgrade:installed-pack:/),
+    },
+  });
   expect(rowText()).toContain("升级发生版本冲突");
   expect(rowText()).toContain("已保留旧版本正常运行（1.2）");
   expect(upgradeButton().disabled).toBe(true);
@@ -919,4 +937,150 @@ it("keeps the old version running when update check fails and recovers on re-che
   };
   await click("重新检查");
   expect(rowText()).toContain("当前已是最新版本（1.2），已锁版正常运行");
+});
+
+it("upgrades via capabilities.upgrade and rolls back to the previous stable revision via capabilities.rollback", async () => {
+  const oldDigest = `sha256:${"a".repeat(64)}`;
+  const newDigest = `sha256:${"b".repeat(64)}`;
+  const shaV2 = "b".repeat(40);
+  const previousRevisionId = "rev_1234567890abcdef";
+
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "1.2",
+      digest: oldDigest,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+    },
+  ];
+  replies["capabilities/pluginPreview"] = {
+    format: "agent-plugins",
+    name: "Analysis",
+    version: "2.0",
+    description: "Reports v2",
+    author: null,
+    homepage: null,
+    repository: null,
+    license: null,
+    keywords: [],
+    resolvedSha: shaV2,
+    pinnedSource: `https://github.com/example/analysis@${shaV2}`,
+    installedSource: "repo",
+    digest: newDigest,
+    skills: [
+      { name: "report", description: "Reports" },
+      { name: "audit", description: "Audit checks" },
+    ],
+    mcpServers: [],
+    skipped: [],
+  };
+  replies["capabilities/upgrade"] = {
+    install: {
+      id: "installed-pack",
+      kind: "plugin",
+      name: "Analysis",
+      source: "repo",
+      version: "2.0",
+      digest: newDigest,
+      secretConfigured: false,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+      createdAt: new Date(0).toISOString(),
+    },
+    previousRevisionId,
+    upgraded: true,
+  };
+  replies["capabilities/rollback"] = {
+    install: {
+      id: "installed-pack",
+      kind: "plugin",
+      name: "Analysis",
+      source: "repo",
+      version: "1.2",
+      digest: oldDigest,
+      secretConfigured: false,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+      createdAt: new Date(0).toISOString(),
+    },
+    rolledBackFromDigest: newDigest,
+  };
+
+  await mount("type=skills&spaceId=a");
+  await click("检查更新");
+
+  const rowText = () => action("Analysis").closest("li")?.textContent ?? "";
+  expect(rowText()).toContain("检测到新版本：1.2 → 2.0");
+  const checkbox = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+  await act(async () => checkbox.click());
+  await settle();
+
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "2.0",
+      digest: newDigest,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+    },
+  ];
+  const listCallsBeforeUpgrade = calls.filter((call) => call.path === "capabilities/list").length;
+  await click("确认升级");
+
+  const upgradeCalls = calls.filter((call) => call.path === "capabilities/upgrade");
+  expect(upgradeCalls).toHaveLength(1);
+  expect(calls.filter((call) => call.path === "capabilities/install")).toHaveLength(0);
+  expect(upgradeCalls[0]).toMatchObject({
+    path: "capabilities/upgrade",
+    space: "a",
+    input: {
+      installId: "installed-pack",
+      expectedDigest: oldDigest,
+      expectedVersion: "1.2",
+      targetSource: `https://github.com/example/analysis@${shaV2}`,
+      targetDigest: newDigest,
+      approvedPermissionChanges: true,
+      parts: ["skills"],
+      requestId: expect.stringMatching(/^upgrade:installed-pack:/),
+    },
+  });
+  expect(calls.filter((call) => call.path === "capabilities/list").length).toBeGreaterThan(
+    listCallsBeforeUpgrade,
+  );
+  expect(rowText()).toContain("已升级至版本 2.0 并更新锁版");
+  expect(rowText()).toContain("回退到上一版本");
+
+  replies["capabilities/list"] = [
+    {
+      kind: "plugin",
+      name: "Analysis",
+      id: "installed-pack",
+      source: "repo",
+      version: "1.2",
+      digest: oldDigest,
+      config: { skills: [{ name: "report", description: "Reports" }], parts: ["skills"] },
+    },
+  ];
+  const listCallsBeforeRollback = calls.filter((call) => call.path === "capabilities/list").length;
+  await click("回退到上一版本");
+
+  const rollbackCalls = calls.filter((call) => call.path === "capabilities/rollback");
+  expect(rollbackCalls).toHaveLength(1);
+  expect(rollbackCalls[0]).toMatchObject({
+    path: "capabilities/rollback",
+    space: "a",
+    input: {
+      installId: "installed-pack",
+      targetRevisionId: previousRevisionId,
+      expectedDigest: newDigest,
+      requestId: expect.stringMatching(/^rollback:installed-pack:/),
+    },
+  });
+  expect(calls.filter((call) => call.path === "capabilities/list").length).toBeGreaterThan(
+    listCallsBeforeRollback,
+  );
+  expect(rowText()).toContain("已回退到稳定版本，未恢复已撤销权限（1.2）");
 });
