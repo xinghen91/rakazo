@@ -62,6 +62,7 @@ import type { CoordinationPlanner } from "./coordination/planner.js";
 import { coordinationRoutes } from "./coordination/routes.js";
 import type { AppEnv } from "./env.js";
 import { importExportRoutes } from "./import-export/routes.js";
+import { inspectionRemediationRoutes } from "./inspections/remediation-routes.js";
 import { inspectionRoutes } from "./inspections/routes.js";
 import { externalSyncRoutes } from "./integrations/external-sync-routes.js";
 import { learningEvolutionRoutes } from "./learning/evolution-routes.js";
@@ -276,6 +277,7 @@ export function createRouter(deps: RouterDeps) {
     ...learningEvolutionRoutes(ctx),
     ...learningRolloutRoutes(ctx),
     ...inspectionRoutes(ctx),
+    ...inspectionRemediationRoutes(ctx),
     ...externalSyncRoutes(ctx),
     ...importExportRoutes(ctx),
     ...boardsRoutes(ctx),

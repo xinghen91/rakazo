@@ -21,6 +21,7 @@ import { routinesRpc } from "../routines/routines-rpc.js";
 import { runsRpc } from "../runs/runs-rpc.js";
 import { skillsRpc } from "../skills/skills-rpc.js";
 import { importExportRpc } from "../spaces/import-export-rpc.js";
+import { inspectionRemediationRpc } from "../spaces/inspection-remediation-rpc.js";
 import { inspectionsRpc } from "../spaces/inspections-rpc.js";
 import { learningAssetsRpc } from "../spaces/learning-assets-rpc.js";
 import { learningEvolutionRpc } from "../spaces/learning-evolution-rpc.js";
@@ -37,6 +38,7 @@ export type AppContract = typeof accountRpc &
   typeof learningEvolutionRpc &
   typeof learningRolloutRpc &
   typeof inspectionsRpc &
+  typeof inspectionRemediationRpc &
   typeof serverRpc &
   typeof computersRpc &
   typeof devicesRpc &
@@ -64,6 +66,7 @@ export const appContract: AppContract = {
   ...learningEvolutionRpc,
   ...learningRolloutRpc,
   ...inspectionsRpc,
+  ...inspectionRemediationRpc,
   ...serverRpc,
   ...computersRpc,
   ...devicesRpc,

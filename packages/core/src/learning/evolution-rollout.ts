@@ -878,6 +878,7 @@ export function createRolloutPlan(input: CreateRolloutPlanInput): EvolutionRollo
   const activation = canActivateRevision({
     revision: input.candidate.revision,
     review: input.candidate.review,
+    audienceId: input.candidate.review.allowedAudienceIds?.[0],
   });
   if (!activation.allowed) {
     throw new ClientError(

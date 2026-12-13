@@ -23,6 +23,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -45,6 +49,7 @@ import { OverlayDialog } from "../../../components/OverlayDialog";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { errorCode, errorText } from "../../../lib/query/user-error";
+import { RemediationWorkflowPanel } from "./RemediationWorkflowPanel";
 
 type StoredSnapshot = RpcOutput<"inspections/listSnapshots">["items"][number];
 type MetricCardData = StoredSnapshot["snapshot"]["cards"][number];
@@ -55,6 +60,7 @@ type OpenFindingStatus = Exclude<FindingStatus, "resolved">;
 type InspectionSource = StoredSnapshot["snapshot"]["source"];
 type FindingFilter = "all" | FindingStatus;
 type IndustryKey = "manufacturing" | "software" | "service" | "general";
+type DashboardTab = "dashboard" | "remediation";
 type ActionBanner = { tone: "success" | "warning" | "error"; message: string };
 type SpaceSummary = { readonly id: string; readonly name: string };
 
@@ -198,6 +204,7 @@ function InspectionBoard({
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
 
+  const [activeTab, setActiveTab] = useState<DashboardTab>("dashboard");
   const [industryKey, setIndustryKey] = useState<IndustryKey>("manufacturing");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [findingStatusFilter, setFindingStatusFilter] = useState<FindingFilter>("all");
@@ -645,595 +652,648 @@ function InspectionBoard({
         </div>
       </header>
 
-      {actionBanner ? <Notice tone={actionBanner.tone}>{actionBanner.message}</Notice> : null}
-
-      {hasLowCoverage ? (
-        <Notice tone="warning">
-          <Trans>
-            当前数据覆盖率低于 75%（当前 {formatMetricValue(coverageCard)}
-            ），部分记录缺少必填字段已被剔除，请优先补齐缺失字段后复核经营趋势。
-          </Trans>
-        </Notice>
-      ) : hasExcludedOrMissing ? (
-        <Notice tone="warning">
-          <Trans>当前快照存在缺字段或被剔除样本，可点击下方指标的“穿透明细”定位具体对象。</Trans>
-        </Notice>
-      ) : null}
-
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Activity className="size-4 text-muted-foreground" />
-            <SectionHeading as="h2" variant="title">
-              <Trans>核心经营与风险指标</Trans>
-            </SectionHeading>
-          </div>
-          {activeSnapshot ? (
-            <span className="text-body-sm text-muted-foreground">
-              <Trans>
-                版本 v{activeSnapshot.snapshot.revision} · 规则 v
-                {activeSnapshot.snapshot.ruleVersion} · 计算时间{" "}
-                {formatTimestamp(activeSnapshot.snapshot.calculatedAt)}
-              </Trans>
-            </span>
-          ) : null}
-        </div>
-
-        {snapshotsQuery.isPending ? (
-          <div className="flex items-center justify-center rounded-xl border border-border p-10">
-            <Spinner aria-label={t`正在加载巡检快照`} />
-          </div>
-        ) : snapshotsQuery.isError ? (
-          <Notice tone="error">
-            {isPermissionError(snapshotsQuery.error) ? (
-              <Trans>当前账号无权查看该空间的组织巡检快照。</Trans>
-            ) : (
-              errorText(snapshotsQuery.error, t`加载巡检快照失败`)
-            )}
-          </Notice>
-        ) : !activeSnapshot || activeSnapshot.snapshot.cards.length === 0 ? (
-          <Empty className="border border-border">
-            <EmptyHeader>
-              <EmptyTitle>
-                <Trans>暂无组织巡检快照</Trans>
-              </EmptyTitle>
-              <EmptyDescription>
-                <Trans>点击右上角“一键运行巡检”生成首版结构化经营指标快照与风险发现。</Trans>
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {activeSnapshot.snapshot.cards.map((card) => {
-              const label = metricLabel(card.key);
-              const status = metricStatusMeta(card.status);
-              const diff = comparisonByMetric.get(card.key);
-              const deltaText = diff ? formatDelta(card, diff) : null;
-              const cardLowCoverage =
-                card.key === "coverage" && card.value !== null && card.value < 0.75;
-
-              return (
-                <Card key={card.key} size="sm">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <span>{label}</span>
-                      <Badge variant="outline">v{card.version}</Badge>
-                    </CardTitle>
-                    <CardDescription>
-                      {activeSnapshot.snapshot.exampleOnly ? (
-                        <Trans>演示样例口径</Trans>
-                      ) : (
-                        <Trans>真实业务口径</Trans>
-                      )}
-                    </CardDescription>
-                    <CardAction>
-                      <Badge variant={cardLowCoverage ? "destructive" : status.variant}>
-                        {status.label}
-                      </Badge>
-                    </CardAction>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-heading1 font-semibold tracking-tight text-foreground">
-                        {formatMetricValue(card)}
-                      </span>
-                      {deltaText && diff ? (
-                        <span className="inline-flex items-center gap-1 text-body-sm font-medium text-muted-foreground">
-                          {(diff.valueDelta ?? 0) >= 0 ? (
-                            <TrendingUp className="size-3.5 text-success" />
-                          ) : (
-                            <TrendingDown className="size-3.5 text-destructive" />
-                          )}
-                          <span>{deltaText}</span>
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted-foreground">
-                      {card.numerator !== null || card.denominator !== null ? (
-                        <span>
-                          <Trans>
-                            样本：{card.numerator ?? "—"} / {card.denominator ?? "—"}
-                            {card.unit ? ` ${card.unit}` : ""}
-                          </Trans>
-                        </span>
-                      ) : null}
-                      {card.excluded !== null ? (
-                        <span className={card.excluded > 0 ? "text-warning" : undefined}>
-                          <Trans>剔除：{card.excluded}</Trans>
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {diff ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {diff.causes.map((cause) => (
-                          <Badge key={cause} variant="outline">
-                            {diffCauseLabel(cause)}
-                          </Badge>
-                        ))}
-                        {!diff.conclusive ? (
-                          <span className="text-label text-warning">
-                            <Trans>口径或覆盖变化，谨慎直接对比</Trans>
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </CardContent>
-                  <CardFooter className="justify-between gap-2">
-                    <span className="text-label text-muted-foreground">
-                      {canDrill ? <Trans>支持空间权限内证据穿透</Trans> : <Trans>仅汇总视图</Trans>}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t`穿透明细：${label}`}
-                      onClick={() => {
-                        setDrillMetricKey(card.key);
-                        setDrillAfter(undefined);
-                      }}
-                    >
-                      <Trans>穿透明细</Trans>
-                      <ChevronRight className="size-3.5" />
-                    </Button>
-                  </CardFooter>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <section className="flex flex-col gap-3 xl:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="size-4 text-muted-foreground" />
-              <SectionHeading as="h2" variant="title">
-                <Trans>风险异常与巡检发现</Trans>
-              </SectionHeading>
-            </div>
-            <div className="w-36">
-              <OptionSelect
-                aria-label={t`筛选异常状态`}
-                value={findingStatusFilter}
-                options={findingFilterOptions}
-                onValueChange={setFindingStatusFilter}
-                size="sm"
-              />
-            </div>
-          </div>
-
-          {findingsQuery.isPending ? (
-            <div className="flex items-center justify-center rounded-xl border border-border p-8">
-              <Spinner aria-label={t`正在加载风险与异常发现`} />
-            </div>
-          ) : findingsQuery.isError ? (
-            <Notice tone={isPermissionError(findingsQuery.error) ? "warning" : "error"}>
-              {isPermissionError(findingsQuery.error) ? (
-                <Trans>当前账号无权查看或处置巡检异常明细，如需处理请联系空间管理员。</Trans>
-              ) : (
-                errorText(findingsQuery.error, t`加载风险与异常发现失败`)
-              )}
-            </Notice>
-          ) : findingsQuery.data.items.length === 0 ? (
-            <Empty className="border border-border">
-              <EmptyHeader>
-                <EmptyTitle>
-                  <Trans>当前条件下暂无待处理风险异常</Trans>
-                </EmptyTitle>
-                <EmptyDescription>
-                  <Trans>所有已检出异常均已闭环或尚未命中异常规则。</Trans>
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {findingsQuery.data.items.map((finding) => {
-                const rule = ruleMeta(finding.risk.rule);
-                const status = findingStatusMeta(finding.status);
-                const spaceName = spaceNameMap.get(finding.risk.spaceId) ?? finding.risk.spaceId;
-                const busy = transitionFinding.pending || verifyFinding.pending;
-
-                return (
-                  <Card key={finding.key} size="sm">
-                    <CardHeader>
-                      <CardTitle className="flex flex-wrap items-center gap-2">
-                        <span>{rule.label}</span>
-                        <Badge variant={rule.variant}>{rule.severity}</Badge>
-                        <Badge variant={status.variant}>{status.label}</Badge>
-                      </CardTitle>
-                      <CardDescription>
-                        <Trans>
-                          对象 {finding.risk.objectId} · 空间 {spaceName} · 责任人{" "}
-                          {finding.ownerId ?? t`未指定`} · 周期 #{finding.cycle}
-                        </Trans>
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-2 text-body-sm">
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-                        <span>
-                          <Trans>证据编号：{finding.risk.evidenceRef ?? "—"}</Trans>
-                        </span>
-                        <span>
-                          <Trans>命中值：{finding.risk.value}</Trans>
-                        </span>
-                      </div>
-                      {finding.risk.missingFields.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-1.5 text-warning">
-                          <AlertTriangle className="size-3.5 shrink-0" />
-                          <span>
-                            <Trans>缺失字段：{finding.risk.missingFields.join(", ")}</Trans>
-                          </span>
-                        </div>
-                      ) : null}
-                    </CardContent>
-                    <CardFooter className="flex-wrap justify-end gap-2">
-                      {finding.status === "new" ? (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() =>
-                              transitionFinding.run({
-                                findingKey: finding.key,
-                                status: "assigned",
-                              })
-                            }
-                          >
-                            <Trans>分派处理</Trans>
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() =>
-                              transitionFinding.run({
-                                findingKey: finding.key,
-                                status: "in_progress",
-                              })
-                            }
-                          >
-                            <Trans>开始处理</Trans>
-                          </Button>
-                        </>
-                      ) : null}
-                      {finding.status === "assigned" ? (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            transitionFinding.run({
-                              findingKey: finding.key,
-                              status: "in_progress",
-                            })
-                          }
-                        >
-                          <Trans>开始处理</Trans>
-                        </Button>
-                      ) : null}
-                      {finding.status === "in_progress" ? (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            transitionFinding.run({
-                              findingKey: finding.key,
-                              status: "pending_review",
-                            })
-                          }
-                        >
-                          <Trans>提交待复核</Trans>
-                        </Button>
-                      ) : null}
-                      {finding.status === "pending_review" ? (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() =>
-                              transitionFinding.run({
-                                findingKey: finding.key,
-                                status: "in_progress",
-                              })
-                            }
-                          >
-                            <Trans>退回处理</Trans>
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={busy || !activeSnapshot}
-                            onClick={() => {
-                              if (!activeSnapshot) return;
-                              verifyFinding.run({
-                                findingKey: finding.key,
-                                snapshotId: activeSnapshot.id,
-                              });
-                            }}
-                          >
-                            <CheckCircle2 className="size-3.5" />
-                            <Trans>复核关闭</Trans>
-                          </Button>
-                        </>
-                      ) : null}
-                      {finding.status === "resolved" ? (
-                        <span className="inline-flex items-center gap-1 text-body-sm text-success">
-                          <CheckCircle2 className="size-3.5" />
-                          <Trans>已通过巡检快照复核闭环</Trans>
-                        </span>
-                      ) : null}
-                    </CardFooter>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="flex flex-col gap-3 xl:col-span-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-muted-foreground" />
-              <SectionHeading as="h2" variant="title">
-                <Trans>指标推荐与口径冲突预览</Trans>
-              </SectionHeading>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setSimulateConflict((prev) => !prev)}
-            >
-              {simulateConflict ? <Trans>恢复标准字段映射</Trans> : <Trans>模拟口径冲突检测</Trans>}
-            </Button>
-          </div>
-
-          {suggestQuery.isPending ? (
-            <div className="flex items-center justify-center rounded-xl border border-border p-8">
-              <Spinner aria-label={t`正在生成推荐指标`} />
-            </div>
-          ) : suggestQuery.isError ? (
-            <Notice tone="error">{errorText(suggestQuery.error, t`获取行业推荐指标失败`)}</Notice>
-          ) : (
-            <Card size="sm">
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between gap-2">
-                  <span>
-                    <Trans>{preset.industryName}推荐指标目录</Trans>
-                  </span>
-                  <Badge variant={suggestQuery.data.readyToSimulate ? "secondary" : "destructive"}>
-                    {suggestQuery.data.readyToSimulate ? (
-                      <Trans>可进入试算</Trans>
-                    ) : (
-                      <Trans>存在阻断项</Trans>
-                    )}
-                  </Badge>
-                </CardTitle>
-                <CardDescription>
-                  <Trans>基于所选行业与业务目标自动推导草稿口径，上线前先核验字段映射冲突。</Trans>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {suggestQuery.data.mappingConflicts.length > 0 ? (
-                  <Notice tone="warning">
-                    <Trans>
-                      检测到口径字段映射冲突：
-                      {suggestQuery.data.mappingConflicts
-                        .map(
-                          (conflict) =>
-                            `${conflict.physicalField}（同时映射到 ${conflict.logicalFields.join(" / ")}）`,
-                        )
-                        .join("；")}
-                      。请先拆分物理字段后再发布正式口径。
-                    </Trans>
-                  </Notice>
-                ) : null}
-
-                {suggestQuery.data.missingFields.length > 0 ? (
-                  <Notice tone="warning">
-                    <Trans>
-                      缺少推荐口径所需字段：{suggestQuery.data.missingFields.join(", ")}
-                    </Trans>
-                  </Notice>
-                ) : null}
-
-                <div className="flex flex-col gap-2">
-                  {suggestQuery.data.suggestions.map((suggestion) => (
-                    <div
-                      key={`${suggestion.source}-${suggestion.key}-${suggestion.version}`}
-                      className="flex flex-col gap-1.5 rounded-lg border border-border p-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Layers className="size-3.5 text-muted-foreground" />
-                          <span className="font-medium text-foreground">
-                            {metricLabel(suggestion.key)}
-                          </span>
-                          <Badge variant="outline">v{suggestion.version}</Badge>
-                        </div>
-                        <Badge
-                          variant={suggestion.conflicts.length > 0 ? "destructive" : "secondary"}
-                        >
-                          {suggestion.conflicts.length > 0 ? (
-                            <Trans>映射冲突</Trans>
-                          ) : (
-                            <Trans>草稿就绪</Trans>
-                          )}
-                        </Badge>
-                      </div>
-                      <p className="text-label text-muted-foreground">
-                        <Trans>依赖字段：{suggestion.requiredFields.join(", ")}</Trans>
-                      </p>
-                      {suggestion.conflicts.length > 0 ? (
-                        <p className="text-label text-destructive">
-                          <Trans>冲突逻辑字段：{suggestion.conflicts.join(", ")}</Trans>
-                        </p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        </section>
-      </div>
-
-      <OverlayDialog
-        open={drillMetricKey !== null}
-        onClose={() => {
-          setDrillMetricKey(null);
-          setDrillAfter(undefined);
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          if (value === "dashboard" || value === "remediation") {
+            setActiveTab(value);
+          }
         }}
-        testId="metric-drill-dialog"
-        title={
-          drillMetricKey ? (
-            <Trans>指标穿透明细 · {metricLabel(drillMetricKey)}</Trans>
-          ) : (
-            <Trans>指标穿透明细</Trans>
-          )
-        }
-        description={
-          activeSnapshot ? (
-            <Trans>
-              快照 v{activeSnapshot.snapshot.revision} · 仅展示当前账号可访问空间范围内的明细证据
-            </Trans>
-          ) : undefined
-        }
+        className="flex flex-1 flex-col gap-6"
       >
-        {drillQuery.isPending ? (
-          <div className="flex items-center justify-center p-10">
-            <Spinner aria-label={t`正在加载穿透明细`} />
-          </div>
-        ) : drillQuery.isError ? (
-          <Notice tone={isPermissionError(drillQuery.error) ? "warning" : "error"}>
-            {isPermissionError(drillQuery.error) ? (
-              <Trans>当前角色仅支持查看汇总指标，无权穿透查看明细证据记录。</Trans>
-            ) : (
-              errorText(drillQuery.error, t`加载指标穿透明细失败`)
-            )}
-          </Notice>
-        ) : drillQuery.data.rows.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>
-                <Trans>暂无可展示的明细证据记录</Trans>
-              </EmptyTitle>
-              <EmptyDescription>
-                <Trans>当前可访问空间范围内没有匹配该指标的底层明细样本。</Trans>
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted-foreground">
-              <span>
-                <Trans>
-                  指标值：{formatMetricValue(drillQuery.data.card)} · 本页{" "}
-                  {drillQuery.data.rows.length} 条证据记录
-                </Trans>
-              </span>
+        <TabsList>
+          <TabsTrigger value="dashboard">
+            <Trans>指标看板与异常穿透</Trans>
+          </TabsTrigger>
+          <TabsTrigger value="remediation">
+            <Trans>经营源与整改复核</Trans>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="dashboard" className="flex flex-col gap-6">
+          {actionBanner ? <Notice tone={actionBanner.tone}>{actionBanner.message}</Notice> : null}
+
+          {hasLowCoverage ? (
+            <Notice tone="warning">
+              <Trans>
+                当前数据覆盖率低于 75%（当前 {formatMetricValue(coverageCard)}
+                ），部分记录缺少必填字段已被剔除，请优先补齐缺失字段后复核经营趋势。
+              </Trans>
+            </Notice>
+          ) : hasExcludedOrMissing ? (
+            <Notice tone="warning">
+              <Trans>
+                当前快照存在缺字段或被剔除样本，可点击下方指标的“穿透明细”定位具体对象。
+              </Trans>
+            </Notice>
+          ) : null}
+
+          <section className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                {drillAfter ? (
-                  <Button size="sm" variant="outline" onClick={() => setDrillAfter(undefined)}>
-                    <Trans>返回首页</Trans>
-                  </Button>
-                ) : null}
-                {drillQuery.data.next ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setDrillAfter(drillQuery.data.next ?? undefined)}
-                  >
-                    <Trans>下一页</Trans>
-                  </Button>
-                ) : null}
+                <Activity className="size-4 text-muted-foreground" />
+                <SectionHeading as="h2" variant="title">
+                  <Trans>核心经营与风险指标</Trans>
+                </SectionHeading>
               </div>
+              {activeSnapshot ? (
+                <span className="text-body-sm text-muted-foreground">
+                  <Trans>
+                    版本 v{activeSnapshot.snapshot.revision} · 规则 v
+                    {activeSnapshot.snapshot.ruleVersion} · 计算时间{" "}
+                    {formatTimestamp(activeSnapshot.snapshot.calculatedAt)}
+                  </Trans>
+                </span>
+              ) : null}
             </div>
 
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>
-                    <Trans>对象 / 证据编号</Trans>
-                  </TableHead>
-                  <TableHead>
-                    <Trans>空间</Trans>
-                  </TableHead>
-                  <TableHead>
-                    <Trans>责任人</Trans>
-                  </TableHead>
-                  <TableHead>
-                    <Trans>分子 / 分母</Trans>
-                  </TableHead>
-                  <TableHead>
-                    <Trans>计入状态与缺口说明</Trans>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {drillQuery.data.rows.map((row, index) => {
-                  const spaceName = spaceNameMap.get(row.spaceId) ?? row.spaceId;
+            {snapshotsQuery.isPending ? (
+              <div className="flex items-center justify-center rounded-xl border border-border p-10">
+                <Spinner aria-label={t`正在加载巡检快照`} />
+              </div>
+            ) : snapshotsQuery.isError ? (
+              <Notice tone="error">
+                {isPermissionError(snapshotsQuery.error) ? (
+                  <Trans>当前账号无权查看该空间的组织巡检快照。</Trans>
+                ) : (
+                  errorText(snapshotsQuery.error, t`加载巡检快照失败`)
+                )}
+              </Notice>
+            ) : !activeSnapshot || activeSnapshot.snapshot.cards.length === 0 ? (
+              <Empty className="border border-border">
+                <EmptyHeader>
+                  <EmptyTitle>
+                    <Trans>暂无组织巡检快照</Trans>
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    <Trans>点击右上角“一键运行巡检”生成首版结构化经营指标快照与风险发现。</Trans>
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {activeSnapshot.snapshot.cards.map((card) => {
+                  const label = metricLabel(card.key);
+                  const status = metricStatusMeta(card.status);
+                  const diff = comparisonByMetric.get(card.key);
+                  const deltaText = diff ? formatDelta(card, diff) : null;
+                  const cardLowCoverage =
+                    card.key === "coverage" && card.value !== null && card.value < 0.75;
+
                   return (
-                    <TableRow key={`${row.objectId}-${row.evidenceRef ?? index}`}>
-                      <TableCell>
-                        <div className="flex flex-col">
-                          <span className="font-medium text-foreground">{row.objectId}</span>
-                          <span className="text-label text-muted-foreground">
-                            {row.evidenceRef ?? "—"}
+                    <Card key={card.key} size="sm">
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <span>{label}</span>
+                          <Badge variant="outline">v{card.version}</Badge>
+                        </CardTitle>
+                        <CardDescription>
+                          {activeSnapshot.snapshot.exampleOnly ? (
+                            <Trans>演示样例口径</Trans>
+                          ) : (
+                            <Trans>真实业务口径</Trans>
+                          )}
+                        </CardDescription>
+                        <CardAction>
+                          <Badge variant={cardLowCoverage ? "destructive" : status.variant}>
+                            {status.label}
+                          </Badge>
+                        </CardAction>
+                      </CardHeader>
+                      <CardContent className="flex flex-col gap-3">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-heading1 font-semibold tracking-tight text-foreground">
+                            {formatMetricValue(card)}
                           </span>
+                          {deltaText && diff ? (
+                            <span className="inline-flex items-center gap-1 text-body-sm font-medium text-muted-foreground">
+                              {(diff.valueDelta ?? 0) >= 0 ? (
+                                <TrendingUp className="size-3.5 text-success" />
+                              ) : (
+                                <TrendingDown className="size-3.5 text-destructive" />
+                              )}
+                              <span>{deltaText}</span>
+                            </span>
+                          ) : null}
                         </div>
-                      </TableCell>
-                      <TableCell>{spaceName}</TableCell>
-                      <TableCell>{row.ownerId ?? "—"}</TableCell>
-                      <TableCell>
-                        {row.numerator !== null || row.denominator !== null
-                          ? `${row.numerator ?? "—"} / ${row.denominator ?? "—"}`
-                          : "—"}
-                      </TableCell>
-                      <TableCell>
-                        {row.reason ? (
-                          <div className="flex flex-col gap-0.5">
-                            <Badge variant="destructive">{exclusionReasonLabel(row.reason)}</Badge>
-                            {row.missingFields.length > 0 ? (
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted-foreground">
+                          {card.numerator !== null || card.denominator !== null ? (
+                            <span>
+                              <Trans>
+                                样本：{card.numerator ?? "—"} / {card.denominator ?? "—"}
+                                {card.unit ? ` ${card.unit}` : ""}
+                              </Trans>
+                            </span>
+                          ) : null}
+                          {card.excluded !== null ? (
+                            <span className={card.excluded > 0 ? "text-warning" : undefined}>
+                              <Trans>剔除：{card.excluded}</Trans>
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {diff ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {diff.causes.map((cause) => (
+                              <Badge key={cause} variant="outline">
+                                {diffCauseLabel(cause)}
+                              </Badge>
+                            ))}
+                            {!diff.conclusive ? (
                               <span className="text-label text-warning">
-                                <Trans>缺失字段：{row.missingFields.join(", ")}</Trans>
+                                <Trans>口径或覆盖变化，谨慎直接对比</Trans>
                               </span>
                             ) : null}
                           </div>
-                        ) : (
-                          <Badge variant="secondary">
-                            <Trans>已计入</Trans>
-                          </Badge>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                        ) : null}
+                      </CardContent>
+                      <CardFooter className="justify-between gap-2">
+                        <span className="text-label text-muted-foreground">
+                          {canDrill ? (
+                            <Trans>支持空间权限内证据穿透</Trans>
+                          ) : (
+                            <Trans>仅汇总视图</Trans>
+                          )}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t`穿透明细：${label}`}
+                          onClick={() => {
+                            setDrillMetricKey(card.key);
+                            setDrillAfter(undefined);
+                          }}
+                        >
+                          <Trans>穿透明细</Trans>
+                          <ChevronRight className="size-3.5" />
+                        </Button>
+                      </CardFooter>
+                    </Card>
                   );
                 })}
-              </TableBody>
-            </Table>
+              </div>
+            )}
+          </section>
+
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <section className="flex flex-col gap-3 xl:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="size-4 text-muted-foreground" />
+                  <SectionHeading as="h2" variant="title">
+                    <Trans>风险异常与巡检发现</Trans>
+                  </SectionHeading>
+                </div>
+                <div className="w-36">
+                  <OptionSelect
+                    aria-label={t`筛选异常状态`}
+                    value={findingStatusFilter}
+                    options={findingFilterOptions}
+                    onValueChange={setFindingStatusFilter}
+                    size="sm"
+                  />
+                </div>
+              </div>
+
+              {findingsQuery.isPending ? (
+                <div className="flex items-center justify-center rounded-xl border border-border p-8">
+                  <Spinner aria-label={t`正在加载风险与异常发现`} />
+                </div>
+              ) : findingsQuery.isError ? (
+                <Notice tone={isPermissionError(findingsQuery.error) ? "warning" : "error"}>
+                  {isPermissionError(findingsQuery.error) ? (
+                    <Trans>当前账号无权查看或处置巡检异常明细，如需处理请联系空间管理员。</Trans>
+                  ) : (
+                    errorText(findingsQuery.error, t`加载风险与异常发现失败`)
+                  )}
+                </Notice>
+              ) : findingsQuery.data.items.length === 0 ? (
+                <Empty className="border border-border">
+                  <EmptyHeader>
+                    <EmptyTitle>
+                      <Trans>当前条件下暂无待处理风险异常</Trans>
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      <Trans>所有已检出异常均已闭环或尚未命中异常规则。</Trans>
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {findingsQuery.data.items.map((finding) => {
+                    const rule = ruleMeta(finding.risk.rule);
+                    const status = findingStatusMeta(finding.status);
+                    const spaceName =
+                      spaceNameMap.get(finding.risk.spaceId) ?? finding.risk.spaceId;
+                    const busy = transitionFinding.pending || verifyFinding.pending;
+
+                    return (
+                      <Card key={finding.key} size="sm">
+                        <CardHeader>
+                          <CardTitle className="flex flex-wrap items-center gap-2">
+                            <span>{rule.label}</span>
+                            <Badge variant={rule.variant}>{rule.severity}</Badge>
+                            <Badge variant={status.variant}>{status.label}</Badge>
+                          </CardTitle>
+                          <CardDescription>
+                            <Trans>
+                              对象 {finding.risk.objectId} · 空间 {spaceName} · 责任人{" "}
+                              {finding.ownerId ?? t`未指定`} · 周期 #{finding.cycle}
+                            </Trans>
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex flex-col gap-2 text-body-sm">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                            <span>
+                              <Trans>证据编号：{finding.risk.evidenceRef ?? "—"}</Trans>
+                            </span>
+                            <span>
+                              <Trans>命中值：{finding.risk.value}</Trans>
+                            </span>
+                          </div>
+                          {finding.risk.missingFields.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5 text-warning">
+                              <AlertTriangle className="size-3.5 shrink-0" />
+                              <span>
+                                <Trans>缺失字段：{finding.risk.missingFields.join(", ")}</Trans>
+                              </span>
+                            </div>
+                          ) : null}
+                        </CardContent>
+                        <CardFooter className="flex-wrap justify-end gap-2">
+                          {finding.status === "new" ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  transitionFinding.run({
+                                    findingKey: finding.key,
+                                    status: "assigned",
+                                  })
+                                }
+                              >
+                                <Trans>分派处理</Trans>
+                              </Button>
+                              <Button
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  transitionFinding.run({
+                                    findingKey: finding.key,
+                                    status: "in_progress",
+                                  })
+                                }
+                              >
+                                <Trans>开始处理</Trans>
+                              </Button>
+                            </>
+                          ) : null}
+                          {finding.status === "assigned" ? (
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                transitionFinding.run({
+                                  findingKey: finding.key,
+                                  status: "in_progress",
+                                })
+                              }
+                            >
+                              <Trans>开始处理</Trans>
+                            </Button>
+                          ) : null}
+                          {finding.status === "in_progress" ? (
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                transitionFinding.run({
+                                  findingKey: finding.key,
+                                  status: "pending_review",
+                                })
+                              }
+                            >
+                              <Trans>提交待复核</Trans>
+                            </Button>
+                          ) : null}
+                          {finding.status === "pending_review" ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  transitionFinding.run({
+                                    findingKey: finding.key,
+                                    status: "in_progress",
+                                  })
+                                }
+                              >
+                                <Trans>退回处理</Trans>
+                              </Button>
+                              <Button
+                                size="sm"
+                                disabled={busy || !activeSnapshot}
+                                onClick={() => {
+                                  if (!activeSnapshot) return;
+                                  verifyFinding.run({
+                                    findingKey: finding.key,
+                                    snapshotId: activeSnapshot.id,
+                                  });
+                                }}
+                              >
+                                <CheckCircle2 className="size-3.5" />
+                                <Trans>复核关闭</Trans>
+                              </Button>
+                            </>
+                          ) : null}
+                          {finding.status === "resolved" ? (
+                            <span className="inline-flex items-center gap-1 text-body-sm text-success">
+                              <CheckCircle2 className="size-3.5" />
+                              <Trans>已通过巡检快照复核闭环</Trans>
+                            </span>
+                          ) : null}
+                        </CardFooter>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-3 xl:col-span-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="size-4 text-muted-foreground" />
+                  <SectionHeading as="h2" variant="title">
+                    <Trans>指标推荐与口径冲突预览</Trans>
+                  </SectionHeading>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSimulateConflict((prev) => !prev)}
+                >
+                  {simulateConflict ? (
+                    <Trans>恢复标准字段映射</Trans>
+                  ) : (
+                    <Trans>模拟口径冲突检测</Trans>
+                  )}
+                </Button>
+              </div>
+
+              {suggestQuery.isPending ? (
+                <div className="flex items-center justify-center rounded-xl border border-border p-8">
+                  <Spinner aria-label={t`正在生成推荐指标`} />
+                </div>
+              ) : suggestQuery.isError ? (
+                <Notice tone="error">
+                  {errorText(suggestQuery.error, t`获取行业推荐指标失败`)}
+                </Notice>
+              ) : (
+                <Card size="sm">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between gap-2">
+                      <span>
+                        <Trans>{preset.industryName}推荐指标目录</Trans>
+                      </span>
+                      <Badge
+                        variant={suggestQuery.data.readyToSimulate ? "secondary" : "destructive"}
+                      >
+                        {suggestQuery.data.readyToSimulate ? (
+                          <Trans>可进入试算</Trans>
+                        ) : (
+                          <Trans>存在阻断项</Trans>
+                        )}
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription>
+                      <Trans>
+                        基于所选行业与业务目标自动推导草稿口径，上线前先核验字段映射冲突。
+                      </Trans>
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3">
+                    {suggestQuery.data.mappingConflicts.length > 0 ? (
+                      <Notice tone="warning">
+                        <Trans>
+                          检测到口径字段映射冲突：
+                          {suggestQuery.data.mappingConflicts
+                            .map(
+                              (conflict) =>
+                                `${conflict.physicalField}（同时映射到 ${conflict.logicalFields.join(" / ")}）`,
+                            )
+                            .join("；")}
+                          。请先拆分物理字段后再发布正式口径。
+                        </Trans>
+                      </Notice>
+                    ) : null}
+
+                    {suggestQuery.data.missingFields.length > 0 ? (
+                      <Notice tone="warning">
+                        <Trans>
+                          缺少推荐口径所需字段：{suggestQuery.data.missingFields.join(", ")}
+                        </Trans>
+                      </Notice>
+                    ) : null}
+
+                    <div className="flex flex-col gap-2">
+                      {suggestQuery.data.suggestions.map((suggestion) => (
+                        <div
+                          key={`${suggestion.source}-${suggestion.key}-${suggestion.version}`}
+                          className="flex flex-col gap-1.5 rounded-lg border border-border p-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Layers className="size-3.5 text-muted-foreground" />
+                              <span className="font-medium text-foreground">
+                                {metricLabel(suggestion.key)}
+                              </span>
+                              <Badge variant="outline">v{suggestion.version}</Badge>
+                            </div>
+                            <Badge
+                              variant={
+                                suggestion.conflicts.length > 0 ? "destructive" : "secondary"
+                              }
+                            >
+                              {suggestion.conflicts.length > 0 ? (
+                                <Trans>映射冲突</Trans>
+                              ) : (
+                                <Trans>草稿就绪</Trans>
+                              )}
+                            </Badge>
+                          </div>
+                          <p className="text-label text-muted-foreground">
+                            <Trans>依赖字段：{suggestion.requiredFields.join(", ")}</Trans>
+                          </p>
+                          {suggestion.conflicts.length > 0 ? (
+                            <p className="text-label text-destructive">
+                              <Trans>冲突逻辑字段：{suggestion.conflicts.join(", ")}</Trans>
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </section>
           </div>
-        )}
-      </OverlayDialog>
+
+          <OverlayDialog
+            open={drillMetricKey !== null}
+            onClose={() => {
+              setDrillMetricKey(null);
+              setDrillAfter(undefined);
+            }}
+            testId="metric-drill-dialog"
+            title={
+              drillMetricKey ? (
+                <Trans>指标穿透明细 · {metricLabel(drillMetricKey)}</Trans>
+              ) : (
+                <Trans>指标穿透明细</Trans>
+              )
+            }
+            description={
+              activeSnapshot ? (
+                <Trans>
+                  快照 v{activeSnapshot.snapshot.revision} ·
+                  仅展示当前账号可访问空间范围内的明细证据
+                </Trans>
+              ) : undefined
+            }
+          >
+            {drillQuery.isPending ? (
+              <div className="flex items-center justify-center p-10">
+                <Spinner aria-label={t`正在加载穿透明细`} />
+              </div>
+            ) : drillQuery.isError ? (
+              <Notice tone={isPermissionError(drillQuery.error) ? "warning" : "error"}>
+                {isPermissionError(drillQuery.error) ? (
+                  <Trans>当前角色仅支持查看汇总指标，无权穿透查看明细证据记录。</Trans>
+                ) : (
+                  errorText(drillQuery.error, t`加载指标穿透明细失败`)
+                )}
+              </Notice>
+            ) : drillQuery.data.rows.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>
+                    <Trans>暂无可展示的明细证据记录</Trans>
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    <Trans>当前可访问空间范围内没有匹配该指标的底层明细样本。</Trans>
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted-foreground">
+                  <span>
+                    <Trans>
+                      指标值：{formatMetricValue(drillQuery.data.card)} · 本页{" "}
+                      {drillQuery.data.rows.length} 条证据记录
+                    </Trans>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {drillAfter ? (
+                      <Button size="sm" variant="outline" onClick={() => setDrillAfter(undefined)}>
+                        <Trans>返回首页</Trans>
+                      </Button>
+                    ) : null}
+                    {drillQuery.data.next ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDrillAfter(drillQuery.data.next ?? undefined)}
+                      >
+                        <Trans>下一页</Trans>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>
+                        <Trans>对象 / 证据编号</Trans>
+                      </TableHead>
+                      <TableHead>
+                        <Trans>空间</Trans>
+                      </TableHead>
+                      <TableHead>
+                        <Trans>责任人</Trans>
+                      </TableHead>
+                      <TableHead>
+                        <Trans>分子 / 分母</Trans>
+                      </TableHead>
+                      <TableHead>
+                        <Trans>计入状态与缺口说明</Trans>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {drillQuery.data.rows.map((row, index) => {
+                      const spaceName = spaceNameMap.get(row.spaceId) ?? row.spaceId;
+                      return (
+                        <TableRow key={`${row.objectId}-${row.evidenceRef ?? index}`}>
+                          <TableCell>
+                            <div className="flex flex-col">
+                              <span className="font-medium text-foreground">{row.objectId}</span>
+                              <span className="text-label text-muted-foreground">
+                                {row.evidenceRef ?? "—"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>{spaceName}</TableCell>
+                          <TableCell>{row.ownerId ?? "—"}</TableCell>
+                          <TableCell>
+                            {row.numerator !== null || row.denominator !== null
+                              ? `${row.numerator ?? "—"} / ${row.denominator ?? "—"}`
+                              : "—"}
+                          </TableCell>
+                          <TableCell>
+                            {row.reason ? (
+                              <div className="flex flex-col gap-0.5">
+                                <Badge variant="destructive">
+                                  {exclusionReasonLabel(row.reason)}
+                                </Badge>
+                                {row.missingFields.length > 0 ? (
+                                  <span className="text-label text-warning">
+                                    <Trans>缺失字段：{row.missingFields.join(", ")}</Trans>
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <Badge variant="secondary">
+                                <Trans>已计入</Trans>
+                              </Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </OverlayDialog>
+        </TabsContent>
+
+        <TabsContent value="remediation" className="flex flex-col gap-6">
+          {activeTab === "remediation" ? (
+            <RemediationWorkflowPanel
+              spaceId={activeSpace.id}
+              spaceIds={[activeSpace.id]}
+              spaces={spaces}
+            />
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
