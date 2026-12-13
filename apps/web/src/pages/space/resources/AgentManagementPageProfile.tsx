@@ -24,7 +24,7 @@ import {
   toast,
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Settings2 } from "lucide-react";
+import { ArchiveRestore, Plus, Settings2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../../components/Notice";
@@ -49,6 +49,7 @@ type ProfileProps = {
   spaceName: string;
   model: string;
   modelSource: string;
+  instructionSource: string;
   computer: string;
   owner: string;
   visibility: string;
@@ -57,6 +58,7 @@ type ProfileProps = {
   view: "profile" | "history" | "assign";
   board: boolean;
   onEdit: () => void;
+  onRestore?: () => void;
   onClose: () => void;
 };
 
@@ -65,6 +67,7 @@ export function AgentProfile({
   spaceName,
   model,
   modelSource,
+  instructionSource,
   computer,
   owner,
   visibility,
@@ -73,11 +76,18 @@ export function AgentProfile({
   view,
   board,
   onEdit,
+  onRestore,
   onClose,
 }: ProfileProps) {
   const { t } = useLingui();
   const [assign, setAssign] = useState(view === "assign");
   const [saving, setSaving] = useState(false);
+  const memoryLabel =
+    bot.memoryScope === "isolated"
+      ? t`Isolated`
+      : bot.memoryScope === "shared"
+        ? t`Shared`
+        : t`Space default`;
   return (
     <OverlayDialog
       title={bot.name}
@@ -111,13 +121,32 @@ export function AgentProfile({
           ) : null}
           <SettingsGroup>
             <SettingsRow label={t`Owner`} control={owner} />
-            <SettingsRow label={t`Conversations`} control={visibility} />
+            <SettingsRow
+              label={t`Conversations`}
+              description={
+                bot.conversationMode === "private"
+                  ? t`Each member has a private conversation with this agent.`
+                  : t`Space members share the conversation with this agent.`
+              }
+              control={visibility}
+            />
+            <SettingsRow label={t`Memory`} control={memoryLabel} />
             <SettingsRow
               label={t`Model`}
               description={modelSource}
               control={<span className="break-words">{model}</span>}
             />
+            <SettingsRow label={t`Instruction source`} control={instructionSource} />
             <SettingsRow label={t`Computer`} control={computer} />
+            <SettingsRow
+              label={t`Task assignment`}
+              description={
+                bot.archivedAt
+                  ? t`Archived agents cannot be assigned tasks until restored.`
+                  : t`Available for task assignment in this space.`
+              }
+              control={bot.archivedAt ? t`Paused (archived)` : t`Accepting tasks`}
+            />
             <SettingsRow label={t`Concurrent tasks`} control={bot.maxTaskConcurrency} />
             <SettingsRow label={t`Run time limit`} control={t`${bot.maxRunMinutes} min`} />
           </SettingsGroup>
@@ -142,6 +171,13 @@ export function AgentProfile({
                 <Trans>Edit settings</Trans>
               </Button>
             </FormActions>
+          ) : bot.archivedAt && editable && onRestore ? (
+            <FormActions>
+              <Button variant="secondary" onClick={onRestore}>
+                <ArchiveRestore data-icon="inline-start" />
+                <Trans>Restore</Trans>
+              </Button>
+            </FormActions>
           ) : null}
         </TabsContent>
         <TabsContent value="history">
@@ -150,7 +186,12 @@ export function AgentProfile({
               <Trans>Restore the agent to view its runs.</Trans>
             </Notice>
           ) : (
-            <AgentRuns bot={bot} />
+            <AgentRuns
+              bot={bot}
+              model={model}
+              modelSource={modelSource}
+              instructionSource={instructionSource}
+            />
           )}
         </TabsContent>
         {board ? (
@@ -167,7 +208,17 @@ export function AgentProfile({
   );
 }
 
-function AgentRuns({ bot }: { bot: ListedBot }) {
+function AgentRuns({
+  bot,
+  model,
+  modelSource,
+  instructionSource,
+}: {
+  bot: ListedBot;
+  model: string;
+  modelSource: string;
+  instructionSource: string;
+}) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const chats = { bots: [bot.id], groups: [] };
@@ -193,12 +244,31 @@ function AgentRuns({ bot }: { bot: ListedBot }) {
   const automations = routines.data?.filter((routine) => routine.botId === bot.id) ?? [];
   return (
     <div className="space-y-6">
+      <SettingsGroup>
+        <SettingsRow
+          label={t`Effective model`}
+          description={modelSource}
+          control={<span className="break-words">{model}</span>}
+        />
+        <SettingsRow label={t`Instruction source`} control={instructionSource} />
+      </SettingsGroup>
       <section className="space-y-2">
         <SectionHeading>
           <Trans>Active and latest direct runs</Trans>
         </SectionHeading>
         {error ? (
-          <Notice tone="error">{errorText(error)}</Notice>
+          <Notice tone="error">
+            {errorText(error)}{" "}
+            <Button
+              variant="text"
+              onClick={() => {
+                void active.refetch();
+                void recent.refetch();
+              }}
+            >
+              <Trans>Retry</Trans>
+            </Button>
+          </Notice>
         ) : active.isPending || recent.isPending ? (
           <Spinner aria-label={t`Loading runs`} />
         ) : !unique.size ? (
@@ -229,7 +299,12 @@ function AgentRuns({ bot }: { bot: ListedBot }) {
         )}
       </section>
       {routines.error ? (
-        <Notice tone="error">{errorText(routines.error)}</Notice>
+        <Notice tone="error">
+          {errorText(routines.error)}{" "}
+          <Button variant="text" onClick={() => void routines.refetch()}>
+            <Trans>Retry</Trans>
+          </Button>
+        </Notice>
       ) : routines.isPending ? (
         <Spinner aria-label={t`Loading automations`} />
       ) : automations.length ? (
@@ -282,7 +357,12 @@ function AgentTasks({ bot, onAssign }: { bot: ListedBot; onAssign: () => void })
         ) : null}
       </div>
       {tasks.error ? (
-        <Notice tone="error">{errorText(tasks.error)}</Notice>
+        <Notice tone="error">
+          {errorText(tasks.error)}{" "}
+          <Button variant="text" onClick={() => void tasks.refetch()}>
+            <Trans>Retry</Trans>
+          </Button>
+        </Notice>
       ) : tasks.isPending ? (
         <Spinner aria-label={t`Loading tasks`} />
       ) : !tickets.length ? (
@@ -359,6 +439,9 @@ function AssignTask({
         }
       }}
     >
+      {create.error ? (
+        <Notice tone="error">{errorText(create.error, t`Could not assign task`)}</Notice>
+      ) : null}
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor={id}>
@@ -369,7 +452,10 @@ function AssignTask({
             required
             maxLength={TICKET_TITLE_MAX_LENGTH}
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              if (create.error) create.reset();
+              setTitle(event.target.value);
+            }}
             disabled={create.pending}
           />
         </Field>
@@ -381,7 +467,10 @@ function AssignTask({
             id={`${id}-description`}
             value={description}
             maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
-            onChange={(event) => setDescription(event.target.value)}
+            onChange={(event) => {
+              if (create.error) create.reset();
+              setDescription(event.target.value);
+            }}
             disabled={create.pending}
           />
         </Field>

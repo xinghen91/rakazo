@@ -19,6 +19,7 @@ import { useBotTemplateCopy } from "../../../components/bot-templates/bot-templa
 import { TemplateContents } from "../../../components/bot-templates/bot-templates-dialog";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
+import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import type { MarketVisit } from "./MarketplacePageLinks";
@@ -27,14 +28,18 @@ export function AgentTemplateMarket({
   verifyingPolicy,
   visit,
   spaceName,
+  effectiveModel,
+  modelSource,
   onClose,
   onOpen,
 }: {
   verifyingPolicy?: boolean;
   visit?: MarketVisit;
   spaceName: string;
+  effectiveModel?: string;
+  modelSource?: string;
   onClose: () => void;
-  onOpen: (bot: ListedBot) => void;
+  onOpen: (bot: ListedBot, template?: BotTemplateListing) => void;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -75,7 +80,7 @@ export function AgentTemplateMarket({
             queries.agentSkills.list.key(),
             queries.routines.list.key(),
           ],
-    onSaved: onOpen,
+    onSaved: (bot, item) => onOpen(bot, item),
     closesScreen: true,
     onFailed: (error) => {
       if (isBotTemplateChanged(error)) void templates.refetch();
@@ -90,6 +95,18 @@ export function AgentTemplateMarket({
   });
   const stale =
     !install.pending && (changed || (install.error && isBotTemplateChanged(install.error)));
+  const canSubmit = Boolean(
+    preview &&
+      !verifyingPolicy &&
+      !templates.isFetching &&
+      !stale &&
+      !install.pending &&
+      (preview.botId || name.trim()),
+  );
+  function submitPreview() {
+    if (!preview || !canSubmit) return;
+    install.run(preview);
+  }
   return (
     <OverlayDialog
       size="lg"
@@ -140,47 +157,63 @@ export function AgentTemplateMarket({
           ) : null}
           <p className="break-words text-body">{copy(preview).summary}</p>
           <TemplateContents name={name || copy(preview).name} template={preview} plainText />
-          {!preview.botId ? (
-            <Field>
-              <FieldLabel htmlFor={id}>
-                <Trans>Agent name</Trans>
-              </FieldLabel>
-              <Input
-                id={id}
-                value={name}
-                maxLength={BOT_NAME_MAX_LENGTH}
-                onChange={(event) => setName(event.target.value)}
-                disabled={install.pending}
+          {!preview.botId && effectiveModel ? (
+            <SettingsGroup>
+              <SettingsRow
+                label={t`Effective model`}
+                description={modelSource}
+                control={<span className="break-words">{effectiveModel}</span>}
               />
-            </Field>
+              <SettingsRow
+                label={t`Conversations`}
+                description={t`You can adjust visibility and model after creation.`}
+                control={t`Shared`}
+              />
+            </SettingsGroup>
           ) : null}
-          {stale ? (
-            <Notice tone="warning">
-              <Trans>This template changed. Go back and review it again.</Trans>
-            </Notice>
-          ) : install.error ? (
-            <Notice tone="error">
-              {errorText(
-                install.error,
-                preview.botId ? t`Could not open the agent` : t`Could not create the agent`,
-              )}
-            </Notice>
-          ) : null}
-          <FormActions>
-            <Button
-              disabled={
-                verifyingPolicy ||
-                templates.isFetching ||
-                Boolean(stale) ||
-                install.pending ||
-                (!preview.botId && !name.trim())
-              }
-              onClick={() => install.run(preview)}
-            >
-              {install.pending ? <Spinner /> : null}
-              {preview.botId ? t`Open existing agent` : t`Create agent from template`}
-            </Button>
-          </FormActions>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitPreview();
+            }}
+          >
+            {!preview.botId ? (
+              <Field>
+                <FieldLabel htmlFor={id}>
+                  <Trans>Agent name</Trans>
+                </FieldLabel>
+                <Input
+                  id={id}
+                  value={name}
+                  maxLength={BOT_NAME_MAX_LENGTH}
+                  onChange={(event) => {
+                    if (install.error && !stale) install.reset();
+                    setName(event.target.value);
+                  }}
+                  disabled={install.pending}
+                />
+              </Field>
+            ) : null}
+            {stale ? (
+              <Notice tone="warning">
+                <Trans>This template changed. Go back and review it again.</Trans>
+              </Notice>
+            ) : install.error ? (
+              <Notice tone="error">
+                {errorText(
+                  install.error,
+                  preview.botId ? t`Could not open the agent` : t`Could not create the agent`,
+                )}
+              </Notice>
+            ) : null}
+            <FormActions>
+              <Button type="submit" disabled={!canSubmit}>
+                {install.pending ? <Spinner /> : null}
+                {preview.botId ? t`Open existing agent` : t`Create agent from template`}
+              </Button>
+            </FormActions>
+          </form>
         </div>
       ) : (
         <div className="space-y-4">
@@ -206,6 +239,7 @@ export function AgentTemplateMarket({
                       type="button"
                       className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
                       onClick={() => {
+                        install.reset();
                         setRequested(undefined);
                         setName(name);
                         setPreview(item);

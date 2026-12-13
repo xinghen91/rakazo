@@ -32,6 +32,9 @@ const bot = {
   canChangeConversationMode: false,
   color: "blue",
   status: "idle",
+  instructions: "",
+  maxTaskConcurrency: 50,
+  maxRunMinutes: 60,
 };
 const opened = vi.fn();
 let replies: Record<string, unknown>;
@@ -192,7 +195,8 @@ it("restores only after confirmation and refreshes both rosters without creating
   replies["bots/listArchived"] = [
     { ...bot, archivedAt: "2026-01-02T00:00:00Z", canChangeConversationMode: true },
   ];
-  replies["bots/restore"] = { ok: true };
+  const pending = deferred<{ ok: true }>();
+  replies["bots/restore"] = pending.promise;
   await mount(true);
   await click("Archived");
   await click("Restore");
@@ -200,7 +204,12 @@ it("restores only after confirmation and refreshes both rosters without creating
   replies["bots/list"] = [bot];
   replies["bots/listArchived"] = [];
   const confirm = document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button");
-  await act(async () => confirm[confirm.length - 1]!.click());
+  const submit = confirm[confirm.length - 1]!;
+  await act(async () => {
+    submit.click();
+    submit.click();
+  });
+  await act(async () => pending.resolve({ ok: true }));
   await settle();
   expect(calls.filter(({ path }) => path === "bots/restore")).toEqual([
     { path: "bots/restore", input: { botId: bot.id }, space: current.id },
@@ -209,4 +218,227 @@ it("restores only after confirmation and refreshes both rosters without creating
   expect(document.querySelector("table")?.textContent).toContain(bot.name);
   await click("Archived");
   expect(document.querySelector("table")).toBeNull();
+});
+
+it("creates an agent from a template inside settings and records its template instruction source", async () => {
+  const createdBot = {
+    ...bot,
+    id: "created-analyst",
+    name: "Q4 Analyst",
+    conversationMode: "shared",
+    canChangeConversationMode: true,
+    instructions: template.instructions,
+    modelProvider: null,
+    modelId: null,
+  };
+  replies["spacePolicy/get"] = { canEdit: true, membersCreateBots: true, model: null };
+  replies.me = { spaceId: current.id, defaultProvider: "openai", defaultModel: "gpt-4.1" };
+  replies["models/list"] = [{ provider: "openai", id: "gpt-4.1", label: "GPT-4.1" }];
+  replies["bots/createFromTemplate"] = { bot: createdBot, created: true };
+  replies["bots/get"] = createdBot;
+  replies["routines/list"] = [];
+  replies["capabilities/list"] = [];
+  await mount(true);
+  await click("Use template");
+  await click(template.name);
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("GPT-4.1");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("Space default");
+  const input = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "Q4 Analyst",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  replies["bots/list"] = [bot, createdBot];
+  replies["bots/templates"] = [{ ...template, botId: createdBot.id }];
+  await click("Create agent from template");
+  expect(calls.filter(({ path }) => path === "bots/createFromTemplate")).toEqual([
+    {
+      path: "bots/createFromTemplate",
+      space: current.id,
+      input: { templateId: template.id, version: 3, name: "Q4 Analyst" },
+    },
+  ]);
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("Q4 Analyst");
+  await click("取消");
+  await click("Profile of Q4 Analyst");
+  const profile = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(profile).toContain("GPT-4.1");
+  expect(profile).toContain("Space default");
+  expect(profile).toContain("Template · Analyst (v3)");
+  expect(profile).toContain("Accepting tasks");
+});
+
+it("clears template creation errors when the user edits the agent name", async () => {
+  replies["bots/createFromTemplate"] = new Response(
+    JSON.stringify({ json: { message: "Template creation failed" } }),
+    { status: 500, headers: { "content-type": "application/json" } },
+  );
+  await mount();
+  await click(template.name);
+  await click("Create agent from template");
+  expect(document.querySelector("[role=dialog] [role=alert]")).not.toBeNull();
+  const input = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "Analyst Retry",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  expect(document.querySelector("[role=dialog] [role=alert]")).toBeNull();
+});
+
+it("shows effective model sources, instruction sources, and run history with retry recovery", async () => {
+  const overrideBot = {
+    ...bot,
+    id: "override-bot",
+    name: "Deep Planner",
+    conversationMode: "shared",
+    canChangeConversationMode: true,
+    modelProvider: "deepseek",
+    modelId: "deepseek-chat",
+    instructions: "Verify inventory counts before booking.",
+    memoryScope: "isolated",
+  };
+  const defaultBot = {
+    ...bot,
+    id: "default-bot",
+    name: "Fallback Helper",
+    conversationMode: "shared",
+    canChangeConversationMode: true,
+    modelProvider: "custom",
+    modelId: "offline-model",
+    instructions: "",
+  };
+  replies["spacePolicy/get"] = { canEdit: true, membersCreateBots: true, model: null };
+  replies.me = { spaceId: current.id, defaultProvider: "openai", defaultModel: "gpt-4.1" };
+  replies["models/list"] = [
+    { provider: "openai", id: "gpt-4.1", label: "GPT-4.1" },
+    { provider: "deepseek", id: "deepseek-chat", label: "DeepSeek Chat" },
+  ];
+  replies["bots/list"] = [overrideBot, defaultBot];
+  replies["runs/list"] = new Response(null, { status: 500 });
+  replies["routines/list"] = [];
+  await mount(true);
+  const tableText = document.querySelector("table")?.textContent ?? "";
+  expect(tableText).toContain("DeepSeek Chat");
+  expect(tableText).toContain("Agent override");
+  expect(tableText).toContain("offline-model (Unverified)");
+
+  await click("Profile of Deep Planner");
+  const settingsText = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(settingsText).toContain("DeepSeek Chat");
+  expect(settingsText).toContain("Agent override");
+  expect(settingsText).toContain("Custom agent instructions");
+  expect(settingsText).toContain("Isolated");
+
+  await click("Run history");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("DeepSeek Chat");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain(
+    "Custom agent instructions",
+  );
+  expect(document.querySelector("[role=dialog] [role=alert]")).not.toBeNull();
+
+  replies["runs/list"] = {
+    runs: [
+      {
+        runId: "run-1",
+        botId: overrideBot.id,
+        botName: overrideBot.name,
+        groupId: null,
+        groupName: null,
+        threadId: "thread-1",
+        status: "completed",
+        trigger: "user",
+        notificationsEnabled: true,
+        promptSnippet: "Audit Q4 warehouse stock",
+        agentMessage: null,
+        updatedAt: "2026-12-12T10:00:00Z",
+      },
+    ],
+  };
+  await click("Retry");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain(
+    "Audit Q4 warehouse stock",
+  );
+});
+
+it("shows space-locked model override over agent model and default prompt source", async () => {
+  const lockedBot = {
+    ...bot,
+    id: "locked-bot",
+    name: "Policy Bound",
+    conversationMode: "shared",
+    modelProvider: "deepseek",
+    modelId: "deepseek-chat",
+    instructions: "",
+  };
+  replies["spacePolicy/get"] = {
+    canEdit: false,
+    membersCreateBots: false,
+    model: { provider: "openai", modelId: "gpt-4.1" },
+  };
+  replies["models/list"] = [
+    { provider: "openai", id: "gpt-4.1", label: "GPT-4.1" },
+    { provider: "deepseek", id: "deepseek-chat", label: "DeepSeek Chat" },
+  ];
+  replies["bots/list"] = [lockedBot];
+  await mount(true);
+  const tableText = document.querySelector("table")?.textContent ?? "";
+  expect(tableText).toContain("GPT-4.1");
+  expect(tableText).toContain("Locked by space");
+  expect(tableText).not.toContain("DeepSeek Chat");
+  await click("Profile of Policy Bound");
+  const profileText = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(profileText).toContain("Locked by space");
+  expect(profileText).toContain("Default system prompt");
+});
+
+it("archives an agent once on double click, surfaces errors inline, and removes assignment entry", async () => {
+  const sharedBot = {
+    ...bot,
+    id: "archivable",
+    name: "Intake Scout",
+    conversationMode: "shared",
+    canChangeConversationMode: true,
+  };
+  replies["spacePolicy/get"] = { canEdit: true, membersCreateBots: true, model: null };
+  replies["bots/list"] = [sharedBot];
+  replies["bots/archive"] = new Response(null, { status: 500 });
+  await mount(true);
+  await click("More actions for Intake Scout");
+  const archiveItem = [...document.querySelectorAll("[role=menuitem]")].find((item) =>
+    item.textContent?.includes("Archive"),
+  ) as HTMLElement | undefined;
+  expect(archiveItem).toBeTruthy();
+  await act(async () => archiveItem!.click());
+  await settle();
+
+  const firstConfirm = document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button");
+  await act(async () => firstConfirm[firstConfirm.length - 1]!.click());
+  await settle();
+  expect(document.querySelector("[role=alertdialog] [role=alert]")).not.toBeNull();
+
+  const pending = deferred<{ ok: true }>();
+  replies["bots/archive"] = pending.promise;
+  replies["bots/list"] = [];
+  replies["bots/listArchived"] = [{ ...sharedBot, archivedAt: "2026-12-12T11:00:00Z" }];
+  const retryConfirm = document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button");
+  const confirmButton = retryConfirm[retryConfirm.length - 1]!;
+  await act(async () => {
+    confirmButton.click();
+    confirmButton.click();
+  });
+  await act(async () => pending.resolve({ ok: true }));
+  await settle();
+  expect(calls.filter(({ path }) => path === "bots/archive")).toHaveLength(2);
+  expect(document.querySelector('[aria-label="Assign to Intake Scout"]')).toBeNull();
+  await click("Profile of Intake Scout");
+  const archivedProfile = document.querySelector("[role=dialog]")?.textContent ?? "";
+  expect(archivedProfile).toContain("Paused (archived)");
+  expect(archivedProfile).toContain("Restore");
 });

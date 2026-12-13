@@ -1,6 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ListedBot, Space } from "@rakazo/contracts";
-import { DEFAULT_NEW_BOT_AVATAR_SET, memberLimits, RunStatus } from "@rakazo/contracts";
+import type { BotTemplateListing, ListedBot, Space } from "@rakazo/contracts";
+import {
+  DEFAULT_NEW_BOT_AVATAR_SET,
+  FIRST_BOT_SPAWN_KEY,
+  memberLimits,
+  RunStatus,
+} from "@rakazo/contracts";
 import { accountDisplay, followStream, refreshQueriesAfterSignal } from "@rakazo/core";
 import { runStatusLabel } from "@rakazo/i18n/activity";
 import {
@@ -33,6 +38,7 @@ import {
   Archive,
   ArchiveRestore,
   History,
+  LayoutTemplate,
   LockKeyhole,
   MessageSquare,
   MoreHorizontal,
@@ -44,6 +50,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useBotTemplateCopy } from "../../../components/bot-templates/bot-template-copy";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { Notice } from "../../../components/Notice";
@@ -62,6 +69,7 @@ import { marketplaceEntry } from "./MarketplacePageLinks";
 
 type View = "all" | "shared" | "private" | "archived";
 type Action = "profile" | "history" | "assign" | "settings" | "archive" | "restore";
+type TemplateOrigin = { name: string; version: number; instructions: string };
 
 export function AgentManagementPage({ visit }: { visit?: MarketVisit }) {
   const { t } = useLingui();
@@ -122,12 +130,14 @@ function AgentRoster({
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const client = useQueryClient();
+  const templateCopy = useBotTemplateCopy();
   const board = useWorkspaceApps().some((app) => app.id === "board");
   const [view, setView] = useState<View>("all");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<"new" | "market" | { action: Action; id: string } | null>(
     visit?.bot ? { action: "profile", id: visit.bot } : visit ? "market" : null,
   );
+  const [templateOrigins, setTemplateOrigins] = useState<Record<string, TemplateOrigin>>({});
   const active = useQuery({ ...queries.bots.list.queryOptions(), refetchOnWindowFocus: "always" });
   const archived = useQuery({
     ...queries.bots.listArchived.queryOptions(),
@@ -204,27 +214,79 @@ function AgentRoster({
   const past = (archived.data ?? []).filter((bot) => bot.spaceId === space.id && bot.archivedAt);
   const selected = modal && typeof modal === "object" ? modal : null;
   const target = selected && [...bots, ...past].find((bot) => bot.id === selected.id);
-  const modelLabel = (bot: ListedBot) => {
-    if (!policy.isSuccess) return t`Unverified`;
-    const provider = limits.model?.provider ?? bot.modelProvider ?? me.data?.defaultProvider;
-    const id = limits.model?.modelId ?? bot.modelId ?? me.data?.defaultModel;
-    const label = models.data?.find(
-      (model) => model.provider === provider && model.id === id,
-    )?.label;
-    return label || (id || !me.isSuccess || !models.isSuccess ? t`Unverified` : t`Space default`);
+  const cachedTemplates = client.getQueryData<BotTemplateListing[]>(
+    queries.bots.templates.queryKey(),
+  );
+  const resolveModel = (bot?: Pick<ListedBot, "modelProvider" | "modelId">) => {
+    if (!policy.isSuccess) {
+      return { model: t`Unverified`, modelSource: t`Policy unavailable` };
+    }
+    const botModel =
+      bot?.modelProvider && bot.modelId ? { provider: bot.modelProvider, id: bot.modelId } : null;
+    const defaultModel =
+      me.data?.defaultProvider && me.data?.defaultModel
+        ? { provider: me.data.defaultProvider, id: me.data.defaultModel }
+        : null;
+    const activeModel = limits.model
+      ? { provider: limits.model.provider, id: limits.model.modelId }
+      : (botModel ?? defaultModel);
+    const modelSource = limits.model
+      ? t`Locked by space`
+      : botModel
+        ? t`Agent override`
+        : t`Space default`;
+    if (!activeModel) {
+      return {
+        model: !me.isSuccess || !models.isSuccess ? t`Unverified` : t`Space default`,
+        modelSource,
+      };
+    }
+    const matched = models.data?.find(
+      (entry) => entry.provider === activeModel.provider && entry.id === activeModel.id,
+    );
+    if (matched) {
+      return { model: matched.label || matched.id, modelSource };
+    }
+    return {
+      model: me.isSuccess && models.isSuccess ? t`${activeModel.id} (Unverified)` : t`Unverified`,
+      modelSource,
+    };
+  };
+  const spaceModel = resolveModel();
+  const instructionSourceOf = (bot: ListedBot) => {
+    const cached = cachedTemplates?.find((item) => item.botId === bot.id);
+    const origin =
+      templateOrigins[bot.id] ??
+      (cached
+        ? {
+            name: templateCopy(cached).name,
+            version: cached.version,
+            instructions: cached.instructions,
+          }
+        : undefined);
+    const currentInstructions = bot.instructions?.trim() ?? "";
+    if (origin) {
+      if (!currentInstructions)
+        return t`Cleared (from template · ${origin.name} v${origin.version})`;
+      return currentInstructions === origin.instructions.trim()
+        ? t`Template · ${origin.name} (v${origin.version})`
+        : t`Customized from template · ${origin.name} (v${origin.version})`;
+    }
+    if (currentInstructions) {
+      if (bot.spawnKey === FIRST_BOT_SPAWN_KEY) return t`Default onboarding instructions`;
+      if (bot.parentBotId) return t`Custom instructions (child agent)`;
+      return t`Custom agent instructions`;
+    }
+    return t`Default system prompt`;
   };
   const details = (bot: ListedBot) => {
     const status = RunStatus.safeParse(bot.status);
+    const { model, modelSource } = resolveModel(bot);
     return {
       bot,
-      model: modelLabel(bot),
-      modelSource: !policy.isSuccess
-        ? t`Policy unavailable`
-        : limits.model
-          ? t`Locked by space`
-          : bot.modelId
-            ? t`Agent override`
-            : t`Space default`,
+      model,
+      modelSource,
+      instructionSource: instructionSourceOf(bot),
       owner: owners.get(bot.ownerId ?? "") ?? t`Unknown`,
       computer: bot.computerMode === "dedicated" ? t`Dedicated computer` : t`Team computer`,
       visibility: bot.conversationMode === "private" ? t`Private` : t`Shared`,
@@ -243,19 +305,30 @@ function AgentRoster({
     .filter((bot) => view === "all" || view === "archived" || view === bot.conversationMode)
     .map(details)
     .filter(
-      ({ bot, owner, model }) =>
+      ({ bot, owner, model, modelSource, visibility }) =>
         !query ||
-        [bot.name, bot.title, bot.description, owner, model].some((text) =>
+        [bot.name, bot.title, bot.description, owner, model, modelSource, visibility].some((text) =>
           text?.toLocaleLowerCase().includes(query),
         ),
     );
   const source = view === "archived" ? archived : active;
   const failures = [members, policy, models, me].filter((query) => query.isError);
-  const close = () => setModal(null);
+  const close = () => {
+    change.reset();
+    setModal(null);
+  };
   function show(bot: ListedBot, action: Action) {
+    change.reset();
     setModal({ id: bot.id, action });
   }
-  function configure(bot: ListedBot) {
+  function configure(bot: ListedBot, template?: BotTemplateListing) {
+    if (template) {
+      const label = templateCopy(template).name;
+      setTemplateOrigins((current) => ({
+        ...current,
+        [bot.id]: { name: label, version: template.version, instructions: template.instructions },
+      }));
+    }
     if (bot.spaceId !== space.id) {
       close();
       toast.error(t`The agent belongs to another space.`);
@@ -290,6 +363,10 @@ function AgentRoster({
         </div>
         {canCreate ? (
           <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setModal("market")}>
+              <LayoutTemplate data-icon="inline-start" />
+              <Trans>Use template</Trans>
+            </Button>
             <Link
               className={buttonVariants({ variant: "secondary" })}
               to={marketplaceEntry("agents", "/app/board/settings/agents", space.id)}
@@ -430,7 +507,7 @@ function AgentRoster({
                       <span className="truncate">{model}</span>
                     </div>
                     <span className="block truncate text-label text-muted-foreground">
-                      {computer}
+                      {model === modelSource ? computer : `${modelSource} · ${computer}`}
                     </span>
                   </TableCell>
                   <TableCell className="hidden truncate @3xl:table-cell">{owner}</TableCell>
@@ -531,7 +608,11 @@ function AgentRoster({
           </TableBody>
         </Table>
       )}
-      {visit?.bot && selected?.id === visit.bot && active.isSuccess && !target ? (
+      {visit?.bot &&
+      selected?.id === visit.bot &&
+      active.isSuccess &&
+      archived.isSuccess &&
+      !target ? (
         <Notice tone="warning">
           <Trans>此 Agent 已不可用，请返回市场重新选择。</Trans>
         </Notice>
@@ -541,6 +622,8 @@ function AgentRoster({
           verifyingPolicy={policy.isFetching}
           visit={visit}
           spaceName={space.name}
+          effectiveModel={spaceModel.model}
+          modelSource={spaceModel.modelSource}
           onClose={close}
           onOpen={configure}
         />
@@ -586,6 +669,7 @@ function AgentRoster({
           board={board}
           onClose={close}
           onEdit={() => show(target, "settings")}
+          onRestore={target.archivedAt ? () => show(target, "restore") : undefined}
         />
       ) : null}
       {target &&
@@ -596,14 +680,17 @@ function AgentRoster({
           title={target.archivedAt ? t`Restore ${target.name}?` : t`Archive ${target.name}?`}
           description={
             target.archivedAt
-              ? t`Your recurring automations paused by archiving will resume. One-time automations stay off.`
-              : t`This agent leaves the active list. Its history is kept.`
+              ? t`This agent returns to the active list without creating duplicate tasks. Your recurring automations paused by archiving will resume. One-time automations stay off.`
+              : t`This agent leaves the active list and can no longer be assigned tasks. Active runs stop and automations pause, while history is kept.`
           }
           variant={target.archivedAt ? "default" : "destructive"}
           confirmLabel={target.archivedAt ? t`Restore` : t`Archive`}
+          error={change.error ? errorText(change.error, t`Could not update the agent`) : undefined}
           onCancel={close}
           busy={change.pending}
-          onConfirm={() => change.run({ id: target.id, restore: Boolean(target.archivedAt) })}
+          onConfirm={() => {
+            if (!change.pending) change.run({ id: target.id, restore: Boolean(target.archivedAt) });
+          }}
         />
       ) : null}
     </section>
