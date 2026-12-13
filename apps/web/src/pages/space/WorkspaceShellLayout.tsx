@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, OptionSelect } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Activity,
   Bot,
   CheckSquare,
   FileText,
@@ -85,6 +86,7 @@ export function WorkspaceShellLayout() {
         : []),
       { to: "/app/board/views", label: t`视图`, icon: Layers },
       { to: "/app/board/projects", label: t`专项`, icon: FolderKanban },
+      { to: "/app/board/inspections", label: t`组织巡检看板`, icon: Activity },
       { to: "/app/board/automations", label: t`Agent 自动化`, icon: Zap },
       { to: "/app/documents", label: t`文档库`, icon: FileText },
       { to: "/app/board/skills", label: t`技能与连接器`, icon: Wrench },

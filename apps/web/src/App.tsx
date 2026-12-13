@@ -148,6 +148,11 @@ const ViewsPage = lazyComponent(() =>
 const ProjectsPage = lazyComponent(() =>
   import("./pages/space/ProjectsPage").then((module) => module.ProjectsPage),
 );
+const OrgInspectionDashboardPage = lazyComponent(() =>
+  import("./pages/space/inspections/OrgInspectionDashboardPage").then(
+    (module) => module.OrgInspectionDashboardPage,
+  ),
+);
 const WorkspaceShellLayout = lazyComponent(() =>
   import("./pages/space/WorkspaceShellLayout").then((module) => module.WorkspaceShellLayout),
 );
@@ -624,6 +629,10 @@ function SessionApp() {
                         <Route path="/app/board/triage" element={<TriagePage />} />
                         <Route path="/app/board/views" element={<ViewsPage />} />
                         <Route path="/app/board/projects" element={<ProjectsPage />} />
+                        <Route
+                          path="/app/board/inspections"
+                          element={<OrgInspectionDashboardPage />}
+                        />
                         <Route path="/app/inbox" element={<InboxPage />} />
                         <Route path="/app/board/automations" element={<AutomationsPage />} />
                         <Route path="/app/board/people" element={<PeopleDirectoryPage />} />
