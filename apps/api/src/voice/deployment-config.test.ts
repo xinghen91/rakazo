@@ -52,7 +52,13 @@ function deps(override = false, cred: unknown = null) {
     secrets: { load: vi.fn() },
   } as unknown as VoiceDeps;
 }
-beforeEach(() => vi.mocked(remainingSpeechAllowance).mockResolvedValue(1000000n));
+beforeEach(() => {
+  vi.stubEnv("AGENT_RUNTIME", "scripted");
+  vi.mocked(remainingSpeechAllowance).mockResolvedValue(1000000n);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("deployment speech default", () => {
   it("is optional and rejects unsafe pricing without disclosing input", () => {

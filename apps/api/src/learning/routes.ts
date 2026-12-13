@@ -13,13 +13,14 @@ import { learningAutomation } from "./automation.js";
 import { learningReferences } from "./references.js";
 
 export function learningRoutes({ deps, authed }: RouterContext) {
-  const service = learningPolicies(deps.prisma, deps.env.learningPreviewKey);
+  const previewKey = deps.env?.learningPreviewKey;
+  const service = learningPolicies(deps.prisma, previewKey);
   const procedures = authed.learning;
   const actions = learningAssetActions(deps.prisma);
   const queries = createAssetQueries(deps.prisma);
   const catalog = learningAssetCatalog(deps.prisma);
   const automation = learningAutomation(deps);
-  const refs = learningReferences(deps.prisma, deps.env.learningPreviewKey);
+  const refs = learningReferences(deps.prisma, previewKey);
   async function selection(
     actor: Parameters<typeof service.get>[0],
     input: {

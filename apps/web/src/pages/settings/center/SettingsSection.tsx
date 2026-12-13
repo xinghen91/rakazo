@@ -18,7 +18,12 @@ export function SettingsSection({
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <SectionHeading as="h2" data-testid="settings-section-title" className="text-xl">
+          <SectionHeading
+            as="h2"
+            variant="heading"
+            data-testid="settings-section-title"
+            className="text-heading2"
+          >
             {title}
           </SectionHeading>
           {description ? (

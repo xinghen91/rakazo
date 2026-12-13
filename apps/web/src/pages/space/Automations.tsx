@@ -467,7 +467,7 @@ function AutomationRow({
             {routine.name}
           </span>
         </button>
-        <span className="w-28 shrink-0 truncate text-sm text-muted-foreground" dir="auto">
+        <span className="w-28 shrink-0 truncate text-body-sm text-muted-foreground" dir="auto">
           {botName || <Trans>Unknown agent</Trans>}
         </span>
         <span className="hidden min-w-0 flex-1 flex-wrap items-center gap-1 sm:flex">
@@ -481,10 +481,10 @@ function AutomationRow({
             </span>
           ))}
         </span>
-        <span className="hidden w-20 shrink-0 text-sm text-muted-foreground md:block">
+        <span className="hidden w-20 shrink-0 text-body-sm text-muted-foreground md:block">
           {routine.lastRunAt ? formatRelativeTime(routine.lastRunAt) : <Trans>Never</Trans>}
         </span>
-        <span className="hidden w-24 shrink-0 truncate text-sm text-muted-foreground lg:block">
+        <span className="hidden w-24 shrink-0 truncate text-body-sm text-muted-foreground lg:block">
           {next ? formatRelativeTime(next) : "—"}
         </span>
         <Switch
@@ -497,7 +497,7 @@ function AutomationRow({
       {expanded ? (
         <div className="border-t bg-surface px-3 py-2 sm:pl-11">
           {history.isPending ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body-sm text-muted-foreground">
               <Spinner aria-label={t`Loading…`} />
             </p>
           ) : history.isError ? (
@@ -505,7 +505,7 @@ function AutomationRow({
               <Trans>Could not load run history</Trans>
             </Notice>
           ) : runs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body-sm text-muted-foreground">
               <Trans>No runs yet</Trans>
             </p>
           ) : (
@@ -527,7 +527,7 @@ function RunRow({ run, locale }: { run: RoutineRun; locale: string }) {
   const chatTo = chatPath(run);
   const failed = run.status === "failed";
   return (
-    <li data-testid="automation-run-row" className="flex min-h-8 items-center gap-3 text-sm">
+    <li data-testid="automation-run-row" className="flex min-h-8 items-center gap-3 text-body-sm">
       <time dateTime={at} title={new Date(at).toLocaleString(locale)} className="w-32 shrink-0">
         {formatRoutineRunAt(run, locale)}
       </time>

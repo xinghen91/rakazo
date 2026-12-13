@@ -58,6 +58,10 @@ vi.mock("./components/call/CallLayout", async () => {
   const { Outlet } = await import("react-router-dom");
   return { CallLayout: () => <Outlet /> };
 });
+vi.mock("./pages/space/WorkspaceShellLayout", async () => {
+  const { Outlet } = await import("react-router-dom");
+  return { WorkspaceShellLayout: () => <Outlet /> };
+});
 vi.mock("./components/messages/markdown-link-prompt", () => ({
   MarkdownLinkPrompt: ({ children }: { children: ReactNode }) => children,
 }));
@@ -123,6 +127,7 @@ it("loads the board chunk only after bootstrap enables the route", async () => {
     capability.enabled = true;
     await act(async () => {
       root.render(render());
+      await flush();
       await flush();
     });
     expect(capability.boardLoaded).toHaveBeenCalledOnce();

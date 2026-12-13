@@ -528,7 +528,7 @@ export function SprintBurnupChart({ sprintId }: { sprintId: string }) {
             />
           ))}
         </g>
-        <g className="fill-muted-foreground text-[10px]">
+        <g className="fill-muted-foreground text-caption">
           {gridLines.map(({ share, value, top }) => (
             <text key={share} x={BURNUP_PADDING.left - 8} y={top + 4} textAnchor="end">
               {value}
@@ -538,7 +538,7 @@ export function SprintBurnupChart({ sprintId }: { sprintId: string }) {
         <path d={idealLine} fill="none" strokeDasharray="4 4" className="stroke-muted-foreground" />
         <path d={totalLine} fill="none" strokeWidth={1.5} className="stroke-muted-foreground" />
         <path d={completedLine} fill="none" strokeWidth={2} className="stroke-primary" />
-        <g className="fill-muted-foreground text-[10px]">
+        <g className="fill-muted-foreground text-caption">
           {labelIndexes.map((index) => (
             <text
               key={index}

@@ -156,11 +156,11 @@ export function OrgTaskStatusTab() {
                               <Trans>Default</Trans>
                             </Badge>
                           ) : null}
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-label text-muted-foreground">
                             {t`${row.typeUsageCount} types`}
                           </span>
                           {row.description ? (
-                            <span className="basis-full truncate text-xs text-muted-foreground">
+                            <span className="basis-full truncate text-label text-muted-foreground">
                               {row.description}
                             </span>
                           ) : null}

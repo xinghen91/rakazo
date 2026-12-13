@@ -395,7 +395,7 @@ function AgentEntryList({
               ) : null}
               {entry.kind === "agent" ? (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5 text-caption text-muted-foreground">
-                  <span className="truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                  <span className="truncate rounded bg-muted px-1.5 py-0.5 font-mono text-caption">
                     {entry.modelLabel || t`工作空间默认模型`}
                   </span>
                   <span>{t`${entry.skillsCount} 项技能`}</span>

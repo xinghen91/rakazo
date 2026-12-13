@@ -48,12 +48,22 @@ export function isSkipped(plan: TablePlan): plan is SkippedTable {
 
 const IN_SPACES = `"spaceId" = ANY($1)`;
 const OWN = `"userId" = ANY($2)`;
+const IN_ORGANIZATIONS = `"organizationId" = ANY($3)`;
 const bySpace = { space: IN_SPACES } as const;
+const byOrganization = { organization: IN_ORGANIZATIONS } as const;
 const byUser = { user: OWN } as const;
 const SPACE_BOTS = `SELECT b.id FROM bots b WHERE b."spaceId" = ANY($1)`;
 const SPACE_THREADS = `SELECT th.id FROM threads th WHERE th."spaceId" = ANY($1)`;
 const SPACE_COMPUTERS = `SELECT c.id FROM computers c WHERE c."spaceId" = ANY($1)`;
 const SPACE_PAGES = `SELECT p.id FROM pages p WHERE p."spaceId" = ANY($1)`;
+const SPACE_TICKET_PLANS = `SELECT tp.id FROM ticket_plans tp WHERE tp."spaceId" = ANY($1)`;
+const SPACE_TICKET_WORKFLOWS = `SELECT tw.id FROM ticket_workflows tw WHERE tw."spaceId" = ANY($1)`;
+const SPACE_LEARNING_PUBLICATIONS = `SELECT lp.id FROM learning_publications lp WHERE lp."spaceId" = ANY($1)`;
+/** Git settings and repositories owned by an organization, a Space, or a bot in a Space. */
+const BY_GIT_OWNER = {
+  organization: `"ownerType" = 'organization' AND "ownerId" = ANY($3)`,
+  space: `("ownerType" = 'space' AND "ownerId" = ANY($1)) OR ("ownerType" = 'bot' AND "ownerId" IN (${SPACE_BOTS}))`,
+} as const;
 /** Plugins, servers and skills homed in a Space, shared with an organization, or a member's own. */
 const SHARED_ITEM = {
   space: IN_SPACES,
@@ -92,6 +102,7 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   user_voice_preferences: byUser,
   user_action_approval_rules: byUser,
   user_action_auto_review_preferences: byUser,
+  user_workspace_settings: byUser,
   spending_limits: byUser,
   payment_wallets: {
     user: OWN,
@@ -108,6 +119,16 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   organization_login_grants: {
     space: `"botId" IN (${SPACE_BOTS})`,
   },
+  label_groups: byOrganization,
+  task_labels: {
+    space: IN_SPACES,
+    organization: `"spaceId" IS NULL AND ${IN_ORGANIZATIONS}`,
+  },
+  task_statuses: byOrganization,
+  custom_fields: byOrganization,
+  task_link_types: byOrganization,
+  git_settings: BY_GIT_OWNER,
+  git_repositories: BY_GIT_OWNER,
   secrets: {
     ...SHARED_ITEM,
     user: `(${SHARED_ITEM.user}) OR id = ANY($4)`,
@@ -133,6 +154,8 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   notification_preferences: bySpace,
   space_memory_configs: bySpace,
   space_policies: bySpace,
+  space_task_settings: bySpace,
+  inbox_items: bySpace,
 
   // Bots, chats and work
   bots: bySpace,
@@ -175,11 +198,22 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   scratchpad_items: bySpace,
   taught_skills: bySpace,
   agent_imports: bySpace,
+  coordination_drafts: bySpace,
   boards: bySpace,
   board_views: bySpace,
   shared_board_views: bySpace,
   ticket_plans: bySpace,
+  project_spaces: {
+    space: `${IN_SPACES} AND "projectId" IN (${SPACE_TICKET_PLANS})`,
+    leaves: `(${IN_SPACES}) <> ("projectId" IN (${SPACE_TICKET_PLANS}))`,
+  },
   ticket_workflows: bySpace,
+  task_status_types: {
+    space: `"taskTypeId" IN (${SPACE_TICKET_WORKFLOWS})`,
+  },
+  custom_field_types: {
+    space: `"taskTypeId" IN (${SPACE_TICKET_WORKFLOWS})`,
+  },
   ticket_conversations: bySpace,
   tickets: bySpace,
   ticket_comments: bySpace,
@@ -187,6 +221,8 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   ticket_links: {
     space: `"boardId" IN (SELECT id FROM boards WHERE "spaceId" = ANY($1))`,
   },
+  ticket_events: bySpace,
+  crew_evaluations: bySpace,
   external_conversations: bySpace,
   external_messages: {
     space: `"externalConversationId" IN (SELECT e.id FROM external_conversations e WHERE e."spaceId" = ANY($1))`,
@@ -231,6 +267,24 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
     space: `"commentId" IN (SELECT pc.id FROM page_comments pc WHERE pc."pageId" IN (${SPACE_PAGES}))`,
   },
 
+  // Learning
+  learning_policies: bySpace,
+  learning_cursors: bySpace,
+  learning_compilation_queue: bySpace,
+  learning_changes: bySpace,
+  learning_sources: bySpace,
+  learning_assets: bySpace,
+  learning_asset_revisions: bySpace,
+  learning_asset_evidence: bySpace,
+  learning_asset_dependencies: bySpace,
+  learning_asset_editions: bySpace,
+  learning_asset_reviews: bySpace,
+  learning_publications: bySpace,
+  learning_asset_bindings: {
+    space: `${IN_SPACES} AND "publicationId" IN (${SPACE_LEARNING_PUBLICATIONS})`,
+    leaves: `(${IN_SPACES}) <> ("publicationId" IN (${SPACE_LEARNING_PUBLICATIONS}))`,
+  },
+
   // Computers
   computers: bySpace,
   computer_updates: { space: `"computerId" IN (${SPACE_COMPUTERS})` },
@@ -246,12 +300,19 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   capability_install_spaces: {
     space: `${IN_SPACES} AND "installId" IN (${sharedItemIds("capability_installs")})`,
   },
+  skill_install_receipts: bySpace,
   mcp_servers: SHARED_ITEM,
   mcp_server_spaces: {
     space: `${IN_SPACES} AND "serverId" IN (${sharedItemIds("mcp_servers")})`,
   },
   agent_skills: SHARED_ITEM,
   agent_skill_spaces: {
+    space: `${IN_SPACES} AND "skillId" IN (${sharedItemIds("agent_skills")})`,
+  },
+  agent_skill_policies: {
+    space: `${IN_SPACES} AND "skillId" IN (${sharedItemIds("agent_skills")})`,
+  },
+  bot_skill_bindings: {
     space: `${IN_SPACES} AND "skillId" IN (${sharedItemIds("agent_skills")})`,
   },
   agent_secrets: bySpace,

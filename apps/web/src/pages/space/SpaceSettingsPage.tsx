@@ -143,7 +143,7 @@ function SpaceTasksSection({ spaceId }: { spaceId: string }) {
             label={workflow.name}
             description={workflow.stages.map((stage) => stage.name).join(" → ")}
             control={
-              <span className="text-xs text-muted-foreground">
+              <span className="text-label text-muted-foreground">
                 {t`${workflow.stages.length} statuses`}
               </span>
             }

@@ -120,8 +120,11 @@ it("keeps instruction history out of the roster and returns it on the single-bot
 
   const bot = await call<Bot>("bots/get", { botId: bots[0]!.id });
   expect(bot.instructionHistory).toEqual(instructionHistory);
-  expect(findMany).toHaveBeenLastCalledWith(
-    expect.objectContaining({ where: expect.objectContaining({ id: bot.id }) }),
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      omit: { instructionHistory: false },
+      where: expect.objectContaining({ id: bot.id }),
+    }),
   );
 });
 

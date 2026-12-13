@@ -1034,7 +1034,7 @@ msgstr "本月用量已用 {used}%"
 #. placeholder {0}: value === 1 ? "" : "s"
 #: apps/web/src/pages/space/TicketCrewEvaluation.tsx
 msgid "{value} star{0}"
-msgstr "{value} 星"
+msgstr "{value} 星{0}"
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 msgid "{variable} is reserved. Choose another name."

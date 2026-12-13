@@ -352,19 +352,21 @@ export function ProjectsPage() {
                   <p className="text-caption text-muted-foreground">
                     <Trans>已完成任务</Trans>
                   </p>
-                  <p className="mt-1 text-xl font-semibold">{activeProject.completed}</p>
+                  <p className="mt-1 text-heading2 font-semibold">{activeProject.completed}</p>
                 </div>
                 <div className="rk-surface-card p-3.5">
                   <p className="text-caption text-muted-foreground">
                     <Trans>任务总数</Trans>
                   </p>
-                  <p className="mt-1 text-xl font-semibold">{activeProject.tickets}</p>
+                  <p className="mt-1 text-heading2 font-semibold">{activeProject.tickets}</p>
                 </div>
                 <div className="rk-surface-card p-3.5">
                   <p className="text-caption text-muted-foreground">
                     <Trans>关联空间</Trans>
                   </p>
-                  <p className="mt-1 text-xl font-semibold">{activeProject.spaces.length || 1}</p>
+                  <p className="mt-1 text-heading2 font-semibold">
+                    {activeProject.spaces.length || 1}
+                  </p>
                 </div>
               </div>
 

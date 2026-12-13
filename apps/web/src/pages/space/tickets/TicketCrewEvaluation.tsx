@@ -98,7 +98,7 @@ export function TicketCrewEvaluation({
                   type="button"
                   aria-pressed={rating === value}
                   aria-label={t`${value} star${value === 1 ? "" : "s"}`}
-                  className="p-1 text-lg leading-none transition-colors hover:text-foreground"
+                  className="p-1 text-heading3 leading-none transition-colors hover:text-foreground"
                   style={{ color: value <= rating ? "var(--warning)" : "var(--muted-foreground)" }}
                   onClick={() => setRating(value)}
                 >

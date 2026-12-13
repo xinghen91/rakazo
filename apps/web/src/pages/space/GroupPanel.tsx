@@ -449,7 +449,7 @@ function GroupEditor({
         >
           <span>
             <Trans>Share the task directory</Trans>
-            <span className="mt-0.5 block text-xs text-muted-foreground">
+            <span className="mt-0.5 block text-label text-muted-foreground">
               <Trans>
                 Members on one machine share the task's directory and its local changes.
               </Trans>

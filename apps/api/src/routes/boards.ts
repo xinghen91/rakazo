@@ -109,7 +109,7 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
   const assignmentDeps = {
     ...ticketDeps,
     jobs: deps.jobs,
-    deploymentLabs: deps.env.deploymentLabs,
+    deploymentLabs: deps.env?.deploymentLabs,
   };
   const ticketUpdateDeps: Parameters<typeof updateTicket>[0] = {
     ...assignmentDeps,

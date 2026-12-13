@@ -133,12 +133,16 @@ function mount(initialEntry = "/app/collections/col-1") {
   };
 }
 
-function openListMenu(container: HTMLElement) {
-  const trigger = container.querySelector(
-    'button[aria-label="List options"]',
-  ) as HTMLButtonElement | null;
-  expect(trigger).toBeTruthy();
-  act(() => trigger!.click());
+async function openListMenu(container: HTMLElement) {
+  const trigger = await vi.waitFor(async () => {
+    await act(flush);
+    const button = container.querySelector(
+      'button[aria-label="List options"]',
+    ) as HTMLButtonElement | null;
+    expect(button).toBeTruthy();
+    return button!;
+  });
+  act(() => trigger.click());
 }
 
 beforeEach(() => {
@@ -164,9 +168,8 @@ beforeEach(() => {
 
 it("deletes a CRM list after confirmation and redirects to the CRM index", async () => {
   const view = mount();
-  await act(flush);
 
-  openListMenu(view.container);
+  await openListMenu(view.container);
   const deleteItem = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((el) =>
     el.textContent?.includes("Delete list"),
   ) as HTMLElement | undefined;
@@ -201,9 +204,8 @@ it("does not redirect away when the user switches lists while a delete is in fli
   api.collections.archive.mockReturnValue(pendingArchive.promise);
 
   const view = mount("/app/collections/col-1");
-  await act(flush);
 
-  openListMenu(view.container);
+  await openListMenu(view.container);
   const deleteItem = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((el) =>
     el.textContent?.includes("Delete list"),
   ) as HTMLElement | undefined;
@@ -229,10 +231,8 @@ it("does not redirect away when the user switches lists while a delete is in fli
 it("omits Delete list from the menu for the system Calendar collection", async () => {
   api.collections.list.mockResolvedValue([calendarCollection]);
   const view = mount("/app/collections/col-cal");
-  await act(flush);
-  await act(flush);
 
-  openListMenu(view.container);
+  await openListMenu(view.container);
   const menuItems = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map(
     (el) => el.textContent?.trim() ?? "",
   );
@@ -243,16 +243,17 @@ it("omits Delete list from the menu for the system Calendar collection", async (
 
 it("deletes a CRM record from the record detail sheet after confirmation", async () => {
   const view = mount();
-  await act(flush);
-  await act(flush);
-
-  const card = Array.from(view.container.querySelectorAll("button")).find((el) =>
-    el.textContent?.includes("Follow up with Acme"),
-  );
-  expect(card).toBeTruthy();
+  const card = await vi.waitFor(async () => {
+    await act(flush);
+    const button = Array.from(view.container.querySelectorAll("button")).find((el) =>
+      el.textContent?.includes("Follow up with Acme"),
+    );
+    expect(button).toBeTruthy();
+    return button!;
+  });
 
   await act(async () => {
-    card!.click();
+    card.click();
     await flush();
   });
 

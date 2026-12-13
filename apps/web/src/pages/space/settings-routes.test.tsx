@@ -468,7 +468,7 @@ it("confirms the shared board before starting and uses control revisions for sub
   expect(host.textContent).toContain("PO-12 拟定清单");
   expect(host.textContent).toContain("采购助手");
   expect(host.textContent).toContain("待验收");
-  expect(host.textContent).toContain("缺少所需能力");
+  expect(host.textContent).toContain("能力授权不足或已撤销，已阻断派工");
   expect(host.textContent).not.toContain("hidden-");
   await explain("暂停调度", "确认暂停");
   expect(action("重新派发未分配节点")).toBeNull();
@@ -768,13 +768,13 @@ it("ignores a late start after leaving the plan and switching spaces", async () 
 });
 
 it.each([
-  ["ticket_get", "无法读取工单"],
-  ["ticket_comment", "无法回报工单结果"],
-  ["due_elapsed", "已超过交付期限"],
-  ["due_unresolved", "交付时间不明确"],
+  ["ticket_get", "撤权阻断", "工单读取权限已禁用"],
+  ["ticket_comment", "撤权阻断", "工单回报权限已禁用"],
+  ["due_elapsed", "未分配", "已超过交付期限"],
+  ["due_unresolved", "未分配", "交付时间不明确"],
 ])(
   "explains a disabled %s on the affected node without displaying the tool key",
-  async (reason, message) => {
+  async (reason, status, message) => {
     const host = await savedPlan(
       () => ({
         ...draft,
@@ -785,7 +785,7 @@ it.each([
       },
     );
     const row = [...host.querySelectorAll("main [data-slot=settings-row]")].find((item) =>
-      item.textContent?.includes("未分配"),
+      item.textContent?.includes(status),
     );
     expect(row?.textContent).toContain("核对金额");
     expect(row?.textContent).toContain(message);

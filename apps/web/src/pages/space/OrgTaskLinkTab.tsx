@@ -109,7 +109,9 @@ export function OrgTaskLinkTab() {
                   ) : null}
                 </div>
               </td>
-              <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{row.linkKey}</td>
+              <td className="px-3 py-2.5 font-mono text-label text-muted-foreground">
+                {row.linkKey}
+              </td>
               <td className="max-w-64 px-3 py-2.5 text-muted-foreground">
                 {row.outwardDescription}
               </td>

@@ -106,7 +106,7 @@ export function SettingsTable({
   return (
     <div className="mt-4 overflow-hidden rounded-lg border bg-card">
       <Table className="text-body-sm">
-        <TableHeader className="bg-surface text-xs text-muted-foreground">
+        <TableHeader className="bg-surface text-label text-muted-foreground">
           <TableRow>
             {headers.map((header, index) => (
               <TableHead key={index} className="px-3 py-2 font-medium first:pl-4 last:pr-4">

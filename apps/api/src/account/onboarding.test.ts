@@ -259,9 +259,14 @@ it("updates an accessible group thread and emits its normal update event", async
     chatGroup: {
       findFirst: vi.fn(async () => ({
         id: "group",
+        spaceId: actor.spaceId,
         name: "Team",
+        leaderBotId: "bot",
+        leaderConfirmed: false,
         thread: { id: "group-thread" },
-        members: ["bot", "peer"].map((id) => ({ bot: { id, name: id, runs: [] } })),
+        members: ["bot", "peer"].map((id) => ({
+          bot: { id, spaceId: actor.spaceId, archivedAt: null, name: id, runs: [] },
+        })),
       })),
     },
   });

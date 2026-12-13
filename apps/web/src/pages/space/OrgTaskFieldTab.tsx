@@ -125,13 +125,15 @@ export function OrgTaskFieldTab() {
               <td className="px-3 py-2.5 pl-4">
                 <span className="font-medium">{row.name}</span>
                 {row.description ? (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{row.description}</p>
+                  <p className="mt-0.5 truncate text-label text-muted-foreground">
+                    {row.description}
+                  </p>
                 ) : null}
               </td>
               <td className="px-3 py-2.5">
                 <Badge variant="outline">{fieldKindLabel(t, row.kind)}</Badge>
               </td>
-              <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{row.key}</td>
+              <td className="px-3 py-2.5 font-mono text-label text-muted-foreground">{row.key}</td>
               <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
                 {t`${row.typeUsageCount} types`}
               </td>
