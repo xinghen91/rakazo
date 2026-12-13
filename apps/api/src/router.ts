@@ -61,6 +61,7 @@ import type { VoiceDeps } from "./calls/voice.js";
 import type { CoordinationPlanner } from "./coordination/planner.js";
 import { coordinationRoutes } from "./coordination/routes.js";
 import type { AppEnv } from "./env.js";
+import { inspectionRoutes } from "./inspections/routes.js";
 import { learningRoutes } from "./learning/routes.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
 import type { createMeetingAnswers } from "./meetings/meeting-answers.js";
@@ -268,6 +269,7 @@ export function createRouter(deps: RouterDeps) {
     ...routinesRoutes(ctx),
     ...coordinationRoutes(ctx),
     ...learningRoutes(ctx),
+    ...inspectionRoutes(ctx),
     ...boardsRoutes(ctx),
     ...capabilitiesRoutes(ctx),
     ...mcpRoutes(ctx),
