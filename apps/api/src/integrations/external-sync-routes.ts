@@ -16,6 +16,7 @@ import {
   organizationRole,
 } from "@rakazo/db";
 import type { RouterContext } from "../routes/context.js";
+import { createPrismaExternalSyncRepository } from "./external-sync-prisma-repository.js";
 
 type ExternalSyncAuthed =
   RouterContext["authed"]["learning"]["get"] extends ProcedureImplementer<
@@ -41,6 +42,16 @@ type ExternalSyncRoutesOptions = {
   wecomTransport?: WeComTransport;
   now?: () => string;
 };
+
+function hasExternalSyncChannelDelegate(prisma: PrismaClient | undefined): prisma is PrismaClient {
+  return (
+    typeof prisma === "object" &&
+    prisma !== null &&
+    "externalSyncChannel" in prisma &&
+    typeof prisma.externalSyncChannel === "object" &&
+    prisma.externalSyncChannel !== null
+  );
+}
 
 function requireTenantScope(actor: Pick<Actor, "spaceId" | "userId">): void {
   const current = currentDbContext();
@@ -115,20 +126,31 @@ export function externalSyncRoutes(
   { deps, authed }: RouterContext,
   options: ExternalSyncRoutesOptions = {},
 ) {
-  const engineOptions: ExternalChannelSyncEngineOptions = {
-    repository: options.repository,
-    gitlabTransport: options.gitlabTransport,
-    wecomTransport: options.wecomTransport,
-    now: options.now,
+  let cachedEngine: ReturnType<typeof createExternalChannelSyncEngine> | undefined;
+  const getEngine = () => {
+    if (!cachedEngine) {
+      const repository =
+        options.repository ??
+        (hasExternalSyncChannelDelegate(deps.prisma)
+          ? createPrismaExternalSyncRepository(deps.prisma, deps.secrets)
+          : undefined);
+      const engineOptions: ExternalChannelSyncEngineOptions = {
+        repository,
+        gitlabTransport: options.gitlabTransport,
+        wecomTransport: options.wecomTransport,
+        now: options.now,
+      };
+      cachedEngine = createExternalChannelSyncEngine(engineOptions);
+    }
+    return cachedEngine;
   };
-  const engine = createExternalChannelSyncEngine(engineOptions);
   const procedures = (authed as RouterContext["authed"] & ExternalSyncAuthed).externalSync;
 
   return {
     externalSync: {
       listChannels: procedures.listChannels.handler(async ({ context, input }) => {
         const access = await resolveSpaceSyncAccess(deps.prisma, context.actor);
-        const channels = engine.listChannels(access.spaceId);
+        const channels = await getEngine().listChannels(access.spaceId);
         return input?.provider
           ? channels.filter((channel) => channel.provider === input.provider)
           : channels;
@@ -136,8 +158,9 @@ export function externalSyncRoutes(
 
       upsertChannel: procedures.upsertChannel.handler(async ({ context, input }) => {
         const access = await requireSyncManager(deps.prisma, context.actor);
+        const engine = getEngine();
         if (input.provider === "gitlab_issues") {
-          return engine.upsertChannel({
+          return await engine.upsertChannel({
             spaceId: access.spaceId,
             channelId: input.channelId,
             provider: "gitlab_issues",
@@ -147,7 +170,7 @@ export function externalSyncRoutes(
             credentials: input.credentials,
           });
         }
-        return engine.upsertChannel({
+        return await engine.upsertChannel({
           spaceId: access.spaceId,
           channelId: input.channelId,
           provider: "wecom",
@@ -160,12 +183,12 @@ export function externalSyncRoutes(
 
       disableChannel: procedures.disableChannel.handler(async ({ context, input }) => {
         const access = await requireSyncManager(deps.prisma, context.actor);
-        return engine.disableChannel(access.spaceId, input.channelId);
+        return await getEngine().disableChannel(access.spaceId, input.channelId);
       }),
 
       syncGitLabIssue: procedures.syncGitLabIssue.handler(async ({ context, input }) => {
         const access = await requireSyncManager(deps.prisma, context.actor);
-        return engine.syncGitLabOutbound({
+        return await getEngine().syncGitLabOutbound({
           spaceId: access.spaceId,
           channelId: input.channelId,
           deliveryId: input.deliveryId,
@@ -178,7 +201,7 @@ export function externalSyncRoutes(
 
       sendWeComNotice: procedures.sendWeComNotice.handler(async ({ context, input }) => {
         const access = await requireSyncManager(deps.prisma, context.actor);
-        return engine.sendWeComNotice({
+        return await getEngine().sendWeComNotice({
           spaceId: access.spaceId,
           channelId: input.channelId,
           deliveryId: input.deliveryId,
@@ -193,8 +216,9 @@ export function externalSyncRoutes(
 
       ingestInboundEvent: procedures.ingestInboundEvent.handler(async ({ context, input }) => {
         const access = await requireSyncManager(deps.prisma, context.actor);
+        const engine = getEngine();
         if (input.provider === "gitlab_issues") {
-          const result = engine.syncGitLabInbound({
+          const result = await engine.syncGitLabInbound({
             spaceId: access.spaceId,
             channelId: input.channelId,
             deliveryId: input.deliveryId,
@@ -204,7 +228,7 @@ export function externalSyncRoutes(
           });
           return { provider: "gitlab_issues" as const, ...result };
         }
-        const result = engine.ingestWeComInbound({
+        const result = await engine.ingestWeComInbound({
           spaceId: access.spaceId,
           channelId: input.channelId,
           deliveryId: input.deliveryId,
@@ -220,7 +244,7 @@ export function externalSyncRoutes(
 
       listReceipts: procedures.listReceipts.handler(async ({ context, input }) => {
         const access = await resolveSpaceSyncAccess(deps.prisma, context.actor);
-        return engine.listReceipts(access.spaceId, input);
+        return await getEngine().listReceipts(access.spaceId, input);
       }),
     },
   };

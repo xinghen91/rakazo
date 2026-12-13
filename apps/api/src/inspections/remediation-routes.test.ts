@@ -1,9 +1,13 @@
 import type { Actor, RpcInput, RpcOutput } from "@rakazo/contracts";
 import { InspectionError } from "@rakazo/core";
-import { describe, expect, it } from "vitest";
+import type { PrismaClient } from "@rakazo/db";
+import { describe, expect, it, vi } from "vitest";
 import type { RouterContext } from "../routes/context.js";
 import { createInMemoryInspectionRepository } from "./inspection-service.js";
-import { inspectionRemediationRoutes } from "./remediation-routes.js";
+import {
+  createPrismaRemediationTicketFactory,
+  inspectionRemediationRoutes,
+} from "./remediation-routes.js";
 import { createInMemoryRemediationRepository } from "./remediation-service.js";
 
 type SpaceRow = { id: string; organizationId: string; deletingAt: Date | null };
@@ -475,5 +479,100 @@ describe("inspectionRemediationRoutes", () => {
         reason: "Cross-org hijack",
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("creates real PostgreSQL tickets with sourceKey stamping and reuses existing tickets across restarts", async () => {
+    const tickets = new Map<
+      string,
+      {
+        id: string;
+        spaceId: string;
+        sourceKey: string | null;
+        sourceRef: string | null;
+        archivedAt: Date | null;
+      }
+    >();
+    let createdCount = 0;
+    const prisma = {
+      $transaction: vi.fn(),
+      ticket: {
+        findFirst: vi.fn(
+          async (args: { where: { spaceId: string; sourceKey: string; archivedAt: null } }) => {
+            for (const row of tickets.values()) {
+              if (
+                row.spaceId === args.where.spaceId &&
+                row.sourceKey === args.where.sourceKey &&
+                row.archivedAt === null
+              ) {
+                return { id: row.id };
+              }
+            }
+            return null;
+          },
+        ),
+        update: vi.fn(
+          async (args: {
+            where: { id: string };
+            data: { sourceKey: string; sourceRef: string };
+          }) => {
+            const row = tickets.get(args.where.id);
+            if (row) {
+              row.sourceKey = args.data.sourceKey;
+              row.sourceRef = args.data.sourceRef;
+            }
+            return row;
+          },
+        ),
+      },
+      spaceMember: {
+        findFirst: vi.fn(async (args: { where: { spaceId: string; userId?: string } }) => {
+          if (args.where.userId === "owner-1") return { userId: "owner-1" };
+          if (!args.where.userId) return { userId: "fallback-1" };
+          return null;
+        }),
+      },
+    } as unknown as PrismaClient;
+
+    const ticketCreator = vi.fn(async (_deps, input) => {
+      createdCount += 1;
+      const id = `tkt-real-${createdCount}`;
+      tickets.set(id, {
+        id,
+        spaceId: input.spaceId,
+        sourceKey: null,
+        sourceRef: null,
+        archivedAt: null,
+      });
+      return { ticket: { id } } as unknown as Awaited<
+        ReturnType<typeof import("@rakazo/adapters").createTicket>
+      >;
+    });
+
+    const factoryA = createPrismaRemediationTicketFactory(prisma, ticketCreator);
+    const factoryB = createPrismaRemediationTicketFactory(prisma, ticketCreator);
+    const ticketInput = {
+      organizationId: "org-1",
+      spaceId: "space-a",
+      sourceKey: "inspection:remediation:fp-1",
+      ownerId: "owner-1",
+      title: "逾期交付工单整改",
+      description: "请核查并提交整改证据",
+      dueAt: "2026-12-14T12:00:00.000Z",
+      fingerprint: "fp-1",
+      metricKey: "overdue_tickets",
+      metricVersion: 1,
+      credentialRef: "vault-ref:ticket",
+    };
+
+    const first = await factoryA(ticketInput);
+    expect(first.ticketId).toBe("tkt-real-1");
+    expect(ticketCreator).toHaveBeenCalledTimes(1);
+    expect(tickets.get("tkt-real-1")?.sourceKey).toBe("inspection:remediation:fp-1");
+    expect(tickets.get("tkt-real-1")?.sourceRef).toBe("overdue_tickets");
+
+    // Fresh factory instance (simulating API restart) reuses the persisted DB ticket by sourceKey.
+    const second = await factoryB(ticketInput);
+    expect(second.ticketId).toBe("tkt-real-1");
+    expect(ticketCreator).toHaveBeenCalledTimes(1);
   });
 });

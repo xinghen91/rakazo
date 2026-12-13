@@ -104,12 +104,12 @@ export function createExternalChannelSyncEngine(options: ExternalChannelSyncEngi
     return createReceiptId(prefix, deliveryId, receiptSequence);
   }
 
-  function requireChannel<P extends ExternalChannelProvider>(
+  async function requireChannel<P extends ExternalChannelProvider>(
     spaceId: string,
     channelId: string,
     provider: P,
-  ): Extract<StoredExternalChannel, { provider: P }> {
-    const found = repository.getChannel(spaceId, channelId);
+  ): Promise<Extract<StoredExternalChannel, { provider: P }>> {
+    const found = await repository.getChannel(spaceId, channelId);
     if (!found) {
       throw new ClientError(
         "NOT_FOUND",
@@ -140,20 +140,20 @@ export function createExternalChannelSyncEngine(options: ExternalChannelSyncEngi
   return {
     repository,
 
-    listChannels(spaceId: string): PublicExternalChannel[] {
-      return repository.listChannels(spaceId).map(toPublicExternalChannel);
+    async listChannels(spaceId: string): Promise<PublicExternalChannel[]> {
+      return (await repository.listChannels(spaceId)).map(toPublicExternalChannel);
     },
 
-    listReceipts(
+    async listReceipts(
       spaceId: string,
       filter?: Parameters<ExternalChannelSyncRepository["listReceipts"]>[1],
-    ): ExternalSyncReceipt[] {
-      return repository.listReceipts(spaceId, filter);
+    ): Promise<ExternalSyncReceipt[]> {
+      return await repository.listReceipts(spaceId, filter);
     },
 
-    upsertChannel(input: UpsertExternalChannelCommand): PublicExternalChannel {
+    async upsertChannel(input: UpsertExternalChannelCommand): Promise<PublicExternalChannel> {
       const timestamp = now();
-      const existing = repository.getChannel(input.spaceId, input.channelId);
+      const existing = await repository.getChannel(input.spaceId, input.channelId);
       if (existing && existing.provider !== input.provider) {
         throw new ClientError(
           "CONFLICT",
@@ -204,7 +204,7 @@ export function createExternalChannelSyncEngine(options: ExternalChannelSyncEngi
           createdAt: existing?.createdAt ?? timestamp,
           updatedAt: timestamp,
         };
-        return toPublicExternalChannel(repository.saveChannel(stored));
+        return toPublicExternalChannel(await repository.saveChannel(stored));
       }
 
       const prevCreds = existing?.provider === "wecom" ? existing.credentials : {};
@@ -258,11 +258,11 @@ export function createExternalChannelSyncEngine(options: ExternalChannelSyncEngi
         createdAt: existing?.createdAt ?? timestamp,
         updatedAt: timestamp,
       };
-      return toPublicExternalChannel(repository.saveChannel(stored));
+      return toPublicExternalChannel(await repository.saveChannel(stored));
     },
 
-    disableChannel(spaceId: string, channelId: string): PublicExternalChannel {
-      const existing = repository.getChannel(spaceId, channelId);
+    async disableChannel(spaceId: string, channelId: string): Promise<PublicExternalChannel> {
+      const existing = await repository.getChannel(spaceId, channelId);
       if (!existing) {
         throw new ClientError(
           "NOT_FOUND",
@@ -277,7 +277,7 @@ export function createExternalChannelSyncEngine(options: ExternalChannelSyncEngi
         disabledAt: existing.disabledAt ?? timestamp,
         updatedAt: timestamp,
       };
-      return toPublicExternalChannel(repository.saveChannel(updated));
+      return toPublicExternalChannel(await repository.saveChannel(updated));
     },
 
     ...gitlabHandlers,

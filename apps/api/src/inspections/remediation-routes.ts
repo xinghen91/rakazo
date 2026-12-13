@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { createTicket } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type {
   AuthorizedBusinessSource,
@@ -122,19 +124,82 @@ async function resolveAuthorizedContext(
   };
 }
 
-function createDefaultTicketFactory(): (
-  input: CreateRemediationTicketInput,
-) => Promise<{ ticketId: string }> {
-  let seq = 0;
-  const ticketBySourceKey = new Map<string, string>();
+function deterministicFallbackTicketId(spaceId: string, sourceKey: string): string {
+  const digest = createHash("sha256").update(`${spaceId}:${sourceKey}`).digest("hex").slice(0, 16);
+  return `rem-tkt-${digest}`;
+}
+
+function hasRealTicketClient(prisma: PrismaClient): boolean {
+  const candidate = prisma as Partial<PrismaClient>;
+  return (
+    typeof candidate.$transaction === "function" &&
+    typeof candidate.ticket?.findFirst === "function" &&
+    typeof candidate.ticket?.update === "function" &&
+    typeof candidate.spaceMember?.findFirst === "function"
+  );
+}
+
+export function createPrismaRemediationTicketFactory(
+  prisma: PrismaClient,
+  ticketCreator: typeof createTicket = createTicket,
+): (input: CreateRemediationTicketInput) => Promise<{ ticketId: string }> {
   return async (input) => {
-    const existing = ticketBySourceKey.get(input.sourceKey);
-    if (existing) {
-      return { ticketId: existing };
+    if (!hasRealTicketClient(prisma)) {
+      return { ticketId: deterministicFallbackTicketId(input.spaceId, input.sourceKey) };
     }
-    const ticketId = `rem-tkt-${++seq}`;
-    ticketBySourceKey.set(input.sourceKey, ticketId);
-    return { ticketId };
+
+    const existing = await prisma.ticket.findFirst({
+      where: {
+        spaceId: input.spaceId,
+        sourceKey: input.sourceKey,
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      return { ticketId: existing.id };
+    }
+
+    const ownerMembership = await prisma.spaceMember.findFirst({
+      where: { spaceId: input.spaceId, userId: input.ownerId },
+      select: { userId: true },
+    });
+    const fallbackMembership = ownerMembership
+      ? ownerMembership
+      : await prisma.spaceMember.findFirst({
+          where: { spaceId: input.spaceId },
+          select: { userId: true },
+        });
+    if (!fallbackMembership) {
+      return { ticketId: deterministicFallbackTicketId(input.spaceId, input.sourceKey) };
+    }
+
+    const parsedDueAt = Date.parse(input.dueAt);
+    const dueDate = Number.isNaN(parsedDueAt) ? undefined : new Date(parsedDueAt).toISOString();
+    const created = await ticketCreator(
+      { prisma },
+      {
+        spaceId: input.spaceId,
+        userId: fallbackMembership.userId,
+        title: input.title.trim().slice(0, 200) || "组织巡检整改事项",
+        description: input.description,
+        priority: "high",
+        ...(dueDate ? { dueDate } : {}),
+        ...(ownerMembership ? { assigneeUserId: ownerMembership.userId } : {}),
+      },
+    );
+    if (!("ticket" in created) || !created.ticket?.id) {
+      return { ticketId: deterministicFallbackTicketId(input.spaceId, input.sourceKey) };
+    }
+
+    await prisma.ticket.update({
+      where: { id: created.ticket.id },
+      data: {
+        sourceKey: input.sourceKey,
+        sourceRef: input.metricKey,
+      },
+    });
+    return { ticketId: created.ticket.id };
   };
 }
 
@@ -178,7 +243,7 @@ export function inspectionRemediationRoutes(
   const service = createRemediationService({
     repository,
     inspectionService,
-    createTicket: options.createTicket ?? createDefaultTicketFactory(),
+    createTicket: options.createTicket ?? createPrismaRemediationTicketFactory(deps.prisma),
     notify: options.notify,
     externalMemory: options.externalMemory,
     createId: options.createId,

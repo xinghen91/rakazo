@@ -11,6 +11,11 @@ import {
   organizationRole,
 } from "@rakazo/db";
 import type { RouterContext } from "../routes/context.js";
+import type { LearningEvolutionRepository } from "./evolution-prisma-repository.js";
+import {
+  createPrismaLearningEvolutionRepository,
+  hasLearningEvolutionDelegates,
+} from "./evolution-prisma-repository.js";
 import type { FeedbackSubmissionCaller } from "./evolution-service.js";
 import { learningEvolutionService } from "./evolution-service.js";
 
@@ -35,6 +40,10 @@ type SpaceEvolutionAccess = {
   organizationId: string;
   isManager: boolean;
 };
+
+interface LearningEvolutionRoutesOptions {
+  repository?: LearningEvolutionRepository;
+}
 
 const MANAGER_FEEDBACK_SOURCES: readonly FeedbackSourceKind[] = [
   "conversation",
@@ -141,9 +150,21 @@ function resolveFeedbackSubmissionIdentity(
   };
 }
 
-export function learningEvolutionRoutes({ deps, authed }: RouterContext) {
+export function learningEvolutionRoutes(
+  { deps, authed }: RouterContext,
+  options?: LearningEvolutionRoutesOptions,
+) {
   const service = learningEvolutionService();
   const procedures = (authed as RouterContext["authed"] & EvolutionAuthed).learningEvolution;
+  let cachedRepository: LearningEvolutionRepository | null | undefined = options?.repository;
+  function getRepository(): LearningEvolutionRepository | null {
+    if (cachedRepository === undefined) {
+      cachedRepository = hasLearningEvolutionDelegates(deps.prisma)
+        ? createPrismaLearningEvolutionRepository(deps.prisma)
+        : null;
+    }
+    return cachedRepository;
+  }
   return {
     learningEvolution: {
       recordOutcome: procedures.recordOutcome.handler(async ({ context, input }) => {
@@ -152,17 +173,45 @@ export function learningEvolutionRoutes({ deps, authed }: RouterContext) {
           context.actor,
           access,
         );
-        return service.recordFeedbackOutcomes({
+        const repository = getRepository();
+        const persistedEvents = repository
+          ? await repository.listOutcomes({
+              organizationId: access.organizationId,
+              spaceId: access.spaceId,
+            })
+          : [];
+        const existingEvents =
+          persistedEvents.length > 0
+            ? [...persistedEvents, ...(input.existingEvents ?? [])]
+            : input.existingEvents;
+        const result = service.recordFeedbackOutcomes({
           caller,
           authorizedSourceKinds,
           events: input.events,
-          existingEvents: input.existingEvents,
+          existingEvents,
           targetRevisionIds: input.targetRevisionIds,
         });
+        if (repository && result.acceptedEvents.length > 0) {
+          await repository.saveOutcomes({
+            organizationId: access.organizationId,
+            spaceId: access.spaceId,
+            events: result.acceptedEvents,
+          });
+        }
+        return result;
       }),
       propose: procedures.propose.handler(async ({ context, input }) => {
-        await requireEvolutionManager(deps.prisma, context.actor);
-        return service.buildEvolutionProposal(input);
+        const access = await requireEvolutionManager(deps.prisma, context.actor);
+        const result = service.buildEvolutionProposal(input);
+        const repository = getRepository();
+        if (repository && result.proposals.length > 0) {
+          await repository.saveProposals({
+            organizationId: access.organizationId,
+            spaceId: access.spaceId,
+            proposals: result.proposals,
+          });
+        }
+        return result;
       }),
       evaluateActivation: procedures.evaluateActivation.handler(async ({ context, input }) => {
         await requireEvolutionManager(deps.prisma, context.actor);

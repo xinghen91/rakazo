@@ -1,4 +1,5 @@
 import { createRouterClient, implement, ORPCError } from "@orpc/server";
+import type { SecretStore } from "@rakazo/adapter-kit";
 import type { Actor } from "@rakazo/contracts";
 import { externalSyncRpc } from "@rakazo/contracts";
 import type { GitLabRemoteIssue, GitLabSyncTransport, WeComTransport } from "@rakazo/core";
@@ -523,5 +524,307 @@ describe("externalSyncRoutes", () => {
     await expect(
       missingTenant.clientFor(spaceOwnerActor).externalSync.listReceipts(),
     ).rejects.toBeInstanceOf(IsolationError);
+  });
+
+  it("defaults to Prisma persistence with encrypted credentials when prisma delegates are available", async () => {
+    const dbState = {
+      channels: [] as Array<{
+        spaceId: string;
+        channelId: string;
+        provider: string;
+        enabled: boolean;
+        record: unknown;
+        ciphertext: string | null;
+        createdAt: Date;
+        updatedAt: Date;
+      }>,
+      links: [] as Array<{
+        id: string;
+        spaceId: string;
+        channelId: string;
+        ticketId: string;
+        externalId: string;
+        record: unknown;
+        createdAt: Date;
+        updatedAt: Date;
+      }>,
+      receipts: [] as Array<{
+        id: string;
+        spaceId: string;
+        channelId: string;
+        provider: string;
+        status: string;
+        dedupeKey: string;
+        record: unknown;
+        createdAt: Date;
+      }>,
+    };
+    let linkSeq = 0;
+    let secretSeq = 0;
+    const sealed = new Map<string, { recordId: string; plaintext: string }>();
+    const secrets = {
+      put: vi.fn<SecretStore["put"]>(async (plaintext, _context, options) => {
+        secretSeq += 1;
+        const recordId = options?.recordId ?? `sec-${secretSeq}`;
+        const ciphertext = `enc:${secretSeq}:${Buffer.from(recordId).toString("base64url")}`;
+        sealed.set(ciphertext, { recordId, plaintext });
+        return { id: recordId, ref: ciphertext, ciphertext };
+      }),
+      load: vi.fn<SecretStore["load"]>(async (ref, context) => {
+        const entry = sealed.get(ref);
+        const expectedId = typeof context === "string" ? context : context.recordId;
+        if (!entry || entry.recordId !== expectedId) {
+          throw new Error("Decryption failed");
+        }
+        return entry.plaintext;
+      }),
+    };
+
+    const prisma = {
+      spaceMember: {
+        findFirst: vi.fn(async () => ({
+          organizationId: "org-1",
+          role: "owner",
+          member: { role: "owner" },
+        })),
+      },
+      externalSyncChannel: {
+        findMany: async ({ where }: { where: { spaceId: string } }) =>
+          dbState.channels
+            .filter((row) => row.spaceId === where.spaceId)
+            .sort((a, b) => a.channelId.localeCompare(b.channelId))
+            .map((row) => structuredClone(row)),
+        findUnique: async ({
+          where,
+        }: {
+          where: { spaceId_channelId: { spaceId: string; channelId: string } };
+        }) => {
+          const match = dbState.channels.find(
+            (row) =>
+              row.spaceId === where.spaceId_channelId.spaceId &&
+              row.channelId === where.spaceId_channelId.channelId,
+          );
+          return match ? structuredClone(match) : null;
+        },
+        upsert: async ({
+          where,
+          create,
+          update,
+        }: {
+          where: { spaceId_channelId: { spaceId: string; channelId: string } };
+          create: (typeof dbState.channels)[number];
+          update: Partial<(typeof dbState.channels)[number]>;
+        }) => {
+          const existing = dbState.channels.find(
+            (row) =>
+              row.spaceId === where.spaceId_channelId.spaceId &&
+              row.channelId === where.spaceId_channelId.channelId,
+          );
+          if (existing) {
+            Object.assign(existing, structuredClone(update));
+            return structuredClone(existing);
+          }
+          const created = structuredClone(create);
+          dbState.channels.push(created);
+          return structuredClone(created);
+        },
+      },
+      externalSyncLink: {
+        findUnique: async ({
+          where,
+        }: {
+          where: {
+            spaceId_channelId_ticketId?: { spaceId: string; channelId: string; ticketId: string };
+            spaceId_channelId_externalId?: {
+              spaceId: string;
+              channelId: string;
+              externalId: string;
+            };
+          };
+        }) => {
+          const match = dbState.links.find((row) => {
+            if (where.spaceId_channelId_ticketId) {
+              return (
+                row.spaceId === where.spaceId_channelId_ticketId.spaceId &&
+                row.channelId === where.spaceId_channelId_ticketId.channelId &&
+                row.ticketId === where.spaceId_channelId_ticketId.ticketId
+              );
+            }
+            if (where.spaceId_channelId_externalId) {
+              return (
+                row.spaceId === where.spaceId_channelId_externalId.spaceId &&
+                row.channelId === where.spaceId_channelId_externalId.channelId &&
+                row.externalId === where.spaceId_channelId_externalId.externalId
+              );
+            }
+            return false;
+          });
+          return match ? structuredClone(match) : null;
+        },
+        create: async ({ data }: { data: Omit<(typeof dbState.links)[number], "id"> }) => {
+          linkSeq += 1;
+          const row = { id: `lnk-${linkSeq}`, ...structuredClone(data) };
+          dbState.links.push(row);
+          return structuredClone(row);
+        },
+        update: async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Partial<(typeof dbState.links)[number]>;
+        }) => {
+          const row = dbState.links.find((item) => item.id === where.id)!;
+          Object.assign(row, structuredClone(data));
+          return structuredClone(row);
+        },
+      },
+      externalSyncReceipt: {
+        findFirst: async ({
+          where,
+        }: {
+          where: { spaceId: string; dedupeKey: string; status?: { in: string[] } };
+        }) => {
+          const matches = dbState.receipts
+            .filter(
+              (row) =>
+                row.spaceId === where.spaceId &&
+                row.dedupeKey === where.dedupeKey &&
+                (!where.status?.in || where.status.in.includes(row.status)),
+            )
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          return matches[0] ? structuredClone(matches[0]) : null;
+        },
+        create: async ({ data }: { data: (typeof dbState.receipts)[number] }) => {
+          const row = structuredClone(data);
+          dbState.receipts.push(row);
+          return structuredClone(row);
+        },
+        findMany: async ({
+          where,
+          take,
+        }: {
+          where: { spaceId: string; channelId?: string; provider?: string; status?: string };
+          take?: number;
+        }) =>
+          dbState.receipts
+            .filter(
+              (row) =>
+                row.spaceId === where.spaceId &&
+                (!where.channelId || row.channelId === where.channelId) &&
+                (!where.provider || row.provider === where.provider) &&
+                (!where.status || row.status === where.status),
+            )
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+            .slice(0, take ?? 50)
+            .map((row) => structuredClone(row)),
+      },
+    } as unknown as PrismaClient;
+
+    const createIssue = vi.fn(
+      async ({
+        baseUrl,
+        projectId,
+        payload,
+      }: Parameters<GitLabSyncTransport["createIssue"]>[0]) => ({
+        externalId: "gl-db-1",
+        iid: 1,
+        webUrl: `${baseUrl}/${projectId}/-/issues/1`,
+        title: payload.title,
+        description: payload.description,
+        state: payload.state,
+        labels: [...payload.labels],
+        updatedAt: "2026-12-13T11:00:00.000Z",
+        version: 1,
+      }),
+    );
+    const gitlabTransport: GitLabSyncTransport = {
+      createIssue,
+      updateIssue: vi.fn(),
+    };
+
+    const buildClient = (clockIso: string) => {
+      const os = implement(externalSyncRpc).$context<{ actor: Actor | null }>();
+      const authed = os.use(async ({ context, next }) => {
+        if (!context.actor) throw new ORPCError("UNAUTHORIZED");
+        return asTenant(context.actor, () =>
+          next({ context: { ...context, actor: context.actor } }),
+        );
+      });
+      const router = os.router({
+        ...externalSyncRoutes(
+          {
+            deps: { prisma, secrets } as unknown as RouterDeps,
+            authed: authed as unknown as RouterContext["authed"],
+          } as unknown as RouterContext,
+          { gitlabTransport, now: () => clockIso },
+        ),
+      });
+      return createRouterClient(router, { context: { actor: spaceOwnerActor } });
+    };
+
+    const firstClient = buildClient("2026-12-13T11:00:00.000Z");
+    await firstClient.externalSync.upsertChannel({
+      channelId: "ch-db-gl",
+      provider: "gitlab_issues",
+      name: "Persisted GitLab",
+      config: { baseUrl: "https://gitlab.example.test", projectId: "ops/db" },
+      credentials: {
+        accessToken: "glpat-db-secret-token",
+        webhookSecret: "whsec-db-secret",
+      },
+    });
+
+    expect(dbState.channels).toHaveLength(1);
+    expect(JSON.stringify(dbState.channels[0]?.record)).not.toContain("glpat-db-secret-token");
+    expect(JSON.stringify(dbState.channels[0]?.record)).not.toContain("whsec-db-secret");
+    expect(dbState.channels[0]?.ciphertext).toBeTruthy();
+
+    // Fresh router instance against the same DB simulates server restart.
+    const restartedClient = buildClient("2026-12-13T11:01:00.000Z");
+    const listed = await restartedClient.externalSync.listChannels();
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.channelId).toBe("ch-db-gl");
+
+    const synced = await restartedClient.externalSync.syncGitLabIssue({
+      channelId: "ch-db-gl",
+      deliveryId: "db-out-1",
+      ticket: {
+        ticketId: "t-db-1",
+        title: "Persisted sync",
+        description: "Body",
+        status: "todo",
+        labels: [],
+        version: 1,
+        updatedAt: "2026-12-13T11:00:00.000Z",
+      },
+    });
+    expect(synced.status).toBe("succeeded");
+    expect(createIssue).toHaveBeenCalledWith(
+      expect.objectContaining({ accessToken: "glpat-db-secret-token" }),
+    );
+
+    const inbound = await restartedClient.externalSync.ingestInboundEvent({
+      provider: "gitlab_issues",
+      channelId: "ch-db-gl",
+      deliveryId: "db-in-1",
+      webhookToken: "whsec-db-secret",
+      issue: {
+        externalId: "gl-db-1",
+        iid: 1,
+        webUrl: "https://gitlab.example.test/ops/db/-/issues/1",
+        title: "Closed remotely",
+        description: "Done",
+        state: "closed",
+        labels: [],
+        version: 2,
+        updatedAt: "2026-12-13T11:02:00.000Z",
+      },
+    });
+    expect(inbound.status).toBe("succeeded");
+    expect(dbState.links).toHaveLength(1);
+    expect(await restartedClient.externalSync.listReceipts({ channelId: "ch-db-gl" })).toHaveLength(
+      2,
+    );
   });
 });

@@ -21,6 +21,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import type { RouterContext } from "../routes/context.js";
 import { asTenant } from "../routes/context.js";
+import type {
+  LearningEvolutionPrismaClient,
+  LearningEvolutionRepository,
+} from "./evolution-prisma-repository.js";
+import { createPrismaLearningEvolutionRepository } from "./evolution-prisma-repository.js";
 import { learningEvolutionRoutes } from "./evolution-routes.js";
 
 type MembershipRecord = {
@@ -201,6 +206,8 @@ function createHarness(options?: {
   memberships?: Record<string, MembershipRecord>;
   tenantActorOverride?: Actor | null;
   skipTenantScope?: boolean;
+  prismaEvolutionClient?: LearningEvolutionPrismaClient;
+  repository?: LearningEvolutionRepository;
 }) {
   const memberships: Record<string, MembershipRecord> = options?.memberships ?? {
     [`${spaceOwnerActor.spaceId}:${spaceOwnerActor.userId}`]: {
@@ -239,6 +246,7 @@ function createHarness(options?: {
   const deps = {
     prisma: {
       spaceMember: { findFirst },
+      ...(options?.prismaEvolutionClient ?? {}),
     } as unknown as PrismaClient,
   } as unknown as RouterDeps;
 
@@ -254,10 +262,13 @@ function createHarness(options?: {
   });
 
   const router = os.router({
-    ...learningEvolutionRoutes({
-      deps,
-      authed: authed as unknown as RouterContext["authed"],
-    } as unknown as RouterContext),
+    ...learningEvolutionRoutes(
+      {
+        deps,
+        authed: authed as unknown as RouterContext["authed"],
+      } as unknown as RouterContext,
+      options?.repository ? { repository: options.repository } : undefined,
+    ),
   });
 
   const clientFor = (actor: Actor | null) =>
@@ -740,5 +751,307 @@ describe("learningEvolutionRoutes", () => {
         } as never),
       ),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("persists outcomes and proposals via default Prisma injection, deduplicates replays across restarts without existingEvents, and isolates spaces", async () => {
+    type OutcomeRow = {
+      id: string;
+      organizationId: string;
+      spaceId: string;
+      eventKey: string;
+      assetRevisionId: string;
+      sourceKind: string;
+      record: unknown;
+      createdAt: Date;
+    };
+    type ProposalRow = {
+      id: string;
+      organizationId: string;
+      spaceId: string;
+      assetKey: string;
+      baselineRevisionId: string | null;
+      candidateRevisionId: string;
+      status: string;
+      record: unknown;
+      createdAt: Date;
+      updatedAt: Date;
+    };
+    const outcomes = new Map<string, OutcomeRow>();
+    const proposals = new Map<string, ProposalRow>();
+
+    const buildEvolutionPrisma = (): LearningEvolutionPrismaClient => {
+      const tx = {
+        learningEvolutionOutcome: {
+          async findMany({
+            where,
+          }: {
+            where: {
+              organizationId: string;
+              spaceId: string;
+              assetRevisionId?: { in: string[] };
+            };
+          }) {
+            const rows: OutcomeRow[] = [];
+            for (const row of outcomes.values()) {
+              if (row.organizationId !== where.organizationId || row.spaceId !== where.spaceId) {
+                continue;
+              }
+              if (
+                where.assetRevisionId?.in &&
+                !where.assetRevisionId.in.includes(row.assetRevisionId)
+              ) {
+                continue;
+              }
+              rows.push(structuredClone(row));
+            }
+            return rows.sort(
+              (left, right) =>
+                left.createdAt.getTime() - right.createdAt.getTime() ||
+                left.id.localeCompare(right.id),
+            );
+          },
+          async createMany({
+            data,
+            skipDuplicates,
+          }: {
+            data: Array<{
+              id: string;
+              organizationId: string;
+              spaceId: string;
+              eventKey: string;
+              assetRevisionId: string;
+              sourceKind: string;
+              record: unknown;
+              createdAt?: Date;
+            }>;
+            skipDuplicates?: boolean;
+          }) {
+            let count = 0;
+            for (const item of data) {
+              const key = JSON.stringify([item.spaceId, item.eventKey]);
+              if (outcomes.has(key)) {
+                if (skipDuplicates) continue;
+                throw new Error("Duplicate outcome");
+              }
+              outcomes.set(key, {
+                ...item,
+                record: structuredClone(item.record),
+                createdAt: item.createdAt ?? new Date(),
+              });
+              count += 1;
+            }
+            return { count };
+          },
+        },
+        learningEvolutionProposal: {
+          async findMany({
+            where,
+          }: {
+            where: { organizationId: string; spaceId: string; assetKey?: string };
+          }) {
+            const rows: ProposalRow[] = [];
+            for (const row of proposals.values()) {
+              if (row.organizationId !== where.organizationId || row.spaceId !== where.spaceId) {
+                continue;
+              }
+              if (where.assetKey && row.assetKey !== where.assetKey) continue;
+              rows.push(structuredClone(row));
+            }
+            return rows.sort(
+              (left, right) =>
+                right.updatedAt.getTime() - left.updatedAt.getTime() ||
+                left.id.localeCompare(right.id),
+            );
+          },
+          async upsert({
+            where,
+            create,
+            update,
+          }: {
+            where: {
+              spaceId_assetKey_candidateRevisionId: {
+                spaceId: string;
+                assetKey: string;
+                candidateRevisionId: string;
+              };
+            };
+            create: {
+              id: string;
+              organizationId: string;
+              spaceId: string;
+              assetKey: string;
+              baselineRevisionId: string | null;
+              candidateRevisionId: string;
+              status: string;
+              record: unknown;
+              createdAt?: Date;
+              updatedAt?: Date;
+            };
+            update: {
+              baselineRevisionId: string | null;
+              status: string;
+              record: unknown;
+              updatedAt?: Date;
+            };
+          }) {
+            const key = JSON.stringify([
+              where.spaceId_assetKey_candidateRevisionId.spaceId,
+              where.spaceId_assetKey_candidateRevisionId.assetKey,
+              where.spaceId_assetKey_candidateRevisionId.candidateRevisionId,
+            ]);
+            const existing = proposals.get(key);
+            const next: ProposalRow = existing
+              ? {
+                  ...existing,
+                  ...update,
+                  record: structuredClone(update.record),
+                  updatedAt: update.updatedAt ?? new Date(),
+                }
+              : {
+                  ...create,
+                  record: structuredClone(create.record),
+                  createdAt: create.createdAt ?? new Date(),
+                  updatedAt: create.updatedAt ?? new Date(),
+                };
+            proposals.set(key, next);
+            return structuredClone(next);
+          },
+        },
+      };
+      return {
+        ...tx,
+        async $transaction<T>(fn: (inner: typeof tx) => Promise<T>): Promise<T> {
+          return fn(tx);
+        },
+      };
+    };
+
+    const spaceBetaOwnerActor: Actor = {
+      spaceId: "space-beta",
+      userId: "owner-beta-1",
+      email: "owner-beta@rakazo.test",
+      isDeploymentOwner: false,
+    };
+    const memberships: Record<string, MembershipRecord> = {
+      [`${spaceOwnerActor.spaceId}:${spaceOwnerActor.userId}`]: {
+        organizationId: "org-1",
+        role: "owner",
+        member: { role: "member" },
+      },
+      [`${spaceBetaOwnerActor.spaceId}:${spaceBetaOwnerActor.userId}`]: {
+        organizationId: "org-1",
+        role: "owner",
+        member: { role: "member" },
+      },
+    };
+
+    const suite = buildPublishedV1Suite();
+    const skillV1 = requireRevisionByKind(suite, "skill");
+    const correction = conversationCorrection(skillV1.revisionId);
+
+    // First process: record outcome and generate proposal via default Prisma repository.
+    const firstProcess = createHarness({
+      memberships,
+      prismaEvolutionClient: buildEvolutionPrisma(),
+    });
+    const ownerBeforeRestart = firstProcess.clientFor(spaceOwnerActor);
+    const firstRecord = await ownerBeforeRestart.learningEvolution.recordOutcome({
+      events: [correction],
+    });
+    expect(firstRecord.acceptedEvents).toHaveLength(1);
+    expect(firstRecord.deduplicatedEventKeys).toEqual([]);
+    expect(outcomes.size).toBe(1);
+
+    const proposePayload = {
+      activeRevisions: suite,
+      feedbackEvents: [correction],
+      learningSources: [projectAlpha, projectBeta],
+      bindings: [
+        { bindingId: "bind-skill-1", revisionId: skillV1.revisionId, policy: "notify" as const },
+      ],
+      approvedContracts: [inventoryContractV1],
+      dependencyIds: ["rev-knowledge-v1", "rev-mcp-v1", "rev-skill-v1"],
+      extractionReply: {
+        candidates: [
+          {
+            kind: "skill" as const,
+            topicKey: skillV1.candidate.topicKey,
+            title: skillV1.candidate.title,
+            scope: skillV1.candidate.scope,
+            exclusions: skillV1.candidate.exclusions,
+            sourceIds: ["proj-alpha", "proj-beta", correction.id],
+            dependencyIds: skillV1.candidate.dependencyIds,
+            counterexamples: [
+              {
+                when: "ERP returns on-hand 480 with 60 frozen",
+                expected: "Available 420, shortage 60, max 105 units draft",
+                sourceIds: [correction.id],
+              },
+            ],
+            reason: "Revise skill for on-hand minus frozen semantics",
+            baseRevisionId: skillV1.revisionId,
+            body: {
+              ...skillV1.candidate.body,
+              inputs: ["inventory_basis", "quantity", "frozen_qty", "unit_consumption"],
+            },
+          },
+        ],
+      },
+      replayCasesByAsset: {
+        [skillV1.revisionId]: buildInventoryCounterexampleCases(),
+      },
+    };
+    const firstProposal = await ownerBeforeRestart.learningEvolution.propose(proposePayload);
+    expect(firstProposal.proposals).toHaveLength(1);
+    expect(proposals.size).toBe(1);
+
+    // Second process (simulated cold restart): new router + Prisma client backed by same tables.
+    const restartedProcess = createHarness({
+      memberships,
+      prismaEvolutionClient: buildEvolutionPrisma(),
+    });
+    const ownerAfterRestart = restartedProcess.clientFor(spaceOwnerActor);
+
+    // Replay same event WITHOUT passing existingEvents: server auto-deduplicates from DB.
+    const replayedWithoutExisting = await ownerAfterRestart.learningEvolution.recordOutcome({
+      events: [correction],
+    });
+    expect(replayedWithoutExisting.acceptedEvents).toEqual([]);
+    expect(replayedWithoutExisting.deduplicatedEventKeys).toEqual([correction.eventKey]);
+    expect(replayedWithoutExisting.allEvents).toHaveLength(1);
+    expect(outcomes.size).toBe(1);
+
+    // Conflicting summary for same persisted eventKey is still rejected after restart.
+    await expect(
+      ownerAfterRestart.learningEvolution.recordOutcome({
+        events: [{ ...correction, summary: "Conflicting replay payload after restart." }],
+      }),
+    ).rejects.toMatchObject({ kind: "CONFLICT", code: "CONFLICTING_FEEDBACK_EVENT" });
+
+    // Re-running propose after restart idempotently upserts without duplicate rows.
+    await ownerAfterRestart.learningEvolution.propose(proposePayload);
+    expect(proposals.size).toBe(1);
+
+    const verifyRepo = createPrismaLearningEvolutionRepository(buildEvolutionPrisma());
+    const persistedProposals = await verifyRepo.listProposals({
+      organizationId: "org-1",
+      spaceId: "space-alpha",
+    });
+    expect(persistedProposals).toHaveLength(1);
+    expect(persistedProposals[0]?.draftRevision.revisionId).toBe(
+      firstProposal.proposals[0]?.draftRevision.revisionId,
+    );
+
+    // Another space in the same org is isolated: same eventKey is accepted independently and sees no space-alpha proposals.
+    const betaOwner = restartedProcess.clientFor(spaceBetaOwnerActor);
+    const betaOutcome = await betaOwner.learningEvolution.recordOutcome({
+      events: [correction],
+    });
+    expect(betaOutcome.acceptedEvents).toHaveLength(1);
+    expect(betaOutcome.deduplicatedEventKeys).toEqual([]);
+    expect(outcomes.size).toBe(2);
+    expect(
+      await verifyRepo.listProposals({ organizationId: "org-1", spaceId: "space-beta" }),
+    ).toEqual([]);
   });
 });

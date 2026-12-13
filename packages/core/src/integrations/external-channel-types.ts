@@ -1,5 +1,7 @@
 import { ClientError } from "../primitives/client-error.js";
 
+type MaybePromise<T> = T | Promise<T>;
+
 export type ExternalChannelProvider = "gitlab_issues" | "wecom";
 
 export type ExternalSyncDirection = "outbound" | "inbound";
@@ -237,22 +239,25 @@ export type WeComTransport = {
 };
 
 export type ExternalChannelSyncRepository = {
-  listChannels(spaceId: string): StoredExternalChannel[];
-  getChannel(spaceId: string, channelId: string): StoredExternalChannel | null;
-  saveChannel(channel: StoredExternalChannel): StoredExternalChannel;
+  listChannels(spaceId: string): MaybePromise<StoredExternalChannel[]>;
+  getChannel(spaceId: string, channelId: string): MaybePromise<StoredExternalChannel | null>;
+  saveChannel(channel: StoredExternalChannel): MaybePromise<StoredExternalChannel>;
   getGitLabLinkByTicket(
     spaceId: string,
     channelId: string,
     ticketId: string,
-  ): GitLabIssueLink | null;
+  ): MaybePromise<GitLabIssueLink | null>;
   getGitLabLinkByExternalId(
     spaceId: string,
     channelId: string,
     externalId: string,
-  ): GitLabIssueLink | null;
-  saveGitLabLink(link: GitLabIssueLink): GitLabIssueLink;
-  findReceiptByDedupeKey(spaceId: string, dedupeKey: string): ExternalSyncReceipt | null;
-  saveReceipt(receipt: ExternalSyncReceipt): ExternalSyncReceipt;
+  ): MaybePromise<GitLabIssueLink | null>;
+  saveGitLabLink(link: GitLabIssueLink): MaybePromise<GitLabIssueLink>;
+  findReceiptByDedupeKey(
+    spaceId: string,
+    dedupeKey: string,
+  ): MaybePromise<ExternalSyncReceipt | null>;
+  saveReceipt(receipt: ExternalSyncReceipt): MaybePromise<ExternalSyncReceipt>;
   listReceipts(
     spaceId: string,
     filter?: {
@@ -261,7 +266,7 @@ export type ExternalChannelSyncRepository = {
       status?: ExternalSyncReceiptStatus;
       limit?: number;
     },
-  ): ExternalSyncReceipt[];
+  ): MaybePromise<ExternalSyncReceipt[]>;
 };
 
 export const DEFAULT_GITLAB_STATUS_MAPPING: GitLabStatusMapping = {
@@ -653,8 +658,18 @@ export function mapLabelsToInternal(
   return [...new Set(labels.map((label) => reverse.get(label) ?? label))];
 }
 
+function shortReceiptSuffix(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return uuid.replace(/-/g, "").slice(0, 8);
+  return Math.random().toString(36).slice(2, 10);
+}
+
 export function createReceiptId(prefix: string, deliveryId: string, seq: number): string {
-  return `${prefix}-${deliveryId}-${seq}`;
+  const suffix = shortReceiptSuffix();
+  const candidate = `${prefix}-${deliveryId}-${seq}-${suffix}`;
+  return candidate.length <= 200
+    ? candidate
+    : `${prefix}-${deliveryId.slice(0, 140)}-${seq}-${suffix}`;
 }
 
 export function extractTicketRef(text: string, pattern?: string): string | null {
@@ -688,5 +703,5 @@ export interface ExternalSyncEngineContext {
     spaceId: string,
     channelId: string,
     provider: P,
-  ) => Extract<StoredExternalChannel, { provider: P }>;
+  ) => Promise<Extract<StoredExternalChannel, { provider: P }>>;
 }

@@ -23,19 +23,27 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
   const { repository, options, now, nextReceiptId, requireChannel } = ctx;
   return {
     async syncGitLabOutbound(input: SyncGitLabOutboundCommand): Promise<SyncGitLabOutboundResult> {
-      const channel = requireChannel(input.spaceId, input.channelId, "gitlab_issues");
+      const channel = await requireChannel(input.spaceId, input.channelId, "gitlab_issues");
       const timestamp = now();
       parseTimestampMs(input.ticket.updatedAt, "ticket.updatedAt");
       const existingLink =
-        repository.getGitLabLinkByTicket(input.spaceId, input.channelId, input.ticket.ticketId) ??
+        (await repository.getGitLabLinkByTicket(
+          input.spaceId,
+          input.channelId,
+          input.ticket.ticketId,
+        )) ??
         (input.externalId
-          ? repository.getGitLabLinkByExternalId(input.spaceId, input.channelId, input.externalId)
+          ? await repository.getGitLabLinkByExternalId(
+              input.spaceId,
+              input.channelId,
+              input.externalId,
+            )
           : null);
       const externalKey = existingLink?.externalId ?? input.externalId ?? input.ticket.ticketId;
       const dedupeKey = `gitlab:outbound:${channel.channelId}:${externalKey}:${input.deliveryId}`;
 
       if (!channel.enabled) {
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("gl-out", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -65,9 +73,9 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
         };
       }
 
-      const previousReceipt = repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
+      const previousReceipt = await repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
       if (previousReceipt) {
-        const dedupReceipt = repository.saveReceipt({
+        const dedupReceipt = await repository.saveReceipt({
           ...previousReceipt,
           receiptId: nextReceiptId("gl-out-dup", input.deliveryId),
           status: "deduplicated",
@@ -116,7 +124,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
               remoteUpdatedAt: existingLink.lastRemoteUpdatedAt,
               lastSyncedAt: existingLink.lastSyncedAt,
             };
-            const receipt = repository.saveReceipt({
+            const receipt = await repository.saveReceipt({
               receiptId: nextReceiptId("gl-out-conflict", input.deliveryId),
               spaceId: input.spaceId,
               channelId: channel.channelId,
@@ -174,7 +182,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
                 remoteUpdatedAt: remoteNow.updatedAt,
                 lastSyncedAt: existingLink.lastSyncedAt,
               };
-              const receipt = repository.saveReceipt({
+              const receipt = await repository.saveReceipt({
                 receiptId: nextReceiptId("gl-out-conflict", input.deliveryId),
                 spaceId: input.spaceId,
                 channelId: channel.channelId,
@@ -229,7 +237,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
               payload,
             });
 
-        const savedLink = repository.saveGitLabLink({
+        const savedLink = await repository.saveGitLabLink({
           channelId: channel.channelId,
           spaceId: input.spaceId,
           ticketId: input.ticket.ticketId,
@@ -244,7 +252,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
         });
 
         const savedDedupeKey = `gitlab:outbound:${channel.channelId}:${savedLink.externalId}:${input.deliveryId}`;
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("gl-out", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -283,7 +291,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
         const status: ExternalSyncReceiptStatus = retryable
           ? "failed_retryable"
           : "failed_permanent";
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("gl-out-err", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -308,11 +316,11 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
       }
     },
 
-    syncGitLabInbound(input: SyncGitLabInboundCommand): SyncGitLabInboundResult {
-      const channel = requireChannel(input.spaceId, input.channelId, "gitlab_issues");
+    async syncGitLabInbound(input: SyncGitLabInboundCommand): Promise<SyncGitLabInboundResult> {
+      const channel = await requireChannel(input.spaceId, input.channelId, "gitlab_issues");
       const timestamp = now();
       parseTimestampMs(input.issue.updatedAt, "issue.updatedAt");
-      const existingLink = repository.getGitLabLinkByExternalId(
+      const existingLink = await repository.getGitLabLinkByExternalId(
         input.spaceId,
         input.channelId,
         input.issue.externalId,
@@ -320,7 +328,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
       const dedupeKey = `gitlab:inbound:${channel.channelId}:${input.issue.externalId}:${input.deliveryId}`;
 
       if (!channel.enabled) {
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("gl-in", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -362,9 +370,9 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
         );
       }
 
-      const previousReceipt = repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
+      const previousReceipt = await repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
       if (previousReceipt) {
-        const dedupReceipt = repository.saveReceipt({
+        const dedupReceipt = await repository.saveReceipt({
           ...previousReceipt,
           receiptId: nextReceiptId("gl-in-dup", input.deliveryId),
           status: "deduplicated",
@@ -405,7 +413,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
             remoteUpdatedAt: input.issue.updatedAt,
             lastSyncedAt: existingLink.lastSyncedAt,
           };
-          const receipt = repository.saveReceipt({
+          const receipt = await repository.saveReceipt({
             receiptId: nextReceiptId("gl-in-conflict", input.deliveryId),
             spaceId: input.spaceId,
             channelId: channel.channelId,
@@ -448,7 +456,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
       };
 
       const savedLink = targetTicketId
-        ? repository.saveGitLabLink({
+        ? await repository.saveGitLabLink({
             channelId: channel.channelId,
             spaceId: input.spaceId,
             ticketId: targetTicketId,
@@ -464,7 +472,7 @@ export function createGitLabSyncHandlers(ctx: ExternalSyncEngineContext) {
           })
         : null;
 
-      const receipt = repository.saveReceipt({
+      const receipt = await repository.saveReceipt({
         receiptId: nextReceiptId("gl-in", input.deliveryId),
         spaceId: input.spaceId,
         channelId: channel.channelId,

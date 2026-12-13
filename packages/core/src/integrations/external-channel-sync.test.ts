@@ -100,7 +100,7 @@ describe("external-channel-sync core engine", () => {
       now: createClock(),
     });
 
-    const channel = engine.upsertChannel({
+    const channel = await engine.upsertChannel({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       provider: "gitlab_issues",
@@ -184,7 +184,7 @@ describe("external-channel-sync core engine", () => {
     expect(gitlab.updateIssue).toHaveBeenCalledTimes(0);
 
     // Inbound webhook update from GitLab closes the issue and maps labels back to internal names.
-    const inboundUpdate = engine.syncGitLabInbound({
+    const inboundUpdate = await engine.syncGitLabInbound({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       deliveryId: "deliv-in-1",
@@ -220,7 +220,7 @@ describe("external-channel-sync core engine", () => {
     expect(inboundUpdate.link?.remoteVersion).toBe(2);
 
     // Replaying the same inbound webhook delivery deduplicates cleanly.
-    const duplicateInbound = engine.syncGitLabInbound({
+    const duplicateInbound = await engine.syncGitLabInbound({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       deliveryId: "deliv-in-1",
@@ -247,7 +247,7 @@ describe("external-channel-sync core engine", () => {
     expect(duplicateInbound.patch).toBeNull();
 
     // Reject invalid webhook secret.
-    expect(() =>
+    await expect(
       engine.syncGitLabInbound({
         spaceId: "space-1",
         channelId: "ch-gitlab",
@@ -265,7 +265,7 @@ describe("external-channel-sync core engine", () => {
           updatedAt: "2026-12-13T08:06:00.000Z",
         },
       }),
-    ).toThrowError(/Invalid GitLab webhook secret token/);
+    ).rejects.toThrowError(/Invalid GitLab webhook secret token/);
   });
 
   it("detects remote and bidirectional concurrent modification conflicts without overwriting", async () => {
@@ -275,7 +275,7 @@ describe("external-channel-sync core engine", () => {
       now: createClock(),
     });
 
-    engine.upsertChannel({
+    await engine.upsertChannel({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       provider: "gitlab_issues",
@@ -337,7 +337,7 @@ describe("external-channel-sync core engine", () => {
     expect(gitlab.updateIssue).not.toHaveBeenCalled();
 
     // Bidirectional inbound conflict: both local ticket and remote issue changed since last sync.
-    const inboundConflict = engine.syncGitLabInbound({
+    const inboundConflict = await engine.syncGitLabInbound({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       deliveryId: "deliv-in-conflict",
@@ -369,7 +369,7 @@ describe("external-channel-sync core engine", () => {
       remoteVersion: 2,
     });
 
-    const conflictReceipts = engine.listReceipts("space-1", { status: "conflict" });
+    const conflictReceipts = await engine.listReceipts("space-1", { status: "conflict" });
     expect(conflictReceipts).toHaveLength(2);
   });
 
@@ -388,7 +388,7 @@ describe("external-channel-sync core engine", () => {
       now: createClock(),
     });
 
-    engine.upsertChannel({
+    await engine.upsertChannel({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       provider: "gitlab_issues",
@@ -448,7 +448,7 @@ describe("external-channel-sync core engine", () => {
 
     const webhookKey = "wecom-secret-key-xyz";
     const callbackToken = "wecom-cb-token-777";
-    const channel = engine.upsertChannel({
+    const channel = await engine.upsertChannel({
       spaceId: "space-1",
       channelId: "ch-wecom",
       provider: "wecom",
@@ -510,7 +510,7 @@ describe("external-channel-sync core engine", () => {
     expect(wecom.sendNotice).toHaveBeenCalledTimes(1);
 
     // Inbound WeCom callback extracts ticket reference and links to known ticket.
-    const linkedInbound = engine.ingestWeComInbound({
+    const linkedInbound = await engine.ingestWeComInbound({
       spaceId: "space-1",
       channelId: "ch-wecom",
       deliveryId: "wc-in-1",
@@ -530,7 +530,7 @@ describe("external-channel-sync core engine", () => {
     expect(linkedInbound.receipt.ticketId).toBe("ticket-400");
 
     // Duplicate inbound WeCom message deduplicates and retains linked ticket info.
-    const duplicateInbound = engine.ingestWeComInbound({
+    const duplicateInbound = await engine.ingestWeComInbound({
       spaceId: "space-1",
       channelId: "ch-wecom",
       deliveryId: "wc-in-1",
@@ -549,7 +549,7 @@ describe("external-channel-sync core engine", () => {
     });
 
     // Unmatched WeCom inbound message creates a triage item.
-    const triageInbound = engine.ingestWeComInbound({
+    const triageInbound = await engine.ingestWeComInbound({
       spaceId: "space-1",
       channelId: "ch-wecom",
       deliveryId: "wc-in-2",
@@ -595,14 +595,14 @@ describe("external-channel-sync core engine", () => {
       now: createClock(),
     });
 
-    engine.upsertChannel({
+    await engine.upsertChannel({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       provider: "gitlab_issues",
       name: "GitLab Disable Test",
       config: { baseUrl: "https://gitlab.example.com", projectId: "ops/app" },
     });
-    engine.upsertChannel({
+    await engine.upsertChannel({
       spaceId: "space-1",
       channelId: "ch-wecom",
       provider: "wecom",
@@ -611,8 +611,8 @@ describe("external-channel-sync core engine", () => {
       credentials: { corpSecret: "corp-secret-000" },
     });
 
-    const disabledGitLab = engine.disableChannel("space-1", "ch-gitlab");
-    const disabledWeCom = engine.disableChannel("space-1", "ch-wecom");
+    const disabledGitLab = await engine.disableChannel("space-1", "ch-gitlab");
+    const disabledWeCom = await engine.disableChannel("space-1", "ch-wecom");
     expect(disabledGitLab.enabled).toBe(false);
     expect(disabledGitLab.disabledAt).not.toBeNull();
     expect(disabledWeCom.enabled).toBe(false);
@@ -635,7 +635,7 @@ describe("external-channel-sync core engine", () => {
     expect(glOut.status).toBe("channel_disabled");
     expect(gitlab.createIssue).not.toHaveBeenCalled();
 
-    const glIn = engine.syncGitLabInbound({
+    const glIn = await engine.syncGitLabInbound({
       spaceId: "space-1",
       channelId: "ch-gitlab",
       deliveryId: "dis-gl-in",
@@ -664,7 +664,7 @@ describe("external-channel-sync core engine", () => {
     expect(wcOut.status).toBe("channel_disabled");
     expect(wecom.sendNotice).not.toHaveBeenCalled();
 
-    const wcIn = engine.ingestWeComInbound({
+    const wcIn = await engine.ingestWeComInbound({
       spaceId: "space-1",
       channelId: "ch-wecom",
       deliveryId: "dis-wc-in",
@@ -675,7 +675,7 @@ describe("external-channel-sync core engine", () => {
     expect(wcIn.status).toBe("channel_disabled");
     expect(wcIn.resolution).toBeNull();
 
-    const disabledReceipts = engine.listReceipts("space-1", { status: "channel_disabled" });
+    const disabledReceipts = await engine.listReceipts("space-1", { status: "channel_disabled" });
     expect(disabledReceipts).toHaveLength(4);
   });
 });

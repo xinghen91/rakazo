@@ -5077,3 +5077,81 @@ model RemediationRecord {
   @@index([organizationId, kind])
   @@map("remediation_records")
 }
+
+model ExternalSyncChannel {
+  spaceId    String
+  channelId  String
+  provider   String
+  enabled    Boolean  @default(true)
+  record     Json
+  ciphertext String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([spaceId, channelId])
+  @@index([spaceId, provider])
+  @@map("external_sync_channels")
+}
+
+model ExternalSyncLink {
+  id         String   @id @default(cuid())
+  spaceId    String
+  channelId  String
+  ticketId   String
+  externalId String
+  record     Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([spaceId, channelId, ticketId])
+  @@unique([spaceId, channelId, externalId])
+  @@index([spaceId, channelId])
+  @@map("external_sync_links")
+}
+
+model ExternalSyncReceipt {
+  id        String   @id
+  spaceId   String
+  channelId String
+  provider  String
+  status    String
+  dedupeKey String
+  record    Json
+  createdAt DateTime @default(now())
+
+  @@index([spaceId, dedupeKey, createdAt])
+  @@index([spaceId, channelId, createdAt])
+  @@map("external_sync_receipts")
+}
+
+model LearningEvolutionOutcome {
+  id              String   @id
+  organizationId  String
+  spaceId         String
+  eventKey        String
+  assetRevisionId String
+  sourceKind      String
+  record          Json
+  createdAt       DateTime @default(now())
+
+  @@unique([spaceId, eventKey])
+  @@index([organizationId, spaceId, createdAt])
+  @@map("learning_evolution_outcomes")
+}
+
+model LearningEvolutionProposal {
+  id                  String   @id
+  organizationId      String
+  spaceId             String
+  assetKey            String
+  baselineRevisionId  String?
+  candidateRevisionId String
+  status              String
+  record              Json
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([spaceId, assetKey, candidateRevisionId])
+  @@index([organizationId, spaceId, updatedAt])
+  @@map("learning_evolution_proposals")
+}

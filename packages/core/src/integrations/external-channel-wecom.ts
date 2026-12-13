@@ -20,7 +20,7 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
   const { repository, options, now, nextReceiptId, requireChannel } = ctx;
   return {
     async sendWeComNotice(input: SendWeComNoticeCommand): Promise<SendWeComNoticeResult> {
-      const channel = requireChannel(input.spaceId, input.channelId, "wecom");
+      const channel = await requireChannel(input.spaceId, input.channelId, "wecom");
       const timestamp = now();
       const dedupeKey = `wecom:outbound:${channel.channelId}:${input.deliveryId}`;
       const safeLinkUrl = input.linkUrl
@@ -28,7 +28,7 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
         : undefined;
 
       if (!channel.enabled) {
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("wc-out", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -58,7 +58,7 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
       }
 
       if (!channel.config.authorizedNoticesEnabled) {
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("wc-out-blocked", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -87,9 +87,9 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
         };
       }
 
-      const previousReceipt = repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
+      const previousReceipt = await repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
       if (previousReceipt) {
-        const dedupReceipt = repository.saveReceipt({
+        const dedupReceipt = await repository.saveReceipt({
           ...previousReceipt,
           receiptId: nextReceiptId("wc-out-dup", input.deliveryId),
           status: "deduplicated",
@@ -131,7 +131,7 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
           recipientUserIds: input.recipientUserIds,
         });
 
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("wc-out", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -169,7 +169,7 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
         const status: ExternalSyncReceiptStatus = retryable
           ? "failed_retryable"
           : "failed_permanent";
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("wc-out-err", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -194,13 +194,13 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
       }
     },
 
-    ingestWeComInbound(input: IngestWeComInboundCommand): IngestWeComInboundResult {
-      const channel = requireChannel(input.spaceId, input.channelId, "wecom");
+    async ingestWeComInbound(input: IngestWeComInboundCommand): Promise<IngestWeComInboundResult> {
+      const channel = await requireChannel(input.spaceId, input.channelId, "wecom");
       const timestamp = now();
       const dedupeKey = `wecom:inbound:${channel.channelId}:${input.externalMessageId}:${input.deliveryId}`;
 
       if (!channel.enabled) {
-        const receipt = repository.saveReceipt({
+        const receipt = await repository.saveReceipt({
           receiptId: nextReceiptId("wc-in", input.deliveryId),
           spaceId: input.spaceId,
           channelId: channel.channelId,
@@ -235,9 +235,9 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
         );
       }
 
-      const previousReceipt = repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
+      const previousReceipt = await repository.findReceiptByDedupeKey(input.spaceId, dedupeKey);
       if (previousReceipt) {
-        const dedupReceipt = repository.saveReceipt({
+        const dedupReceipt = await repository.saveReceipt({
           ...previousReceipt,
           receiptId: nextReceiptId("wc-in-dup", input.deliveryId),
           status: "deduplicated",
@@ -293,7 +293,7 @@ export function createWeComSyncHandlers(ctx: ExternalSyncEngineContext) {
         summary = `Recorded unmatched WeCom message ${input.externalMessageId}.`;
       }
 
-      const receipt = repository.saveReceipt({
+      const receipt = await repository.saveReceipt({
         receiptId: nextReceiptId("wc-in", input.deliveryId),
         spaceId: input.spaceId,
         channelId: channel.channelId,
