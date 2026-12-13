@@ -388,13 +388,13 @@ const listPlansOutputSchema = z.strictObject({
 });
 
 export type CreateRolloutPlanRpcInput = z.infer<typeof createPlanInputSchema>;
-export type StartCanaryRolloutRpcInput = z.infer<typeof startCanaryInputSchema>;
+type StartCanaryRolloutRpcInput = z.infer<typeof startCanaryInputSchema>;
 export type AdvanceRolloutStageRpcInput = z.infer<typeof advanceInputSchema>;
-export type RollbackRolloutRpcInput = z.infer<typeof rollbackInputSchema>;
-export type ReevaluateRolloutTargetRpcInput = z.infer<typeof reevaluateTargetInputSchema>;
-export type ListRolloutPlansRpcInput = z.infer<typeof listPlansInputSchema>;
-export type RolloutTransitionRpcOutput = z.infer<typeof rolloutTransitionOutputSchema>;
-export type ListRolloutPlansRpcOutput = z.infer<typeof listPlansOutputSchema>;
+type RollbackRolloutRpcInput = z.infer<typeof rollbackInputSchema>;
+type ReevaluateRolloutTargetRpcInput = z.infer<typeof reevaluateTargetInputSchema>;
+type ListRolloutPlansRpcInput = z.infer<typeof listPlansInputSchema>;
+type RolloutTransitionRpcOutput = z.infer<typeof rolloutTransitionOutputSchema>;
+type ListRolloutPlansRpcOutput = z.infer<typeof listPlansOutputSchema>;
 
 const createPlanInput: z.ZodType<CreateRolloutPlanRpcInput, CreateRolloutPlanRpcInput> =
   createPlanInputSchema;

@@ -15,7 +15,7 @@ import {
 } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 
-export type NodeAcceptanceFailure = {
+type NodeAcceptanceFailure = {
   nodeKey: string;
   code: string;
   path: string;
@@ -23,7 +23,7 @@ export type NodeAcceptanceFailure = {
   ruleId?: string;
 };
 
-export type NodeAcceptanceItem = {
+type NodeAcceptanceItem = {
   nodeKey: string;
   required: boolean;
   status: CoordinationDecision["status"];
@@ -37,7 +37,7 @@ export type NodeAcceptanceItem = {
   failures: NodeAcceptanceFailure[];
 };
 
-export type AcceptanceInspectionReport = {
+type AcceptanceInspectionReport = {
   passed: boolean;
   complete: boolean;
   items: NodeAcceptanceItem[];
@@ -53,7 +53,7 @@ export type PreservedEvidencePin = {
   reviewerId: string | null;
 };
 
-export type PartialReworkPlan = {
+type PartialReworkPlan = {
   directReworkNodes: string[];
   downstreamInvalidatedNodes: string[];
   recomputeBranch: string[];
@@ -70,7 +70,7 @@ export type ApprovalReceipt = {
   reason?: string;
 };
 
-export type NodeVersionReference = {
+type NodeVersionReference = {
   nodeKey: string;
   output: string;
   round: number;
@@ -87,7 +87,7 @@ type DeliveryConflict = MergeResult["conflicts"][number];
 type DeliveryMergedItem = ReadyMergeResult["merged"][number];
 type DeliveryReceipt = ReadyMergeResult["receipt"];
 
-export type VersionedCoordinationDelivery = {
+type VersionedCoordinationDelivery = {
   deliveryId: string;
   idempotencyKey: string;
   rootTicketId: string;
@@ -106,7 +106,7 @@ export type VersionedCoordinationDelivery = {
   receipt: DeliveryReceipt;
 };
 
-export type VersionedDeliveryStore = {
+type VersionedDeliveryStore = {
   get(idempotencyKey: string): VersionedCoordinationDelivery | undefined;
   put(delivery: VersionedCoordinationDelivery): {
     delivery: VersionedCoordinationDelivery;
@@ -115,7 +115,7 @@ export type VersionedDeliveryStore = {
   list(): VersionedCoordinationDelivery[];
 };
 
-export type IndustryAcceptanceDeliveryInput = {
+type IndustryAcceptanceDeliveryInput = {
   plan: CoordinationPlan;
   state: CoordinationState;
   rootTicketId: string;
@@ -132,7 +132,7 @@ export type IndustryAcceptanceDeliveryInput = {
   deliveryStore?: VersionedDeliveryStore;
 };
 
-export type IndustryAcceptanceDeliveryResult =
+type IndustryAcceptanceDeliveryResult =
   | {
       status: "blocked_for_rework";
       reason:

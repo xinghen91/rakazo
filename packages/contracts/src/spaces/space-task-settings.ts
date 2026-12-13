@@ -1,14 +1,12 @@
 import * as z from "zod";
 
 /** Units a ticket estimate can be entered in, largest first as HiFox lists them. */
-export const SPACE_ESTIMATE_UNITS = ["week", "day", "hour", "minute"] as const;
-export const SpaceEstimateUnitSchema = z.enum(SPACE_ESTIMATE_UNITS);
-export type SpaceEstimateUnit = z.infer<typeof SpaceEstimateUnitSchema>;
+const SPACE_ESTIMATE_UNITS = ["week", "day", "hour", "minute"] as const;
+const SpaceEstimateUnitSchema = z.enum(SPACE_ESTIMATE_UNITS);
 
 /** Manual sprints are created by hand; auto ones repeat on a fixed cadence. */
-export const SPACE_SPRINT_MODES = ["manual", "auto"] as const;
-export const SpaceSprintModeSchema = z.enum(SPACE_SPRINT_MODES);
-export type SpaceSprintMode = z.infer<typeof SpaceSprintModeSchema>;
+const SPACE_SPRINT_MODES = ["manual", "auto"] as const;
+const SpaceSprintModeSchema = z.enum(SPACE_SPRINT_MODES);
 
 export const SpaceTaskSettingsSchema = z.object({
   /** A short 2-7 character key shown in ticket references. Null keeps the board's prefix. */

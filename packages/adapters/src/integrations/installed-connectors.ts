@@ -25,6 +25,7 @@ import {
   mcpContinuationApproval,
   mcpToolAllowed,
   mcpToolRevision,
+  sharedMcpAssignment,
 } from "../mcp/mcp-tool-permissions.js";
 import type {
   RemoteMcpOptions,
@@ -259,7 +260,7 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     const installs = await this.prisma.capabilityInstall.findMany({
       where: {
         ...availableInSpace(context),
-        kind: { in: mcpActor(context) ? ["mcp", "api", "graphql"] : ["api", "graphql"] },
+        kind: { in: this.canUseMcp(context) ? ["mcp", "api", "graphql"] : ["api", "graphql"] },
         AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
       },
       include: linkedServers,
@@ -281,11 +282,33 @@ export class InstalledConnectorProvider implements ConnectorProvider {
     return disambiguateInstalledToolNames(tools);
   }
 
+  private canUseMcp(context: AdapterContext): boolean {
+    return Boolean(mcpActor(context) || (!context.botId && context.spaceId && context.userId));
+  }
+
   private async installedMcpGrant(install: InstalledRow, context: AdapterContext) {
-    if (!mcpActor(context) || install.userId !== context.userId || install.mcpServers.length !== 1)
+    if (
+      !this.canUseMcp(context) ||
+      install.userId !== context.userId ||
+      install.mcpServers.length !== 1
+    )
       return null;
     const serverId = install.mcpServers[0]!.id;
-    const grant = await currentMcpAssignment(this.prisma, serverId, context, install.id);
+    let grant: InstalledMcpGrant | null;
+    if (context.botId) {
+      grant = await currentMcpAssignment(this.prisma, serverId, context, install.id);
+    } else {
+      const server = await this.prisma.mcpServer.findFirst({
+        where: {
+          id: serverId,
+          installId: install.id,
+          userId: context.userId,
+          spaceId: context.spaceId,
+          enabled: true,
+        },
+      });
+      grant = server ? sharedMcpAssignment(server) : null;
+    }
     if (!grant) return null;
     const { server } = grant;
     if (
@@ -306,7 +329,7 @@ export class InstalledConnectorProvider implements ConnectorProvider {
       where: {
         id,
         ...availableInSpace(context),
-        kind: { in: mcpActor(context) ? ["mcp", "api", "graphql"] : ["api", "graphql"] },
+        kind: { in: this.canUseMcp(context) ? ["mcp", "api", "graphql"] : ["api", "graphql"] },
         AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
       },
       include: linkedServers,

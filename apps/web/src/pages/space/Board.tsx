@@ -46,11 +46,11 @@ import { BoardTableColumnMenu } from "./BoardTableColumnMenu";
 import { BoardViewsDialog } from "./BoardViewsDialog";
 import { BoardColumns, TicketTable } from "./board-views";
 import { ImportTicketsDialog } from "./ImportTicketsDialog";
-import { TicketDialog } from "./TicketDialog";
-import { TicketPlanning } from "./TicketPlans";
-import { TicketFieldEditor } from "./TicketWorkflowFields";
-import { TicketWorkflowSettings } from "./TicketWorkflowSettings";
-import { useTicketChange } from "./use-ticket-change";
+import { TicketDialog } from "./tickets/TicketDialog";
+import { TicketPlanning } from "./tickets/TicketPlans";
+import { TicketFieldEditor } from "./tickets/TicketWorkflowFields";
+import { TicketWorkflowSettings } from "./tickets/TicketWorkflowSettings";
+import { useTicketChange } from "./tickets/use-ticket-change";
 
 const _UNASSIGNED_OWNER = "";
 

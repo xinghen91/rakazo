@@ -267,7 +267,7 @@ it("creates an agent from a template inside settings and records its template in
   const profile = document.querySelector("[role=dialog]")?.textContent ?? "";
   expect(profile).toContain("GPT-4.1");
   expect(profile).toContain("Space default");
-  expect(profile).toContain("Template · Analyst (v3)");
+  expect(profile).toContain("Template: Analyst (v3)");
   expect(profile).toContain("Accepting tasks");
 });
 
@@ -494,7 +494,7 @@ it("renders backend templateOrigin, run model metadata, and toggles taskAssignme
   await mount(true);
   await click("Profile of Morning Desk");
   const initialProfile = document.querySelector("[role=dialog]")?.textContent ?? "";
-  expect(initialProfile).toContain("Customized from template · Morning briefing (v2)");
+  expect(initialProfile).toContain("Customized from template: Morning briefing (v2)");
   expect(initialProfile).toContain("Accepting tasks");
 
   replies["bots/list"] = [{ ...templatedBot, taskAssignmentPaused: true }];

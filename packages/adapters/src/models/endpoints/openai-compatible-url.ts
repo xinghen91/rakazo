@@ -72,7 +72,7 @@ export function openAiCompatAllowPublicHosts(
   );
 }
 
-export function openAiCompatAllowHttpKeyed(
+function openAiCompatAllowHttpKeyed(
   source: { RAKAZO_OPENAI_COMPAT_ALLOW_HTTP_KEYED?: string } = process.env,
 ): boolean {
   return parseEnvFlag(

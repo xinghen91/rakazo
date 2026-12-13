@@ -47,7 +47,7 @@ export type ChannelDiagnosticReasonCode =
   | "INBOX_UNAVAILABLE"
   | "PROVIDER_ERROR";
 
-export interface EmailChannelReadiness {
+interface EmailChannelReadiness {
   readonly smtpEnabled?: boolean;
   readonly inboundEnabled?: boolean;
   readonly outboundServiceEnabled?: boolean;
@@ -57,33 +57,33 @@ export interface EmailChannelReadiness {
   readonly lastError?: string | null;
 }
 
-export interface BrowserChannelReadiness {
+interface BrowserChannelReadiness {
   readonly webPushConfigured?: boolean;
   readonly permission?: "granted" | "denied" | "default" | "unsupported";
   readonly subscriptionActive?: boolean;
   readonly lastError?: string | null;
 }
 
-export interface DesktopChannelReadiness {
+interface DesktopChannelReadiness {
   readonly desktopAppConnected?: boolean;
   readonly osPermissionGranted?: boolean;
   readonly lastError?: string | null;
 }
 
-export interface MobileChannelReadiness {
+interface MobileChannelReadiness {
   readonly pairedDevices?: number;
   readonly pushTokenActive?: boolean;
   readonly lastError?: string | null;
 }
 
-export interface ThirdPartyChannelReadiness {
+interface ThirdPartyChannelReadiness {
   readonly credentialsConfigured?: boolean;
   readonly enabled?: boolean;
   readonly bindingVerified?: boolean;
   readonly lastError?: string | null;
 }
 
-export interface InboxChannelReadiness {
+interface InboxChannelReadiness {
   readonly enabled?: boolean;
   readonly lastError?: string | null;
 }
@@ -105,7 +105,7 @@ export interface OrgNotificationPolicy {
   readonly allowExternalChannels?: boolean;
 }
 
-export interface EvaluateNotificationRoutingInput {
+interface EvaluateNotificationRoutingInput {
   readonly event: DiagnosticNotificationEvent;
   readonly spaceId: string;
   readonly subject: NotificationSubjectRef;
@@ -159,7 +159,7 @@ export interface NotificationRoutingPlan {
   readonly traces: readonly NotificationDeliveryTrace[];
 }
 
-export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = {
+const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = {
   desktop: "桌面端",
   mobile: "移动端",
   browser: "浏览器推送",
@@ -170,7 +170,7 @@ export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = 
   email: "邮件",
 };
 
-export const DIAGNOSTIC_EVENT_LABELS: Record<DiagnosticNotificationEvent, string> = {
+const DIAGNOSTIC_EVENT_LABELS: Record<DiagnosticNotificationEvent, string> = {
   assigned: "任务指派",
   mentioned: "评论提及",
   commented: "新评论",
@@ -677,7 +677,7 @@ export function evaluateNotificationRouting(
   };
 }
 
-export interface MailLabelNormalizationResult {
+interface MailLabelNormalizationResult {
   readonly labels: readonly string[];
   readonly removedDuplicates: readonly string[];
   readonly rejected: readonly { readonly raw: string; readonly reason: string }[];
@@ -716,13 +716,13 @@ export function normalizeMailLabels(rawLabels: readonly string[]): MailLabelNorm
   return { labels, removedDuplicates, rejected };
 }
 
-export interface MailTaskLinkInput {
+interface MailTaskLinkInput {
   readonly threadId: string;
   readonly existingTicketIds: readonly string[];
   readonly addTicketIds: readonly string[];
 }
 
-export interface MailTaskLinkResult {
+interface MailTaskLinkResult {
   readonly threadId: string;
   readonly linkedTicketIds: readonly string[];
   readonly addedTicketIds: readonly string[];
@@ -764,9 +764,9 @@ export function linkMailThreadToTasks(input: MailTaskLinkInput): MailTaskLinkRes
   };
 }
 
-export type MailDraftApprovalStatus = "draft" | "pending_approval" | "approved" | "rejected";
+type MailDraftApprovalStatus = "draft" | "pending_approval" | "approved" | "rejected";
 
-export type MailDraftValidationCode =
+type MailDraftValidationCode =
   | "RECIPIENTS_EMPTY"
   | "RECIPIENT_INVALID"
   | "BODY_EMPTY"
@@ -775,12 +775,12 @@ export type MailDraftValidationCode =
   | "EMAIL_CHANNEL_UNAVAILABLE"
   | "LABEL_INVALID";
 
-export interface MailDraftValidationIssue {
+interface MailDraftValidationIssue {
   readonly code: MailDraftValidationCode;
   readonly message: string;
 }
 
-export interface ValidateMailDraftInput {
+interface ValidateMailDraftInput {
   readonly to: readonly string[];
   readonly cc?: readonly string[];
   readonly subject?: string;
@@ -791,7 +791,7 @@ export interface ValidateMailDraftInput {
   readonly emailReadiness?: EmailChannelReadiness;
 }
 
-export interface ValidateMailDraftResult {
+interface ValidateMailDraftResult {
   readonly allowed: boolean;
   readonly issues: readonly MailDraftValidationIssue[];
   readonly normalizedLabels: readonly string[];

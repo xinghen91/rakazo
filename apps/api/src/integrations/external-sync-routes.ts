@@ -35,7 +35,7 @@ type SpaceSyncAccess = {
   isManager: boolean;
 };
 
-export type ExternalSyncRoutesOptions = {
+type ExternalSyncRoutesOptions = {
   repository?: ExternalChannelSyncRepository;
   gitlabTransport?: GitLabSyncTransport;
   wecomTransport?: WeComTransport;

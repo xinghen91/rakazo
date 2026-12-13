@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type {
   AuthorizedBusinessSource,
   CapabilityImprovementProposal,
-  HindsightSyncState,
+  ExternalMemorySyncState,
   InspectionFact,
   InspectionFinding,
   InspectionObject,
@@ -11,7 +11,7 @@ import type {
   InspectionSource,
   MetricDefinition,
   NotificationPlan,
-  OptionalHindsightClient,
+  OptionalExternalMemoryClient,
   RegisterBusinessSourceInput,
   RemediationCase,
   RemediationPolicy,
@@ -30,7 +30,7 @@ import {
   registerBusinessSource,
   revokeBusinessSource,
   submitRemediationEvidence,
-  syncHindsightIsolated,
+  syncExternalMemoryIsolated,
   validateSourceExtraction,
   verifyAndCloseRemediation,
 } from "@rakazo/core";
@@ -76,17 +76,17 @@ export interface RemediationRepository {
   listNotifications(): Promise<NotificationPlan[]>;
 }
 
-export interface RemediationServiceDependencies {
+interface RemediationServiceDependencies {
   repository: RemediationRepository;
   inspectionService: InspectionService;
   createTicket: (input: CreateRemediationTicketInput) => Promise<{ ticketId: string }>;
   notify?: (notification: NotificationPlan) => Promise<void>;
-  hindsight?: OptionalHindsightClient;
+  externalMemory?: OptionalExternalMemoryClient;
   createId?: () => string;
   now?: () => string;
 }
 
-export interface TriggerInspectionInput {
+interface TriggerInspectionInput {
   sourceId: string;
   scope: InspectionScope;
   scopeRevision?: string | number;
@@ -104,7 +104,7 @@ export interface TriggerInspectionInput {
   incremental?: boolean;
 }
 
-export interface TriggerInspectionResult {
+interface TriggerInspectionResult {
   snapshotId: string;
   snapshot: InspectionSnapshot;
   previousSnapshotId: string | null;
@@ -116,10 +116,10 @@ export interface TriggerInspectionResult {
   generatedProposals: CapabilityImprovementProposal[];
   strippedFields: string[];
   skippedFromInspection: number;
-  hindsight: HindsightSyncState;
+  memorySync: ExternalMemorySyncState;
 }
 
-export interface BackfillSourceWindowInput {
+interface BackfillSourceWindowInput {
   sourceId: string;
   scope: InspectionScope;
   scopeRevision?: string | number;
@@ -135,17 +135,17 @@ export interface BackfillSourceWindowInput {
   incremental?: boolean;
 }
 
-export interface BackfillSourceWindowResult extends TriggerInspectionResult {
+interface BackfillSourceWindowResult extends TriggerInspectionResult {
   filteredOutOfWindow: number;
 }
 
-export interface CheckEscalationsInput {
+interface CheckEscalationsInput {
   scope: InspectionScope;
   policy: Pick<RemediationPolicy, "escalationOwnerId" | "escalationStepMinutes">;
   now?: string;
 }
 
-export interface HandoffCaseInput {
+interface HandoffCaseInput {
   caseId: string;
   scope: InspectionScope;
   scopeRevision?: string | number;
@@ -155,7 +155,7 @@ export interface HandoffCaseInput {
   at?: string;
 }
 
-export interface SubmitRemediationInput {
+interface SubmitRemediationInput {
   caseId: string;
   scope: InspectionScope;
   scopeRevision?: string | number;
@@ -166,7 +166,7 @@ export interface SubmitRemediationInput {
   submittedAt?: string;
 }
 
-export interface VerifyAndCloseCaseInput {
+interface VerifyAndCloseCaseInput {
   caseId: string;
   scope: InspectionScope;
   scopeRevision?: string | number;
@@ -188,15 +188,15 @@ export interface VerifyAndCloseCaseInput {
   };
 }
 
-export interface VerifyAndCloseCaseResult {
+interface VerifyAndCloseCaseResult {
   closedCase: RemediationCase;
   resolvedFinding: InspectionFinding;
   verificationSnapshotId: string;
   notificationSent: NotificationPlan | null;
-  hindsight: HindsightSyncState;
+  memorySync: ExternalMemorySyncState;
 }
 
-export interface RemediationService {
+interface RemediationService {
   registerBusinessSource(
     input: Omit<RegisterBusinessSourceInput, "id" | "authorizedAt"> & {
       id?: string;
@@ -333,7 +333,7 @@ export function createInMemoryRemediationRepository(): RemediationRepository {
 }
 
 export function createRemediationService(deps: RemediationServiceDependencies): RemediationService {
-  const { repository, inspectionService, createTicket, notify, hindsight } = deps;
+  const { repository, inspectionService, createTicket, notify, externalMemory } = deps;
   const createId = deps.createId ?? (() => randomUUID());
   const now = deps.now ?? (() => new Date().toISOString());
 
@@ -521,7 +521,7 @@ export function createRemediationService(deps: RemediationServiceDependencies): 
     );
     notificationsSent.push(...proposalResult.notificationsSent);
 
-    const hindsightState = await syncHindsightIsolated(hindsight, {
+    const memorySync = await syncExternalMemoryIsolated(externalMemory, {
       organizationId: input.scope.organizationId,
       spaceId: input.scope.spaceIds[0]!,
       snapshotId: inspection.snapshotId,
@@ -542,7 +542,7 @@ export function createRemediationService(deps: RemediationServiceDependencies): 
       strippedFields: extraction.strippedFields,
       skippedFromInspection: extraction.skippedFromInspection,
       filteredOutOfWindow: extraction.filteredOutOfWindow,
-      hindsight: hindsightState,
+      memorySync,
     };
   }
 
@@ -725,7 +725,7 @@ export function createRemediationService(deps: RemediationServiceDependencies): 
       });
       await repository.saveCase(outcome.closedCase);
       const notificationSent = await dispatchNotification(outcome.notification);
-      const hindsightState = await syncHindsightIsolated(hindsight, {
+      const memorySync = await syncExternalMemoryIsolated(externalMemory, {
         organizationId: existing.organizationId,
         spaceId: existing.spaceId,
         snapshotId,
@@ -738,7 +738,7 @@ export function createRemediationService(deps: RemediationServiceDependencies): 
         resolvedFinding,
         verificationSnapshotId: snapshotId,
         notificationSent,
-        hindsight: hindsightState,
+        memorySync,
       };
     },
 

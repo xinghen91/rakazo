@@ -647,7 +647,7 @@ function buildLocalRoutingPlan(input: {
   };
 }
 
-export interface InboxDiagnosticsBannerProps {
+interface InboxDiagnosticsBannerProps {
   readonly plan?: NotificationRoutingPlan;
   readonly event?: DiagnosticNotificationEvent;
   readonly spaceId?: string;

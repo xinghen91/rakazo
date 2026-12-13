@@ -68,7 +68,7 @@ function makeRoster(ids: string[]): InspectionObject[] {
   }));
 }
 
-function createHarness(options?: { hindsightFails?: boolean; clockStart?: string }) {
+function createHarness(options?: { externalMemoryFails?: boolean; clockStart?: string }) {
   let currentTime = options?.clockStart ?? "2026-12-12T12:00:00+08:00";
   let sequence = 0;
   const nextId = () => `id-${++sequence}`;
@@ -81,10 +81,10 @@ function createHarness(options?: { hindsightFails?: boolean; clockStart?: string
     now: () => currentTime,
   });
   const remediationRepo = createInMemoryRemediationRepository();
-  const hindsight = options?.hindsightFails
+  const externalMemory = options?.externalMemoryFails
     ? {
         recordInspectionContext: vi.fn(async () => {
-          throw new Error("connect ECONNREFUSED 127.0.0.1:8888 (Hindsight offline)");
+          throw new Error("connect ECONNREFUSED 127.0.0.1:8888 (external memory offline)");
         }),
       }
     : {
@@ -101,7 +101,7 @@ function createHarness(options?: { hindsightFails?: boolean; clockStart?: string
     notify: async (notification) => {
       notifications.push(notification);
     },
-    hindsight,
+    externalMemory,
     createId: nextId,
     now: () => currentTime,
   });
@@ -110,7 +110,7 @@ function createHarness(options?: { hindsightFails?: boolean; clockStart?: string
     service,
     createdTickets,
     notifications,
-    hindsight,
+    externalMemory,
     setTime: (iso: string) => {
       currentTime = iso;
     },
@@ -118,8 +118,8 @@ function createHarness(options?: { hindsightFails?: boolean; clockStart?: string
 }
 
 describe("O2 remediation-service orchestration", () => {
-  it("runs calendar and event inspections with single-ticket deduplication, consistent credential/metric version, and full Hindsight disconnection isolation", async () => {
-    const harness = createHarness({ hindsightFails: true });
+  it("runs calendar and event inspections with single-ticket deduplication, consistent credential/metric version, and full external memory disconnection isolation", async () => {
+    const harness = createHarness({ externalMemoryFails: true });
     const source = await harness.service.registerBusinessSource({
       id: "src-mfg-erp",
       organizationId: "org-1",
@@ -140,7 +140,7 @@ describe("O2 remediation-service orchestration", () => {
       makeOrder("D", 50, 4, null, 60, 1),
     ];
 
-    // 1. Calendar inspection while Hindsight is completely unreachable.
+    // 1. Calendar inspection while external memory is completely unreachable.
     const first = await harness.service.triggerInspection({
       sourceId: source.id,
       scope: SCOPE,
@@ -150,8 +150,8 @@ describe("O2 remediation-service orchestration", () => {
       roster,
       policy: POLICY,
     });
-    expect(first.hindsight.status).toBe("degraded");
-    expect(first.hindsight.reason).toContain("ECONNREFUSED");
+    expect(first.memorySync.status).toBe("degraded");
+    expect(first.memorySync.reason).toContain("ECONNREFUSED");
     // Order A (material_shortage), Order C (capacity_shortage), Order D (missing_data) -> 3 distinct issues, 3 tickets.
     expect(first.createdCases).toHaveLength(3);
     expect(harness.createdTickets).toHaveLength(3);
@@ -178,7 +178,7 @@ describe("O2 remediation-service orchestration", () => {
       policy: POLICY,
       incremental: true,
     });
-    expect(second.hindsight.status).toBe("degraded");
+    expect(second.memorySync.status).toBe("degraded");
     expect(second.createdCases).toHaveLength(0);
     expect(harness.createdTickets).toHaveLength(3);
     const updatedCaseA = second.updatedCases.find((item) => item.id === caseA.id)!;
@@ -187,7 +187,7 @@ describe("O2 remediation-service orchestration", () => {
   });
 
   it("supports historical window backfill, blocks future pulls after source revocation, and keeps historical snapshots readable", async () => {
-    const harness = createHarness({ hindsightFails: true });
+    const harness = createHarness({ externalMemoryFails: true });
     const source = await harness.service.registerBusinessSource({
       id: "src-backfill",
       organizationId: "org-1",
@@ -239,7 +239,7 @@ describe("O2 remediation-service orchestration", () => {
     expect(backfilled.comparison?.cards.find((c) => c.key === "coverage")?.causes).toContain(
       "data_backfill",
     );
-    expect(backfilled.hindsight.status).toBe("degraded");
+    expect(backfilled.memorySync.status).toBe("degraded");
 
     // Revoke source -> future extraction & backfill are blocked, but historical snapshots stay readable.
     await harness.service.revokeBusinessSource({
@@ -284,7 +284,7 @@ describe("O2 remediation-service orchestration", () => {
   });
 
   it("completes escalation, owner handoff, evidence submission, independent verification closure, and automatic draft capability proposals", async () => {
-    const harness = createHarness({ hindsightFails: true });
+    const harness = createHarness({ externalMemoryFails: true });
     const source = await harness.service.registerBusinessSource({
       id: "src-lifecycle",
       organizationId: "org-1",
@@ -383,7 +383,7 @@ describe("O2 remediation-service orchestration", () => {
       }),
     ).rejects.toMatchObject({ code: "INDEPENDENT_REVIEW_REQUIRED" });
 
-    // Independent reviewer verifies with replenished stock (480) -> closes case & resolves finding even with Hindsight down.
+    // Independent reviewer verifies with replenished stock (480) -> closes case & resolves finding even with external memory down.
     const closed = await harness.service.verifyAndCloseCase({
       caseId: caseA.id,
       scope: SCOPE,
@@ -403,7 +403,7 @@ describe("O2 remediation-service orchestration", () => {
     expect(closed.closedCase.closedBy).toBe("qa-auditor");
     expect(closed.resolvedFinding.status).toBe("resolved");
     expect(closed.notificationSent?.kind).toBe("remediation_closed");
-    expect(closed.hindsight.status).toBe("degraded");
+    expect(closed.memorySync.status).toBe("degraded");
 
     // Second similar material_shortage on Order B triggers automatic draft capability improvement proposal (not auto-activated).
     harness.setTime("2026-12-12T16:00:00+08:00");

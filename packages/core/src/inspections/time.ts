@@ -6,7 +6,7 @@ export function instant(value: unknown, zone: string): number | null {
   return typeof value === "string" ? (zonedDateTime(value, zone)?.getTime() ?? null) : null;
 }
 
-export function requireTime(value: string, zone: string): number {
+function requireTime(value: string, zone: string): number {
   const result = instant(value, zone);
   if (result === null) throw new InspectionError("BAD_REQUEST", "Invalid inspection date.");
   return result;

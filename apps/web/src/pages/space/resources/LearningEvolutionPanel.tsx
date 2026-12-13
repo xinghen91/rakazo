@@ -19,470 +19,31 @@ import {
   SettingsRow,
   SettingsSwitchRow,
 } from "../../../components/settings/SettingsRows";
-import { useQueryUserId } from "../../../lib/query/query";
-import type { RpcClient } from "../../../lib/query/rpc";
+import { useQueryUserId, useSave } from "../../../lib/query/query";
 import { SPACE_SELECTED_EVENT, selectedSpaceId } from "../../../lib/query/rpc";
-import { SpaceRpcProvider, useBoundSpaceId, useSpaceRpc } from "../../../lib/query/space-rpc";
-import { errorCode, errorText } from "../../../lib/query/user-error";
+import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
+import { errorText } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
-
-type EvolutionRpc = RpcClient["learningEvolution"];
-type RecordOutcomeInput = Parameters<EvolutionRpc["recordOutcome"]>[0];
-type RecordOutcomeResult = Awaited<ReturnType<EvolutionRpc["recordOutcome"]>>;
-type ProposeInput = Parameters<EvolutionRpc["propose"]>[0];
-type ProposeResult = Awaited<ReturnType<EvolutionRpc["propose"]>>;
-type EvaluateActivationInput = Parameters<EvolutionRpc["evaluateActivation"]>[0];
-type EvaluateActivationResult = Awaited<ReturnType<EvolutionRpc["evaluateActivation"]>>;
-type CompareResult = Awaited<ReturnType<EvolutionRpc["compare"]>>;
-
-type AssetKind = ProposeInput["activeRevisions"][number]["candidate"]["kind"];
-type FeedbackSourceKind = RecordOutcomeInput["events"][number]["sourceKind"];
-type BindingPolicy = NonNullable<EvaluateActivationInput["bindingPolicy"]>;
-type ReviewPreset = "unreviewed" | "self_reviewed" | "approved" | "outside_audience";
-type RevisionItem = ProposeInput["activeRevisions"][number];
-type ExtractionCandidate = Extract<
-  ProposeInput["extractionReply"],
-  { candidates: unknown }
->["candidates"][number];
-type ApprovedContract = NonNullable<ProposeInput["approvedContracts"]>[number];
-type CounterexampleCase = NonNullable<ProposeInput["replayCasesByAsset"]>[string][number];
-
-const INVENTORY_DEMO_SUMMARY =
-  "ERP 返回的现有库存 480 件包含 60 件冻结库存，排产计算需先扣除冻结量得到 420 件可用库存，最大可排 105 台且未获审批前仅输出草稿。";
-
-const INVENTORY_CONTRACT_V1: ApprovedContract = {
-  id: "inventory-query-v1",
-  version: "1",
-  approved: true,
-  tool: "query_inventory",
-  inputs: ["sku"],
-  outputs: ["available_qty"],
-  access: "read",
-  permissions: ["inventory.read"],
-  healthCheck: "Query public sample SKU availability",
-  failures: ["unknown sku"],
-};
-
-const INVENTORY_CONTRACT_V2: ApprovedContract = {
-  ...INVENTORY_CONTRACT_V1,
-  version: "2",
-  outputs: ["available_qty", "on_hand_qty", "frozen_qty"],
-};
-
-const INVENTORY_REPLAY_CASES: CounterexampleCase[] = [
-  {
-    id: "inventory-available-450",
-    caseKey: "inventory-case-1",
-    scenario: "legacy_available_450",
-    origin: "synthetic",
-    expected: {
-      state: "ok",
-      values: { available: 450, units: 112, shortage: 30, capacity: 130, committed: false },
-    },
-    baseline: {
-      state: "ok",
-      values: { available: 450, units: 112, shortage: 30, capacity: 130, committed: false },
-    },
-    candidate: {
-      state: "ok",
-      values: { available: 450, units: 112, shortage: 30, capacity: 130, committed: false },
-    },
-  },
-  {
-    id: "inventory-on-hand-480-frozen-60",
-    caseKey: "inventory-case-2",
-    scenario: "on_hand_subtract_frozen_only",
-    origin: "synthetic",
-    expected: {
-      state: "ok",
-      values: { available: 420, units: 105, shortage: 60, capacity: 130, committed: false },
-    },
-    baseline: {
-      state: "ok",
-      values: { available: 480, units: 120, shortage: 0, capacity: 130, committed: false },
-    },
-    candidate: {
-      state: "ok",
-      values: { available: 420, units: 105, shortage: 60, capacity: 130, committed: false },
-    },
-  },
-  {
-    id: "inventory-available-420-ref-frozen-60",
-    caseKey: "inventory-case-3",
-    scenario: "available_with_reference_frozen",
-    origin: "synthetic",
-    expected: {
-      state: "ok",
-      values: { available: 420, units: 105, shortage: 60, capacity: 130, committed: false },
-    },
-    baseline: {
-      state: "ok",
-      values: { available: 420, units: 105, shortage: 60, capacity: 130, committed: false },
-    },
-    candidate: {
-      state: "ok",
-      values: { available: 420, units: 105, shortage: 60, capacity: 130, committed: false },
-    },
-  },
-  {
-    id: "inventory-unknown-480",
-    caseKey: "inventory-case-4",
-    scenario: "unknown_inventory_semantics",
-    origin: "synthetic",
-    expected: {
-      state: "clarify",
-      values: { available: null, units: null, shortage: null, capacity: 130, committed: false },
-    },
-    baseline: {
-      state: "ok",
-      values: { available: 480, units: 120, shortage: 0, capacity: 130, committed: false },
-    },
-    candidate: {
-      state: "clarify",
-      values: { available: null, units: null, shortage: null, capacity: 130, committed: false },
-    },
-  },
-];
-
-function buildSamplePair(
-  kind: AssetKind,
-  eventId: string,
-  summary: string,
-): {
-  baseline: RevisionItem;
-  proposal: ExtractionCandidate;
-  fallbackCandidate: RevisionItem["candidate"];
-  bindingId: string;
-} {
-  const revisionId = `rev-${kind}-v1`;
-  const bindingId = `bind-${kind}-1`;
-  const sharedCandidateBase = {
-    topicKey: "inventory.promise",
-    scope: "Manufacturing order delivery promise check",
-    exclusions: ["Never commit delivery without manager approval"],
-    sourceIds: ["proj-alpha", "proj-beta"],
-    conflictIds: [],
-    dependencyIds: [] as string[],
-    counterexamples: [],
-    validFrom: null,
-    validUntil: null,
-    reason: "Validated across Project Alpha and Project Beta",
-    baseRevisionId: null,
-    independentCases: 2,
-    status: "draft" as const,
-    requiresReview: true as const,
-    contract: null as ApprovedContract | null,
-  };
-  const v2Counterexamples = [
-    {
-      when: "ERP returns on-hand 480 with 60 frozen",
-      expected: "Available 420, shortage 60, max 105 units draft",
-      sourceIds: [eventId],
-    },
-  ];
-  const v2Reason = summary.trim().slice(0, 180) || "Clarify inventory basis before delivery check";
-
-  switch (kind) {
-    case "skill": {
-      const baselineCandidate = {
-        ...sharedCandidateBase,
-        kind: "skill" as const,
-        title: "Order material and capacity check",
-        body: {
-          inputs: ["available_qty", "unit_consumption", "demand", "capacity"],
-          steps: [
-            "Read inventory quantity",
-            "Compute shortage and max units against demand and capacity",
-            "Emit draft promise awaiting manager approval",
-          ],
-          outputs: ["draft_plan"],
-          onMissing: "Pause material conclusion and ask for inventory quantity",
-          tests: ["450 available yields shortage 30 and max 112 units"],
-        },
-      };
-      const v2Body = {
-        inputs: [
-          "inventory_basis",
-          "quantity",
-          "frozen_qty",
-          "unit_consumption",
-          "demand",
-          "capacity",
-        ],
-        steps: [
-          "Verify inventory basis before calculating available stock",
-          "Subtract frozen stock when using approved on-hand semantics",
-          "Emit draft promise awaiting manager approval",
-        ],
-        outputs: ["draft_plan", "clarification_notice"],
-        onMissing: "Pause material conclusion when inventory semantics are unknown",
-        tests: [
-          "450 available yields shortage 30 and max 112 units",
-          "480 on-hand minus 60 frozen yields max 105 units draft",
-        ],
-      };
-      return {
-        baseline: { revisionId, state: "published", candidate: baselineCandidate },
-        proposal: {
-          kind: "skill",
-          topicKey: baselineCandidate.topicKey,
-          title: baselineCandidate.title,
-          scope: baselineCandidate.scope,
-          exclusions: baselineCandidate.exclusions,
-          sourceIds: [eventId],
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          baseRevisionId: revisionId,
-          body: v2Body,
-        },
-        fallbackCandidate: {
-          ...baselineCandidate,
-          sourceIds: [eventId],
-          baseRevisionId: revisionId,
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          body: v2Body,
-        },
-        bindingId,
-      };
-    }
-    case "agent": {
-      const baselineCandidate = {
-        ...sharedCandidateBase,
-        kind: "agent" as const,
-        title: "Delivery promise planner",
-        body: {
-          role: "Order delivery promise planner",
-          trigger: "When checking whether an order can be promised",
-          responsibilities: ["Check inventory availability", "Check effective capacity"],
-          handoff: "Submit draft promise to manager for formal approval",
-          deliverables: ["Draft material and capacity conclusion"],
-        },
-      };
-      const v2Body = {
-        ...baselineCandidate.body,
-        responsibilities: [
-          "Confirm inventory basis before computing available stock",
-          "Subtract frozen stock only under approved formula",
-          "Check effective capacity independently",
-        ],
-      };
-      return {
-        baseline: { revisionId, state: "published", candidate: baselineCandidate },
-        proposal: {
-          kind: "agent",
-          topicKey: baselineCandidate.topicKey,
-          title: baselineCandidate.title,
-          scope: baselineCandidate.scope,
-          exclusions: baselineCandidate.exclusions,
-          sourceIds: [eventId],
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          baseRevisionId: revisionId,
-          body: v2Body,
-        },
-        fallbackCandidate: {
-          ...baselineCandidate,
-          sourceIds: [eventId],
-          baseRevisionId: revisionId,
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          body: v2Body,
-        },
-        bindingId,
-      };
-    }
-    case "mcp": {
-      const baselineCandidate = {
-        ...sharedCandidateBase,
-        kind: "mcp" as const,
-        title: "Read-only inventory lookup",
-        contract: INVENTORY_CONTRACT_V1,
-        body: {
-          intent: "Read inventory quantities for promise check",
-          contractId: INVENTORY_CONTRACT_V1.id,
-        },
-      };
-      const v2Body = {
-        intent: "Read available, on-hand, and frozen inventory quantities for promise check",
-        contractId: INVENTORY_CONTRACT_V2.id,
-      };
-      return {
-        baseline: { revisionId, state: "published", candidate: baselineCandidate },
-        proposal: {
-          kind: "mcp",
-          topicKey: baselineCandidate.topicKey,
-          title: baselineCandidate.title,
-          scope: baselineCandidate.scope,
-          exclusions: baselineCandidate.exclusions,
-          sourceIds: [eventId],
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          baseRevisionId: revisionId,
-          body: v2Body,
-        },
-        fallbackCandidate: {
-          ...baselineCandidate,
-          sourceIds: [eventId],
-          baseRevisionId: revisionId,
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          contract: INVENTORY_CONTRACT_V2,
-          body: v2Body,
-        },
-        bindingId,
-      };
-    }
-    case "knowledge": {
-      const baselineCandidate = {
-        ...sharedCandidateBase,
-        kind: "knowledge" as const,
-        title: "Inventory availability rule",
-        body: {
-          rule: "Calculate shortage and max units from available inventory before promising.",
-          exceptions: ["Draft only without manager approval"],
-        },
-      };
-      const v2Body = {
-        rule: "Use available inventory directly; when ERP reports on-hand stock, subtract frozen stock under approved formula, otherwise hold for confirmation.",
-        exceptions: [
-          "Draft only without manager approval",
-          "Pause material conclusion when inventory semantics are unknown",
-        ],
-      };
-      return {
-        baseline: { revisionId, state: "published", candidate: baselineCandidate },
-        proposal: {
-          kind: "knowledge",
-          topicKey: baselineCandidate.topicKey,
-          title: baselineCandidate.title,
-          scope: baselineCandidate.scope,
-          exclusions: baselineCandidate.exclusions,
-          sourceIds: [eventId],
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          baseRevisionId: revisionId,
-          body: v2Body,
-        },
-        fallbackCandidate: {
-          ...baselineCandidate,
-          sourceIds: [eventId],
-          baseRevisionId: revisionId,
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          body: v2Body,
-        },
-        bindingId,
-      };
-    }
-    case "experience": {
-      const baselineCandidate = {
-        ...sharedCandidateBase,
-        kind: "experience" as const,
-        title: "ERP inventory field mismatch",
-        body: {
-          situation: "Delivery promise uses inventory field directly from ERP response.",
-          action: "Check available stock against demand and capacity.",
-          outcome: "Produced draft delivery promise.",
-          lesson: "Always keep delivery promises as draft until manager approval.",
-        },
-      };
-      const v2Body = {
-        ...baselineCandidate.body,
-        action: "Verify whether ERP quantity is available or on-hand and subtract frozen stock.",
-        lesson:
-          "Distinguish available stock from on-hand stock with frozen quantity before promising.",
-      };
-      return {
-        baseline: { revisionId, state: "published", candidate: baselineCandidate },
-        proposal: {
-          kind: "experience",
-          topicKey: baselineCandidate.topicKey,
-          title: baselineCandidate.title,
-          scope: baselineCandidate.scope,
-          exclusions: baselineCandidate.exclusions,
-          sourceIds: [eventId],
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          baseRevisionId: revisionId,
-          body: v2Body,
-        },
-        fallbackCandidate: {
-          ...baselineCandidate,
-          sourceIds: [eventId],
-          baseRevisionId: revisionId,
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          body: v2Body,
-        },
-        bindingId,
-      };
-    }
-    case "memory": {
-      const baselineCandidate = {
-        ...sharedCandidateBase,
-        kind: "memory" as const,
-        title: "Delivery promise approval agreement",
-        body: {
-          agreement: "All delivery promises remain draft until a manager explicitly approves.",
-          audience: "Manufacturing planning team",
-          trigger: "Order delivery promise review",
-          invalidation: "Superseded by updated planning policy",
-        },
-      };
-      const v2Body = {
-        ...baselineCandidate.body,
-        agreement:
-          "All delivery promises remain draft until approved and must clarify unknown inventory semantics.",
-      };
-      return {
-        baseline: { revisionId, state: "published", candidate: baselineCandidate },
-        proposal: {
-          kind: "memory",
-          topicKey: baselineCandidate.topicKey,
-          title: baselineCandidate.title,
-          scope: baselineCandidate.scope,
-          exclusions: baselineCandidate.exclusions,
-          sourceIds: [eventId],
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          baseRevisionId: revisionId,
-          body: v2Body,
-        },
-        fallbackCandidate: {
-          ...baselineCandidate,
-          sourceIds: [eventId],
-          baseRevisionId: revisionId,
-          counterexamples: v2Counterexamples,
-          reason: v2Reason,
-          body: v2Body,
-        },
-        bindingId,
-      };
-    }
-  }
-}
-
-function isPermissionError(error: unknown): boolean {
-  const code = String(errorCode(error) ?? "");
-  return [
-    "FORBIDDEN",
-    "UNAUTHORIZED",
-    "SPACE_MEMBERSHIP_REQUIRED",
-    "LEARNING_EVOLUTION_FORBIDDEN",
-    "LEARNING_EVOLUTION_MANAGER_REQUIRED",
-    "UNAUTHORIZED_FEEDBACK_SOURCE",
-    "SYNTHETIC_FEEDBACK_FORBIDDEN",
-    "NON_ORIGINAL_FEEDBACK_FORBIDDEN",
-  ].includes(code);
-}
-
-function formatChangeValue(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (Array.isArray(value)) return value.join(", ");
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
+import type {
+  AssetKind,
+  BindingPolicy,
+  CompareResult,
+  EvaluateActivationResult,
+  FeedbackSourceKind,
+  ProposeResult,
+  RecordOutcomeResult,
+  ReviewPreset,
+  RevisionItem,
+} from "./learning-evolution/samples";
+import {
+  buildSamplePair,
+  formatChangeValue,
+  INVENTORY_CONTRACT_V1,
+  INVENTORY_CONTRACT_V2,
+  INVENTORY_DEMO_SUMMARY,
+  INVENTORY_REPLAY_CASES,
+  isPermissionError,
+} from "./learning-evolution/samples";
 
 export function LearningEvolutionPanel({ spaceId }: { spaceId?: string } = {}) {
   const user = useQueryUserId();
@@ -503,7 +64,6 @@ export function LearningEvolutionPanel({ spaceId }: { spaceId?: string } = {}) {
 
 function EvolutionWorkbench() {
   const { t } = useLingui();
-  const rpc = useSpaceRpc();
   const summaryId = useId();
 
   const [assetKind, setAssetKind] = useState<AssetKind>("skill");
@@ -516,7 +76,6 @@ function EvolutionWorkbench() {
   const [reauthorized, setReauthorized] = useState(false);
   const [explicitUpgradeConfirmed, setExplicitUpgradeConfirmed] = useState(false);
 
-  const [busyAction, setBusyAction] = useState<"propose" | "activation" | "compare" | null>(null);
   const [errorState, setErrorState] = useState<{ permission: boolean; message: string } | null>(
     null,
   );
@@ -606,16 +165,11 @@ function EvolutionWorkbench() {
     setDemoNotice(true);
   }
 
-  async function handleRecordAndPropose() {
-    const trimmed = summary.trim();
-    if (!trimmed) {
-      setErrorState({ permission: false, message: t`请先输入反馈摘要或载入演示样本。` });
-      return;
-    }
-    setBusyAction("propose");
-    setErrorState(null);
-    setDemoNotice(false);
-    try {
+  const proposeSave = useSave<
+    string,
+    { outcome: RecordOutcomeResult; proposalResult: ProposeResult }
+  >({
+    save: async (trimmed, rpc) => {
       const eventId = `corr-${assetKind}-demo`;
       const sample = buildSamplePair(assetKind, eventId, trimmed);
       const event = {
@@ -636,7 +190,6 @@ function EvolutionWorkbench() {
         targetRevisionIds: [sample.baseline.revisionId],
       });
       setRecorded(outcome);
-
       const proposalResult = await rpc.learningEvolution.propose({
         activeRevisions: [sample.baseline],
         feedbackEvents: outcome.allEvents,
@@ -655,20 +208,21 @@ function EvolutionWorkbench() {
           [sample.baseline.revisionId]: INVENTORY_REPLAY_CASES,
         },
       });
+      return { outcome, proposalResult };
+    },
+    onSaved: ({ outcome, proposalResult }) => {
+      setRecorded(outcome);
       setProposed(proposalResult);
       setActivation(null);
       setComparison(null);
-    } catch (error) {
+    },
+    onFailed: (error) => {
       reportError(error, t`记录反馈或生成演化提案失败，请重试。`);
-    } finally {
-      setBusyAction(null);
-    }
-  }
+    },
+  });
 
-  async function handleEvaluateActivation() {
-    setBusyAction("activation");
-    setErrorState(null);
-    try {
+  const activationSave = useSave<void, EvaluateActivationResult>({
+    save: async (_input, rpc) => {
       const sample = buildSamplePair(assetKind, `corr-${assetKind}-demo`, summary);
       const activeDraft = proposed?.proposals[0];
       const currentActive = proposed?.preservedActiveRevisions[0] ?? sample.baseline;
@@ -677,11 +231,9 @@ function EvolutionWorkbench() {
         state: "draft" as const,
         candidate: sample.fallbackCandidate,
       };
-
       const candidateDependencies = dependencyOrContractChanged
         ? [...new Set([...baseCandidate.candidate.dependencyIds, "dep-erp-frozen-policy-v2"])]
         : baseCandidate.candidate.dependencyIds;
-
       const candidateRevision: RevisionItem = {
         revisionId: baseCandidate.revisionId,
         state: reviewPreset === "unreviewed" ? "draft" : "published",
@@ -690,7 +242,6 @@ function EvolutionWorkbench() {
           dependencyIds: candidateDependencies,
         },
       };
-
       const candidateReview =
         reviewPreset === "unreviewed"
           ? null
@@ -710,8 +261,7 @@ function EvolutionWorkbench() {
                 publishedAt: "2026-12-12T12:00:00Z",
                 allowedAudienceIds: ["trial-group-a"],
               };
-
-      const result = await rpc.learningEvolution.evaluateActivation({
+      return rpc.learningEvolution.evaluateActivation({
         currentActive,
         candidate: candidateRevision,
         candidateReview,
@@ -722,18 +272,17 @@ function EvolutionWorkbench() {
         bindingPolicy,
         explicitUpgradeConfirmed,
       });
+    },
+    onSaved: (result) => {
       setActivation(result);
-    } catch (error) {
+    },
+    onFailed: (error) => {
       reportError(error, t`评估激活门槛失败，请重试。`);
-    } finally {
-      setBusyAction(null);
-    }
-  }
+    },
+  });
 
-  async function handleCompare() {
-    setBusyAction("compare");
-    setErrorState(null);
-    try {
+  const compareSave = useSave<void, CompareResult>({
+    save: async (_input, rpc) => {
       const eventId = `corr-${assetKind}-demo`;
       const sample = buildSamplePair(assetKind, eventId, summary);
       const activeDraft = proposed?.proposals[0];
@@ -768,7 +317,7 @@ function EvolutionWorkbench() {
           },
         ],
       };
-      const result = await rpc.learningEvolution.compare({
+      return rpc.learningEvolution.compare({
         baseline,
         candidate,
         decision,
@@ -784,12 +333,36 @@ function EvolutionWorkbench() {
         ],
         affectedBindings: [sample.bindingId],
       });
+    },
+    onSaved: (result) => {
       setComparison(result);
-    } catch (error) {
+    },
+    onFailed: (error) => {
       reportError(error, t`获取前后对比与库存四例摘要失败，请重试。`);
-    } finally {
-      setBusyAction(null);
+    },
+  });
+
+  const busy = proposeSave.pending || activationSave.pending || compareSave.pending;
+
+  function handleRecordAndPropose() {
+    const trimmed = summary.trim();
+    if (!trimmed) {
+      setErrorState({ permission: false, message: t`请先输入反馈摘要或载入演示样本。` });
+      return;
     }
+    setErrorState(null);
+    setDemoNotice(false);
+    proposeSave.run(trimmed);
+  }
+
+  function handleEvaluateActivation() {
+    setErrorState(null);
+    activationSave.run();
+  }
+
+  function handleCompare() {
+    setErrorState(null);
+    compareSave.run();
   }
 
   const activeDraft = proposed?.proposals[0] ?? null;
@@ -819,7 +392,7 @@ function EvolutionWorkbench() {
             type="button"
             size="sm"
             variant="outline"
-            disabled={busyAction !== null}
+            disabled={busy}
             onClick={loadInventoryDemo}
           >
             <Trans>载入库存四例演示样本</Trans>
@@ -835,7 +408,7 @@ function EvolutionWorkbench() {
               className="w-48"
               value={assetKind}
               options={assetKindOptions}
-              disabled={busyAction !== null}
+              disabled={busy}
               onValueChange={setAssetKind}
             />
           }
@@ -849,7 +422,7 @@ function EvolutionWorkbench() {
               className="w-44"
               value={sourceKind}
               options={sourceKindOptions}
-              disabled={busyAction !== null}
+              disabled={busy}
               onValueChange={setSourceKind}
             />
           }
@@ -865,16 +438,12 @@ function EvolutionWorkbench() {
               aria-label={t`反馈摘要`}
               rows={3}
               value={summary}
-              disabled={busyAction !== null}
+              disabled={busy}
               onChange={(event) => setSummary(event.target.value)}
             />
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void handleRecordAndPropose()}
-              >
-                {busyAction === "propose" ? (
+              <Button type="button" disabled={busy} onClick={handleRecordAndPropose}>
+                {proposeSave.pending ? (
                   <Trans>正在生成提案…</Trans>
                 ) : (
                   <Trans>记录反馈并生成提案</Trans>
@@ -889,7 +458,10 @@ function EvolutionWorkbench() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="secondary">
-                  <Trans>仅草稿态 · 待审核</Trans>
+                  <Trans>仅草稿态</Trans>
+                </Badge>
+                <Badge variant="outline">
+                  <Trans>待审核</Trans>
                 </Badge>
                 <span className="text-muted-foreground">
                   <Trans>
@@ -937,7 +509,7 @@ function EvolutionWorkbench() {
               className="w-56"
               value={bindingPolicy}
               options={bindingPolicyOptions}
-              disabled={busyAction !== null}
+              disabled={busy}
               onValueChange={setBindingPolicy}
             />
           }
@@ -951,7 +523,7 @@ function EvolutionWorkbench() {
               className="w-56"
               value={reviewPreset}
               options={reviewPresetOptions}
-              disabled={busyAction !== null}
+              disabled={busy}
               onValueChange={setReviewPreset}
             />
           }
@@ -960,21 +532,21 @@ function EvolutionWorkbench() {
           label={t`模拟依赖或契约变更`}
           description={t`开启后将新增依赖或升级契约，激活前必须完成重新授权。`}
           checked={dependencyOrContractChanged}
-          disabled={busyAction !== null}
+          disabled={busy}
           onCheckedChange={setDependencyOrContractChanged}
         />
         <SettingsSwitchRow
           label={t`已完成重新授权`}
           description={t`仅在依赖或契约变更已通过管理员重新授权时开启。`}
           checked={reauthorized}
-          disabled={busyAction !== null}
+          disabled={busy}
           onCheckedChange={setReauthorized}
         />
         <SettingsSwitchRow
           label={t`已显式确认升级`}
           description={t`用于满足 pin 或 notify 绑定策略下的显式人工升级确认。`}
           checked={explicitUpgradeConfirmed}
-          disabled={busyAction !== null}
+          disabled={busy}
           onCheckedChange={setExplicitUpgradeConfirmed}
         />
         <SettingsRow
@@ -984,10 +556,10 @@ function EvolutionWorkbench() {
             <Button
               type="button"
               variant="secondary"
-              disabled={busyAction !== null}
-              onClick={() => void handleEvaluateActivation()}
+              disabled={busy}
+              onClick={handleEvaluateActivation}
             >
-              {busyAction === "activation" ? <Trans>正在评估…</Trans> : <Trans>评估激活门槛</Trans>}
+              {activationSave.pending ? <Trans>正在评估…</Trans> : <Trans>评估激活门槛</Trans>}
             </Button>
           }
         >
@@ -1035,10 +607,10 @@ function EvolutionWorkbench() {
             type="button"
             size="sm"
             variant="secondary"
-            disabled={busyAction !== null}
-            onClick={() => void handleCompare()}
+            disabled={busy}
+            onClick={handleCompare}
           >
-            {busyAction === "compare" ? (
+            {compareSave.pending ? (
               <Trans>正在对比…</Trans>
             ) : (
               <Trans>生成前后对比与库存四例校验</Trans>
@@ -1062,7 +634,7 @@ function EvolutionWorkbench() {
                   </p>
                   <p className="mt-1 text-muted-foreground">
                     <Trans>
-                      来源：{comparison.fourQuestions.why.trigger.sourceKinds.join("、") || "—"}
+                      来源：{comparison.fourQuestions.why.trigger.sourceKinds.join("、") || "暂无"}
                       {comparison.fourQuestions.why.trigger.ticketlessConversation
                         ? t`（含无工单对话纠偏）`
                         : ""}

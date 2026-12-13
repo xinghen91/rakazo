@@ -27,7 +27,7 @@ type SkillsTab = "skills" | "connectors";
 type SourceFilter = "all" | AgentSkillSource;
 type SortKey = "name" | "source";
 
-export function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean }) {
+function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean }) {
   const { t } = useLingui();
   const rail = useAppRail();
   const queries = useSpaceQueries();
@@ -415,9 +415,9 @@ export function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: 
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         <div className="flex items-center gap-2">
           <Wrench className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>技能与连接器</Trans>
-          </h1>
+          </SectionHeading>
         </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{body}</main>
@@ -447,7 +447,9 @@ function SkillCard({
     <article className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4">
       <div className="space-y-1.5">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-medium text-foreground">{skill.name}</h3>
+          <SectionHeading as="h3" variant="label" className="font-medium text-foreground">
+            {skill.name}
+          </SectionHeading>
           <div className="flex shrink-0 items-center gap-1">
             <Badge variant="secondary">{sourceText}</Badge>
             {skill.organization ? (

@@ -22,6 +22,7 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
+  SectionHeading,
   Spinner,
   Textarea,
   toast,
@@ -118,7 +119,9 @@ export function OrgTaskStatusTab() {
               <section key={category} className="mt-6 first:mt-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="text-body font-semibold">{categoryLabel(t, category)}</h3>
+                    <SectionHeading as="h3" variant="heading" className="text-body font-semibold">
+                      {categoryLabel(t, category)}
+                    </SectionHeading>
                     <CategoryDescription category={category} />
                   </div>
                   {query.data?.canManage ? (

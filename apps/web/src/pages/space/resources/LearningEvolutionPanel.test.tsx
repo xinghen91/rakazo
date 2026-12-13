@@ -379,7 +379,8 @@ describe("LearningEvolutionPanel", () => {
       ["learningEvolution/recordOutcome", "space-alpha"],
       ["learningEvolution/propose", "space-alpha"],
     ]);
-    expect(host.textContent).toContain("仅草稿态 · 待审核");
+    expect(host.textContent).toContain("仅草稿态");
+    expect(host.textContent).toContain("待审核");
     expect(host.textContent).toContain("rev-skill-v1-candidate");
     expect(host.textContent).toContain("当前生效版本保持为 rev-skill-v1");
     expect(host.textContent).toContain("已接收反馈 1 条");

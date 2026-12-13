@@ -225,7 +225,7 @@ beforeEach(() => {
       generatedProposals: [],
       strippedFields: ["secret_token", "customer_phone"],
       skippedFromInspection: 1,
-      hindsight: { status: "degraded", reason: "timeout_500ms" },
+      memorySync: { status: "degraded", reason: "timeout_500ms" },
     }),
     "inspectionRemediation/backfillSource": () => ({
       snapshotId: "snap-bf-23",
@@ -237,7 +237,7 @@ beforeEach(() => {
       strippedFields: ["raw_password"],
       skippedFromInspection: 0,
       filteredOutOfWindow: 4,
-      hindsight: { status: "synced" },
+      memorySync: { status: "synced" },
     }),
     "inspectionRemediation/checkEscalations": () => {
       const escalated: RemediationCase = {
@@ -328,7 +328,7 @@ beforeEach(() => {
         resolvedFinding: { key: target.findingKey, status: "resolved" },
         verificationSnapshotId: "snap-verify-99",
         notificationSent: null,
-        hindsight: { status: "synced" },
+        memorySync: { status: "synced" },
       };
     },
     "inspectionRemediation/listProposals": () => ({ items: proposals }),
@@ -487,7 +487,7 @@ describe("RemediationWorkflowPanel", () => {
     expect(summary?.textContent).toContain("新建工单 1 条");
     expect(summary?.textContent).toContain("去重更新 1 条");
     expect(summary?.textContent).toContain("secret_token, customer_phone");
-    expect(summary?.textContent).toContain("Hindsight 降级");
+    expect(summary?.textContent).toContain("外部记忆降级");
 
     await click(findButton("日历巡检"));
     const calendarCall = calls
@@ -503,7 +503,7 @@ describe("RemediationWorkflowPanel", () => {
       useSyntheticDemo: true,
     });
     expect(host.textContent).toContain("窗口外过滤 4 条");
-    expect(host.textContent).toContain("Hindsight 已同步");
+    expect(host.textContent).toContain("外部记忆已同步");
 
     await click(findButton("执行超时升级检查"));
     const escalationCall = calls.find((c) => c.path === "inspectionRemediation/checkEscalations");

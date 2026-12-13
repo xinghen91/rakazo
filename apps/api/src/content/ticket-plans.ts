@@ -207,7 +207,7 @@ function toExistingSprintRow(row: {
  * Rolls over unfinished, non-archived tickets from a completed sprint into the next active or
  * earliest upcoming planned sprint. Safe to re-run: already moved or completed tickets are skipped.
  */
-export async function rolloverUnfinishedSprintTickets(
+async function rolloverUnfinishedSprintTickets(
   tx: Prisma.TransactionClient,
   spaceId: string,
   fromSprintId: string,
@@ -281,7 +281,7 @@ export async function rolloverUnfinishedSprintTickets(
   return { fromSprintId, toSprintId: target.id, rolledOverTicketIds: ids };
 }
 
-export type ReconcileSpaceSprintsResult = {
+type ReconcileSpaceSprintsResult = {
   enabled: boolean;
   mode: "manual" | "auto";
   today: string;

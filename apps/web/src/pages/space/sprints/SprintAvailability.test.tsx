@@ -12,8 +12,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createQueryRoot } from "../../../lib/query/query-root.test-support";
 import { SpaceRpcProvider } from "../../../lib/query/space-rpc";
 import { SprintsPage } from "../SprintsPage";
-import { TicketDialog } from "../TicketDialog";
-import { TicketPlanFields, TicketPlanning } from "../TicketPlans";
+import { TicketDialog } from "../tickets/TicketDialog";
+import { TicketPlanFields, TicketPlanning } from "../tickets/TicketPlans";
 import { WorkspaceShellLayout } from "../WorkspaceShellLayout";
 import {
   SprintAvailabilityField,

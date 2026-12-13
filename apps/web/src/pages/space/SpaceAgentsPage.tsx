@@ -39,7 +39,7 @@ function modelText(bot: ListedBot | undefined): string {
   return bot.modelProvider ? `${bot.modelProvider} / ${bot.modelId}` : bot.modelId;
 }
 
-export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean }) {
+function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean }) {
   const { t } = useLingui();
   const rail = useAppRail();
   const queries = useSpaceQueries();
@@ -126,7 +126,7 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
         spaceId: group.spaceId,
         spaceName,
         name: group.name,
-        subtitle: members.map((member) => member.name).join(" · "),
+        subtitle: members.map((member) => member.name).join(", "),
         description: detail?.description ?? "",
         modelLabel: "",
         skillsCount: 0,
@@ -260,11 +260,15 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
 
       {!isLoading && pinnedEntries.length > 0 ? (
         <section className="space-y-2" aria-label={t`Pinned`}>
-          <h3 className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground">
+          <SectionHeading
+            as="h3"
+            variant="label"
+            className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground"
+          >
             <Pin className="size-3.5" />
             <Trans>Pinned</Trans>
             <span className="tabular-nums">({pinnedEntries.length})</span>
-          </h3>
+          </SectionHeading>
           <AgentEntryList
             items={pinnedEntries}
             activeSpaceId={activeSpaceId}
@@ -284,10 +288,14 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
       {!isLoading
         ? groupedBySpace.map((group) => (
             <section key={group.spaceId} className="space-y-2">
-              <h3 className="flex items-center gap-2 text-caption font-medium uppercase tracking-wide text-muted-foreground">
+              <SectionHeading
+                as="h3"
+                variant="label"
+                className="flex items-center gap-2 text-caption font-medium uppercase tracking-wide text-muted-foreground"
+              >
                 <span>{group.spaceName}</span>
                 <span className="tabular-nums">({group.items.length})</span>
-              </h3>
+              </SectionHeading>
               <AgentEntryList
                 items={group.items}
                 activeSpaceId={activeSpaceId}
@@ -329,9 +337,9 @@ export function SpaceAgentsDirectory({ embedded = false }: { embedded?: boolean 
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         <div className="flex items-center gap-2">
           <Bot className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>全部 Agent 和小队</Trans>
-          </h1>
+          </SectionHeading>
         </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{body}</main>

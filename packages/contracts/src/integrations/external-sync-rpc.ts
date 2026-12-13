@@ -20,12 +20,11 @@ const httpUrlString = safeNonEmptyString(2048).refine((value) => {
   }
 }, "Must be an http(s) URL without embedded userinfo");
 
-export const ExternalChannelProviderSchema = z.enum(["gitlab_issues", "wecom"]);
-export type ExternalChannelProviderContract = z.infer<typeof ExternalChannelProviderSchema>;
+const ExternalChannelProviderSchema = z.enum(["gitlab_issues", "wecom"]);
 
-export const ExternalSyncDirectionSchema = z.enum(["outbound", "inbound"]);
+const ExternalSyncDirectionSchema = z.enum(["outbound", "inbound"]);
 
-export const ExternalSyncReceiptStatusSchema = z.enum([
+const ExternalSyncReceiptStatusSchema = z.enum([
   "succeeded",
   "deduplicated",
   "conflict",
@@ -34,9 +33,9 @@ export const ExternalSyncReceiptStatusSchema = z.enum([
   "channel_disabled",
 ]);
 
-export const GitLabIssueStateSchema = z.enum(["opened", "closed"]);
+const GitLabIssueStateSchema = z.enum(["opened", "closed"]);
 
-export const GitLabStatusMappingSchema = z.strictObject({
+const GitLabStatusMappingSchema = z.strictObject({
   toExternal: z.record(safeNonEmptyString(64), GitLabIssueStateSchema),
   toInternal: z.strictObject({
     opened: safeNonEmptyString(64),
@@ -44,20 +43,20 @@ export const GitLabStatusMappingSchema = z.strictObject({
   }),
 });
 
-export const GitLabChannelConfigSchema = z.strictObject({
+const GitLabChannelConfigSchema = z.strictObject({
   baseUrl: httpUrlString,
   projectId: safeNonEmptyString(200),
   statusMapping: GitLabStatusMappingSchema,
   labelMapping: z.record(safeNonEmptyString(64), safeNonEmptyString(64)),
 });
 
-export const WeComInboundRoutingSchema = z.strictObject({
+const WeComInboundRoutingSchema = z.strictObject({
   ticketRefPattern: safeNonEmptyString(160).optional(),
   defaultTriageQueue: safeNonEmptyString(64).optional(),
   autoCreateTriageOnUnmatched: z.boolean(),
 });
 
-export const WeComChannelConfigSchema = z.strictObject({
+const WeComChannelConfigSchema = z.strictObject({
   mode: z.enum(["webhook", "app"]),
   corpId: safeNonEmptyString(120).optional(),
   agentId: safeNonEmptyString(64).optional(),
@@ -98,7 +97,6 @@ export const PublicExternalChannelSchema = z.discriminatedUnion("provider", [
     updatedAt: IsoDate,
   }),
 ]);
-export type PublicExternalChannelContract = z.infer<typeof PublicExternalChannelSchema>;
 
 export const ListExternalChannelsInput = z.strictObject({
   provider: ExternalChannelProviderSchema.optional(),
@@ -161,13 +159,12 @@ export const UpsertExternalChannelInput = z.discriminatedUnion("provider", [
       .optional(),
   }),
 ]);
-export type UpsertExternalChannelInputType = z.infer<typeof UpsertExternalChannelInput>;
 
 export const DisableExternalChannelInput = z.strictObject({
   channelId: Id,
 });
 
-export const ExternalSyncConflictDetailSchema = z.strictObject({
+const ExternalSyncConflictDetailSchema = z.strictObject({
   reason: z.enum(["remote_modified", "concurrent_modification"]),
   ticketId: Id,
   externalId: safeNonEmptyString(200),
@@ -204,9 +201,8 @@ export const ExternalSyncReceiptSchema = z.strictObject({
   summary: safeNonEmptyString(500),
   createdAt: IsoDate,
 });
-export type ExternalSyncReceiptContract = z.infer<typeof ExternalSyncReceiptSchema>;
 
-export const GitLabIssueLinkSchema = z.strictObject({
+const GitLabIssueLinkSchema = z.strictObject({
   channelId: Id,
   spaceId: Id,
   ticketId: Id,
@@ -237,7 +233,7 @@ export const SyncGitLabIssueInput = z.strictObject({
   expectedRemoteUpdatedAt: IsoDate.optional(),
 });
 
-export const SyncGitLabIssueOutputSchema = z.strictObject({
+const SyncGitLabIssueOutputSchema = z.strictObject({
   status: ExternalSyncReceiptStatusSchema,
   deduplicated: z.boolean(),
   receipt: ExternalSyncReceiptSchema,
@@ -256,7 +252,7 @@ export const SendWeComNoticeInput = z.strictObject({
   recipientUserIds: z.array(safeNonEmptyString(120)).max(100).optional(),
 });
 
-export const SendWeComNoticeOutputSchema = z.strictObject({
+const SendWeComNoticeOutputSchema = z.strictObject({
   status: ExternalSyncReceiptStatusSchema,
   deduplicated: z.boolean(),
   receipt: ExternalSyncReceiptSchema,

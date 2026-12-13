@@ -1,43 +1,9 @@
 import { createRouterClient } from "@orpc/server";
 import type { Actor, Ticket } from "@rakazo/contracts";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { boardsRoutes } from "./boards.js";
 import { createRouterContext } from "./context.js";
-
-const ticketToolMocks = vi.hoisted(() => ({
-  createTicket: vi.fn(),
-  updateTicket: vi.fn(),
-  commentTicket: vi.fn(),
-  summonTicket: vi.fn(),
-}));
-
-const sprintPlanMocks = vi.hoisted(() => ({
-  reconcileSpaceSprints: vi.fn(),
-}));
-
-vi.mock("@rakazo/adapters", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@rakazo/adapters")>();
-  return {
-    ...actual,
-    createTicket: ticketToolMocks.createTicket,
-    updateTicket: ticketToolMocks.updateTicket,
-    commentTicket: ticketToolMocks.commentTicket,
-    summonTicket: ticketToolMocks.summonTicket,
-  };
-});
-
-vi.mock("../content/ticket-plans.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../content/ticket-plans.js")>();
-  return {
-    ...actual,
-    reconcileSpaceSprints: sprintPlanMocks.reconcileSpaceSprints,
-  };
-});
-
-vi.mock("../tasks/task-event-routines.js", () => ({
-  wakeTaskEventRoutines: vi.fn(async () => undefined),
-}));
 
 const actor: Actor = {
   spaceId: "space-1",
@@ -100,7 +66,20 @@ function setupBoardsClient(
     boardEvents: { notify },
     events: {},
   } as unknown as RouterDeps;
-  const routes = boardsRoutes(createRouterContext(deps));
+  const createTicket = vi.fn();
+  const updateTicket = vi.fn();
+  const commentTicket = vi.fn();
+  const summonTicket = vi.fn();
+  const reconcileSpaceSprints = vi.fn();
+  const wakeTaskEventRoutines = vi.fn(async () => undefined);
+  const routes = boardsRoutes(createRouterContext(deps), {
+    createTicket,
+    updateTicket,
+    commentTicket,
+    summonTicket,
+    reconcileSpaceSprints,
+    wakeTaskEventRoutines,
+  });
   const client = createRouterClient(routes, {
     context: {
       actor: options.actorOverride === undefined ? actor : options.actorOverride,
@@ -108,16 +87,22 @@ function setupBoardsClient(
       userLabs: options.userLabs ?? ["board"],
     },
   });
-  return { client, prisma, notify };
+  return {
+    client,
+    prisma,
+    notify,
+    createTicket,
+    updateTicket,
+    commentTicket,
+    summonTicket,
+    reconcileSpaceSprints,
+    wakeTaskEventRoutines,
+  };
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("boardsRoutes ticket priority validation", () => {
   it("rejects creating a lowest-priority ticket when the organization uses 4 levels", async () => {
-    const { client } = setupBoardsClient({ priorityLevels: 4 });
+    const { client, createTicket } = setupBoardsClient({ priorityLevels: 4 });
 
     await expect(
       client.tickets.create({ title: "Low urgency cleanup", priority: "lowest" }),
@@ -125,12 +110,12 @@ describe("boardsRoutes ticket priority validation", () => {
       kind: "BAD_REQUEST",
       message: "Lowest priority is unavailable when the organization uses 4 priority levels.",
     });
-    expect(ticketToolMocks.createTicket).not.toHaveBeenCalled();
+    expect(createTicket).not.toHaveBeenCalled();
   });
 
   it("allows creating a lowest-priority ticket when the organization uses 5 levels", async () => {
-    const { client } = setupBoardsClient({ priorityLevels: 5 });
-    ticketToolMocks.createTicket.mockResolvedValue({
+    const { client, createTicket } = setupBoardsClient({ priorityLevels: 5 });
+    createTicket.mockResolvedValue({
       ticket: makeTicket({ priority: "lowest" }),
     });
 
@@ -139,7 +124,7 @@ describe("boardsRoutes ticket priority validation", () => {
       priority: "lowest",
     });
     expect(created.priority).toBe("lowest");
-    expect(ticketToolMocks.createTicket).toHaveBeenCalledWith(
+    expect(createTicket).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         spaceId: actor.spaceId,
@@ -156,15 +141,15 @@ describe("boardsRoutes ticket priority validation", () => {
       kind: "BAD_REQUEST",
       message: "Lowest priority is unavailable when the organization uses 4 priority levels.",
     });
-    expect(ticketToolMocks.updateTicket).not.toHaveBeenCalled();
+    expect(blocked.updateTicket).not.toHaveBeenCalled();
 
     const preserved = setupBoardsClient({ priorityLevels: 4, existingPriority: "lowest" });
-    ticketToolMocks.updateTicket.mockResolvedValue({
+    preserved.updateTicket.mockResolvedValue({
       ticket: makeTicket({ priority: "lowest" }),
     });
     const saved = await preserved.client.tickets.update({ id: "ticket-1", priority: "lowest" });
     expect(saved.priority).toBe("lowest");
-    expect(ticketToolMocks.updateTicket).toHaveBeenCalledWith(
+    expect(preserved.updateTicket).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         id: "ticket-1",
@@ -173,7 +158,7 @@ describe("boardsRoutes ticket priority validation", () => {
     );
 
     const raised = setupBoardsClient({ priorityLevels: 4, existingPriority: "lowest" });
-    ticketToolMocks.updateTicket.mockResolvedValue({
+    raised.updateTicket.mockResolvedValue({
       ticket: makeTicket({ priority: "low" }),
     });
     const updated = await raised.client.tickets.update({ id: "ticket-1", priority: "low" });
@@ -181,14 +166,17 @@ describe("boardsRoutes ticket priority validation", () => {
   });
 
   it("allows updating a ticket to lowest when the organization uses 5 levels", async () => {
-    const { client } = setupBoardsClient({ priorityLevels: 5, existingPriority: "normal" });
-    ticketToolMocks.updateTicket.mockResolvedValue({
+    const { client, updateTicket } = setupBoardsClient({
+      priorityLevels: 5,
+      existingPriority: "normal",
+    });
+    updateTicket.mockResolvedValue({
       ticket: makeTicket({ priority: "lowest" }),
     });
 
     const updated = await client.tickets.update({ id: "ticket-1", priority: "lowest" });
     expect(updated.priority).toBe("lowest");
-    expect(ticketToolMocks.updateTicket).toHaveBeenCalledWith(
+    expect(updateTicket).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ id: "ticket-1", priority: "lowest" }),
     );
@@ -197,8 +185,8 @@ describe("boardsRoutes ticket priority validation", () => {
 
 describe("boardsRoutes sprint reconciliation", () => {
   it("reconciles sprints for the actor's space and notifies board listeners only on changes", async () => {
-    const { client, prisma, notify } = setupBoardsClient();
-    sprintPlanMocks.reconcileSpaceSprints.mockResolvedValueOnce({
+    const { client, prisma, notify, reconcileSpaceSprints } = setupBoardsClient();
+    reconcileSpaceSprints.mockResolvedValueOnce({
       enabled: true,
       mode: "auto",
       today: "2026-12-13",
@@ -217,12 +205,12 @@ describe("boardsRoutes sprint reconciliation", () => {
     expect(first.rolledOver).toEqual([
       { ticketId: "ticket-1", fromSprintId: "sprint-1", toSprintId: "sprint-2" },
     ]);
-    expect(sprintPlanMocks.reconcileSpaceSprints).toHaveBeenCalledWith(prisma, actor.spaceId, {
+    expect(reconcileSpaceSprints).toHaveBeenCalledWith(prisma, actor.spaceId, {
       timeZone: "Asia/Shanghai",
     });
     expect(notify).toHaveBeenCalledExactlyOnceWith(actor.spaceId);
 
-    sprintPlanMocks.reconcileSpaceSprints.mockResolvedValueOnce({
+    reconcileSpaceSprints.mockResolvedValueOnce({
       enabled: true,
       mode: "auto",
       today: "2026-12-13",
@@ -252,6 +240,6 @@ describe("boardsRoutes sprint reconciliation", () => {
     await expect(withoutBoardLab.client.boards.sprints.reconcile()).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
-    expect(sprintPlanMocks.reconcileSpaceSprints).not.toHaveBeenCalled();
+    expect(withoutBoardLab.reconcileSpaceSprints).not.toHaveBeenCalled();
   });
 });

@@ -15,7 +15,7 @@ import { ClientError } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import { validTicketField } from "@rakazo/db";
 
-export type PoolCustomFieldRow = {
+type PoolCustomFieldRow = {
   id: string;
   key: string;
   name: string;
@@ -26,7 +26,7 @@ export type PoolCustomFieldRow = {
   archivedAt: Date | null;
 };
 
-export type TypeFieldBindingRow = {
+type TypeFieldBindingRow = {
   fieldId: string;
   required: boolean;
   position: number;
@@ -54,7 +54,7 @@ export function isMissingRequiredFieldValue(
 }
 
 /** Offline deterministic validation for non-member field values. */
-export function isValidFieldValueShape(field: TicketField, value: TicketFieldValue): boolean {
+function isValidFieldValueShape(field: TicketField, value: TicketFieldValue): boolean {
   if (value === null) return true;
   const isOption = (key: string) => field.options?.some((option) => option.key === key) ?? false;
   switch (field.kind) {
@@ -200,7 +200,7 @@ export function resolveEffectiveWorkflowFields(
   return [...synced, ...localOnly];
 }
 
-export type FieldLifecycleAction = "create" | "transition" | "update_fields";
+type FieldLifecycleAction = "create" | "transition" | "update_fields";
 
 /**
  * Enforces custom field validity and requiredness across ticket creation, field updates, and

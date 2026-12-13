@@ -199,7 +199,7 @@ describe("inspectionRemediationRoutes", () => {
     expect(firstRun.findingsCount).toBeGreaterThanOrEqual(4);
     expect(firstRun.createdCases.length).toBe(firstRun.findingsCount);
     expect(firstRun.updatedCases).toEqual([]);
-    expect(firstRun.hindsight.status).toBe("disabled");
+    expect(firstRun.memorySync.status).toBe("disabled");
     expect(firstRun.generatedProposals.length).toBeGreaterThanOrEqual(1);
     expect(firstRun.generatedProposals[0]).toMatchObject({
       status: "draft",
@@ -299,11 +299,11 @@ describe("inspectionRemediationRoutes", () => {
     expect(closedCases.items.map((item) => item.id)).toEqual([targetCase.id]);
   });
 
-  it("degrades safely when Hindsight is disconnected and blocks extraction after source revocation", async () => {
+  it("degrades safely when external memory is disconnected and blocks extraction after source revocation", async () => {
     const api = mountRoutes(baseFixture(), {
-      hindsight: {
+      externalMemory: {
         async recordInspectionContext() {
-          throw new Error("ECONNREFUSED hindsight:8888");
+          throw new Error("ECONNREFUSED memory-service:8888");
         },
       },
       now: () => "2026-12-13T09:00:00.000Z",
@@ -319,16 +319,16 @@ describe("inspectionRemediationRoutes", () => {
       allowedFields: ["qty", "perUnit", "stock", "capacity", "unit"],
     });
 
-    // Trigger succeeds even when Hindsight throws ECONNREFUSED.
+    // Trigger succeeds even when external memory throws ECONNREFUSED.
     const run = await api.triggerInspection(owner, {
       sourceId: source.id,
       trigger: "manual",
       useSyntheticDemo: true,
     });
     expect(run.createdCases.length).toBeGreaterThan(0);
-    expect(run.hindsight).toEqual({
+    expect(run.memorySync).toEqual({
       status: "degraded",
-      reason: "ECONNREFUSED hindsight:8888",
+      reason: "ECONNREFUSED memory-service:8888",
     });
 
     // Real non-demo extraction rejects unauthorized fields outside allowedFields.
@@ -359,7 +359,7 @@ describe("inspectionRemediationRoutes", () => {
       code: "FIELD_NOT_AUTHORIZED",
     });
 
-    // Submit & verify/close also succeeds while Hindsight stays degraded.
+    // Submit & verify/close also succeeds while external memory stays degraded.
     const target = run.createdCases[0]!;
     await api.submitRemediation(owner, {
       caseId: target.id,
@@ -371,7 +371,7 @@ describe("inspectionRemediationRoutes", () => {
       useSyntheticRecompute: true,
     });
     expect(closed.closedCase.status).toBe("closed");
-    expect(closed.hindsight.status).toBe("degraded");
+    expect(closed.memorySync.status).toBe("degraded");
 
     // Revoking source blocks subsequent inspections while keeping historical cases readable.
     const revoked = await api.revokeSource(owner, {

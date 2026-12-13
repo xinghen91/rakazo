@@ -12,7 +12,7 @@ import {
   registerBusinessSource,
   revokeBusinessSource,
   submitRemediationEvidence,
-  syncHindsightIsolated,
+  syncExternalMemoryIsolated,
   validateSourceExtraction,
   verifyAndCloseRemediation,
 } from "./remediation-workflow.js";
@@ -389,8 +389,8 @@ describe("O2 remediation-workflow domain logic", () => {
     });
   });
 
-  it("isolates Hindsight connection errors without throwing", async () => {
-    const disabled = await syncHindsightIsolated(undefined, {
+  it("isolates external memory connection errors without throwing", async () => {
+    const disabled = await syncExternalMemoryIsolated(undefined, {
       organizationId: "org-1",
       spaceId: "plant-a",
       snapshotId: "snap-1",
@@ -399,7 +399,7 @@ describe("O2 remediation-workflow domain logic", () => {
     });
     expect(disabled).toEqual({ status: "disabled" });
 
-    const degraded = await syncHindsightIsolated(
+    const degraded = await syncExternalMemoryIsolated(
       {
         recordInspectionContext: async () => {
           throw new Error("connect ECONNREFUSED 127.0.0.1:8888");

@@ -89,9 +89,9 @@ export function DocumentLibraryPage() {
         {desktopBridge() ? <WindowChrome /> : null}
         <div className="flex items-center gap-2">
           <FileText className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>Document library</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <Link

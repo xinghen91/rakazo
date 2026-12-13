@@ -19,8 +19,8 @@ import { Notice } from "../../components/Notice";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
-import { useTicketPriorityLabels } from "./ticket-priority";
-import { useTicketStatusLabels } from "./ticket-status";
+import { useTicketPriorityLabels } from "./tickets/ticket-priority";
+import { useTicketStatusLabels } from "./tickets/ticket-status";
 
 const DOT_BY_STATUS: Record<TicketStatus, string> = {
   todo: "bg-primary",

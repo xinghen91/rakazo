@@ -1,5 +1,4 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { RpcOutput } from "@rakazo/contracts";
 import {
   Badge,
   Button,
@@ -18,12 +17,6 @@ import {
   OptionSelect,
   SectionHeading,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Tabs,
   TabsContent,
   TabsList,
@@ -32,13 +25,10 @@ import {
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  AlertTriangle,
-  CheckCircle2,
   ChevronRight,
   Eye,
   Layers,
   Play,
-  ShieldAlert,
   Sparkles,
   TrendingDown,
   TrendingUp,
@@ -46,103 +36,33 @@ import {
 import { useMemo, useState } from "react";
 import "../workspace-shell.css";
 import { Notice } from "../../../components/Notice";
-import { OverlayDialog } from "../../../components/OverlayDialog";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
 import { errorCode, errorText } from "../../../lib/query/user-error";
+import type {
+  FindingFilter,
+  IndustryKey,
+  InspectionFinding,
+  InspectionSource,
+  MetricCardData,
+  MetricCardDiff,
+  OpenFindingStatus,
+  SpaceSummary,
+  StoredSnapshot,
+} from "./dashboard/helpers";
+import {
+  formatDelta,
+  formatMetricValue,
+  formatTimestamp,
+  INDUSTRY_PRESETS,
+  isPermissionError,
+} from "./dashboard/helpers";
+import { InspectionFindingsSection } from "./dashboard/InspectionFindingsSection";
+import { MetricDrillDialog } from "./dashboard/MetricDrillDialog";
 import { RemediationWorkflowPanel } from "./RemediationWorkflowPanel";
 
-type StoredSnapshot = RpcOutput<"inspections/listSnapshots">["items"][number];
-type MetricCardData = StoredSnapshot["snapshot"]["cards"][number];
-type MetricCardDiff = NonNullable<StoredSnapshot["comparison"]>["cards"][number];
-type InspectionFinding = RpcOutput<"inspections/listFindings">["items"][number];
-type FindingStatus = InspectionFinding["status"];
-type OpenFindingStatus = Exclude<FindingStatus, "resolved">;
-type InspectionSource = StoredSnapshot["snapshot"]["source"];
-type FindingFilter = "all" | FindingStatus;
-type IndustryKey = "manufacturing" | "software" | "service" | "general";
 type DashboardTab = "dashboard" | "remediation";
 type ActionBanner = { tone: "success" | "warning" | "error"; message: string };
-type SpaceSummary = { readonly id: string; readonly name: string };
-
-interface IndustryPreset {
-  readonly key: IndustryKey;
-  readonly source: InspectionSource;
-  readonly industryName: string;
-  readonly goals: readonly string[];
-  readonly fields: readonly string[];
-  readonly conflictFieldMap: Record<string, string>;
-}
-
-const INDUSTRY_PRESETS: Record<IndustryKey, IndustryPreset> = {
-  manufacturing: {
-    key: "manufacturing",
-    source: "manufacturing",
-    industryName: "制造业",
-    goals: ["提升订单可排产比例", "降低缺料与产能受限订单占比"],
-    fields: ["qty", "capacity", "unit", "perUnit", "stock", "output"],
-    conflictFieldMap: { perUnit: "shared_qty_col", stock: "shared_qty_col" },
-  },
-  software: {
-    key: "software",
-    source: "ticket",
-    industryName: "软件研发",
-    goals: ["降低任务逾期未接单率", "压缩阻塞项平均响应时长"],
-    fields: ["acceptedAt", "dueAt", "status", "assigneeId", "severity"],
-    conflictFieldMap: { acceptedAt: "shared_time_col", dueAt: "shared_time_col" },
-  },
-  service: {
-    key: "service",
-    source: "service",
-    industryName: "服务业",
-    goals: ["提升首次响应达成率", "消除未分派服务工单积压"],
-    fields: ["firstResponseAt", "createdAt", "slaMinutes", "ownerId"],
-    conflictFieldMap: { firstResponseAt: "shared_sla_col", createdAt: "shared_sla_col" },
-  },
-  general: {
-    key: "general",
-    source: "commitment",
-    industryName: "通用",
-    goals: ["杜绝未经审批的对外承诺", "追踪高风险阻断尝试闭环"],
-    fields: ["approved", "blocked", "status", "amount", "ownerId"],
-    conflictFieldMap: { approved: "shared_flag_col", blocked: "shared_flag_col" },
-  },
-};
-
-function isPermissionError(error: unknown): boolean {
-  const code = errorCode(error);
-  return code === "FORBIDDEN" || code === "UNAUTHORIZED";
-}
-
-function isPercentMetric(card: Pick<MetricCardData, "key" | "denominator">): boolean {
-  return card.key === "coverage" || card.key.endsWith("_rate");
-}
-
-function formatMetricValue(card: Pick<MetricCardData, "key" | "value" | "denominator" | "unit">) {
-  if (card.value === null) return "—";
-  if (isPercentMetric(card)) return `${(card.value * 100).toFixed(1)}%`;
-  const formatted = Number.isInteger(card.value)
-    ? card.value.toLocaleString()
-    : card.value.toFixed(2);
-  return card.unit ? `${formatted} ${card.unit}` : formatted;
-}
-
-function formatDelta(card: MetricCardData, diff: MetricCardDiff): string | null {
-  if (diff.valueDelta === null) return null;
-  const sign = diff.valueDelta > 0 ? "+" : "";
-  if (isPercentMetric(card)) return `${sign}${(diff.valueDelta * 100).toFixed(1)}%`;
-  const formatted = Number.isInteger(diff.valueDelta)
-    ? diff.valueDelta.toString()
-    : diff.valueDelta.toFixed(2);
-  return `${sign}${formatted}`;
-}
-
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 export function OrgInspectionDashboardPage() {
   const { t } = useLingui();
@@ -441,69 +361,6 @@ function InspectionBoard({
     }
   };
 
-  const exclusionReasonLabel = (
-    reason: NonNullable<RpcOutput<"inspections/drillMetric">["rows"][number]["reason"]>,
-  ): string => {
-    switch (reason) {
-      case "missing_field":
-        return t`缺少必要字段`;
-      case "missing_object":
-        return t`缺失对象记录`;
-      case "withdrawn":
-        return t`单据已撤回`;
-      case "conflicting_version":
-        return t`版本冲突`;
-      case "invalid_field":
-        return t`字段值无效`;
-      case "incompatible_unit":
-        return t`计量单位不兼容`;
-      case "not_applicable":
-        return t`不适用该指标`;
-      case "invalid_formula":
-        return t`公式计算异常`;
-      case "unknown_roster":
-        return t`未知基准对象清单`;
-    }
-  };
-
-  const ruleMeta = (
-    rule: InspectionFinding["risk"]["rule"],
-  ): { label: string; severity: string; variant: "destructive" | "outline" | "secondary" } => {
-    switch (rule) {
-      case "missing_data":
-        return { label: t`关键字段缺失`, severity: t`中风险`, variant: "outline" };
-      case "overdue_unaccepted":
-        return { label: t`任务逾期未接单`, severity: t`高风险`, variant: "destructive" };
-      case "material_shortage":
-        return { label: t`物料短缺风险`, severity: t`高风险`, variant: "destructive" };
-      case "capacity_shortage":
-        return { label: t`产能不足风险`, severity: t`高风险`, variant: "destructive" };
-      case "late_response":
-        return { label: t`首次响应超时`, severity: t`中风险`, variant: "outline" };
-      case "unassigned_service":
-        return { label: t`未分派服务工单`, severity: t`中风险`, variant: "outline" };
-      case "unapproved_commitment":
-        return { label: t`未经审批承诺`, severity: t`高风险`, variant: "destructive" };
-    }
-  };
-
-  const findingStatusMeta = (
-    status: FindingStatus,
-  ): { label: string; variant: "default" | "secondary" | "destructive" | "outline" } => {
-    switch (status) {
-      case "new":
-        return { label: t`新发现`, variant: "destructive" };
-      case "assigned":
-        return { label: t`已分派`, variant: "outline" };
-      case "in_progress":
-        return { label: t`处理中`, variant: "default" };
-      case "pending_review":
-        return { label: t`待复核`, variant: "secondary" };
-      case "resolved":
-        return { label: t`已验证闭环`, variant: "secondary" };
-    }
-  };
-
   const industryOptions = [
     { value: "manufacturing" as const, label: t`制造业` },
     { value: "software" as const, label: t`软件研发` },
@@ -515,7 +372,7 @@ function InspectionBoard({
 
   const snapshotOptions = snapshots.map((item) => ({
     value: item.id,
-    label: t`第 ${item.snapshot.revision} 版 · ${formatTimestamp(item.snapshot.calculatedAt)}${item.snapshot.exampleOnly ? t`（演示样例）` : ""}`,
+    label: t`第 ${item.snapshot.revision} 版（${formatTimestamp(item.snapshot.calculatedAt)}）${item.snapshot.exampleOnly ? t`（演示样例）` : ""}`,
   }));
 
   const findingFilterOptions: readonly { value: FindingFilter; label: string }[] = [
@@ -596,7 +453,7 @@ function InspectionBoard({
           </div>
           <p className="text-body-sm text-muted-foreground">
             <Trans>
-              空间：{activeSpace.name} · 覆盖口径校验、核心经营指标快照、明细穿透证据与风险闭环复核
+              空间：{activeSpace.name}，覆盖口径校验、核心经营指标快照、明细穿透证据与风险闭环复核
             </Trans>
           </p>
         </div>
@@ -698,13 +555,17 @@ function InspectionBoard({
                 </SectionHeading>
               </div>
               {activeSnapshot ? (
-                <span className="text-body-sm text-muted-foreground">
-                  <Trans>
-                    版本 v{activeSnapshot.snapshot.revision} · 规则 v
-                    {activeSnapshot.snapshot.ruleVersion} · 计算时间{" "}
-                    {formatTimestamp(activeSnapshot.snapshot.calculatedAt)}
-                  </Trans>
-                </span>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-body-sm text-muted-foreground">
+                  <span>
+                    <Trans>版本 v{activeSnapshot.snapshot.revision}</Trans>
+                  </span>
+                  <span>
+                    <Trans>规则 v{activeSnapshot.snapshot.ruleVersion}</Trans>
+                  </span>
+                  <span>
+                    <Trans>计算时间 {formatTimestamp(activeSnapshot.snapshot.calculatedAt)}</Trans>
+                  </span>
+                </div>
               ) : null}
             </div>
 
@@ -838,192 +699,20 @@ function InspectionBoard({
           </section>
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-            <section className="flex flex-col gap-3 xl:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="size-4 text-muted-foreground" />
-                  <SectionHeading as="h2" variant="title">
-                    <Trans>风险异常与巡检发现</Trans>
-                  </SectionHeading>
-                </div>
-                <div className="w-36">
-                  <OptionSelect
-                    aria-label={t`筛选异常状态`}
-                    value={findingStatusFilter}
-                    options={findingFilterOptions}
-                    onValueChange={setFindingStatusFilter}
-                    size="sm"
-                  />
-                </div>
-              </div>
-
-              {findingsQuery.isPending ? (
-                <div className="flex items-center justify-center rounded-xl border border-border p-8">
-                  <Spinner aria-label={t`正在加载风险与异常发现`} />
-                </div>
-              ) : findingsQuery.isError ? (
-                <Notice tone={isPermissionError(findingsQuery.error) ? "warning" : "error"}>
-                  {isPermissionError(findingsQuery.error) ? (
-                    <Trans>当前账号无权查看或处置巡检异常明细，如需处理请联系空间管理员。</Trans>
-                  ) : (
-                    errorText(findingsQuery.error, t`加载风险与异常发现失败`)
-                  )}
-                </Notice>
-              ) : findingsQuery.data.items.length === 0 ? (
-                <Empty className="border border-border">
-                  <EmptyHeader>
-                    <EmptyTitle>
-                      <Trans>当前条件下暂无待处理风险异常</Trans>
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      <Trans>所有已检出异常均已闭环或尚未命中异常规则。</Trans>
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  {findingsQuery.data.items.map((finding) => {
-                    const rule = ruleMeta(finding.risk.rule);
-                    const status = findingStatusMeta(finding.status);
-                    const spaceName =
-                      spaceNameMap.get(finding.risk.spaceId) ?? finding.risk.spaceId;
-                    const busy = transitionFinding.pending || verifyFinding.pending;
-
-                    return (
-                      <Card key={finding.key} size="sm">
-                        <CardHeader>
-                          <CardTitle className="flex flex-wrap items-center gap-2">
-                            <span>{rule.label}</span>
-                            <Badge variant={rule.variant}>{rule.severity}</Badge>
-                            <Badge variant={status.variant}>{status.label}</Badge>
-                          </CardTitle>
-                          <CardDescription>
-                            <Trans>
-                              对象 {finding.risk.objectId} · 空间 {spaceName} · 责任人{" "}
-                              {finding.ownerId ?? t`未指定`} · 周期 #{finding.cycle}
-                            </Trans>
-                          </CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-2 text-body-sm">
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-                            <span>
-                              <Trans>证据编号：{finding.risk.evidenceRef ?? "暂无"}</Trans>
-                            </span>
-                            <span>
-                              <Trans>命中值：{finding.risk.value}</Trans>
-                            </span>
-                          </div>
-                          {finding.risk.missingFields.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5 text-warning">
-                              <AlertTriangle className="size-3.5 shrink-0" />
-                              <span>
-                                <Trans>缺失字段：{finding.risk.missingFields.join(", ")}</Trans>
-                              </span>
-                            </div>
-                          ) : null}
-                        </CardContent>
-                        <CardFooter className="flex-wrap justify-end gap-2">
-                          {finding.status === "new" ? (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() =>
-                                  transitionFinding.run({
-                                    findingKey: finding.key,
-                                    status: "assigned",
-                                  })
-                                }
-                              >
-                                <Trans>分派处理</Trans>
-                              </Button>
-                              <Button
-                                size="sm"
-                                disabled={busy}
-                                onClick={() =>
-                                  transitionFinding.run({
-                                    findingKey: finding.key,
-                                    status: "in_progress",
-                                  })
-                                }
-                              >
-                                <Trans>开始处理</Trans>
-                              </Button>
-                            </>
-                          ) : null}
-                          {finding.status === "assigned" ? (
-                            <Button
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                transitionFinding.run({
-                                  findingKey: finding.key,
-                                  status: "in_progress",
-                                })
-                              }
-                            >
-                              <Trans>开始处理</Trans>
-                            </Button>
-                          ) : null}
-                          {finding.status === "in_progress" ? (
-                            <Button
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                transitionFinding.run({
-                                  findingKey: finding.key,
-                                  status: "pending_review",
-                                })
-                              }
-                            >
-                              <Trans>提交待复核</Trans>
-                            </Button>
-                          ) : null}
-                          {finding.status === "pending_review" ? (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() =>
-                                  transitionFinding.run({
-                                    findingKey: finding.key,
-                                    status: "in_progress",
-                                  })
-                                }
-                              >
-                                <Trans>退回处理</Trans>
-                              </Button>
-                              <Button
-                                size="sm"
-                                disabled={busy || !activeSnapshot}
-                                onClick={() => {
-                                  if (!activeSnapshot) return;
-                                  verifyFinding.run({
-                                    findingKey: finding.key,
-                                    snapshotId: activeSnapshot.id,
-                                  });
-                                }}
-                              >
-                                <CheckCircle2 className="size-3.5" />
-                                <Trans>复核关闭</Trans>
-                              </Button>
-                            </>
-                          ) : null}
-                          {finding.status === "resolved" ? (
-                            <span className="inline-flex items-center gap-1 text-body-sm text-success">
-                              <CheckCircle2 className="size-3.5" />
-                              <Trans>已通过巡检快照复核闭环</Trans>
-                            </span>
-                          ) : null}
-                        </CardFooter>
-                      </Card>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+            <InspectionFindingsSection
+              findingStatusFilter={findingStatusFilter}
+              findingFilterOptions={findingFilterOptions}
+              isPending={findingsQuery.isPending}
+              isError={findingsQuery.isError}
+              error={findingsQuery.error}
+              items={findingsQuery.data?.items ?? []}
+              activeSnapshot={activeSnapshot}
+              spaceNameMap={spaceNameMap}
+              busy={transitionFinding.pending || verifyFinding.pending}
+              onFilterChange={setFindingStatusFilter}
+              onTransition={(findingKey, status) => transitionFinding.run({ findingKey, status })}
+              onVerify={(findingKey, snapshotId) => verifyFinding.run({ findingKey, snapshotId })}
+            />
 
             <section className="flex flex-col gap-3 xl:col-span-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1144,145 +833,23 @@ function InspectionBoard({
             </section>
           </div>
 
-          <OverlayDialog
-            open={drillMetricKey !== null}
+          <MetricDrillDialog
+            drillMetricKey={drillMetricKey}
+            metricLabelText={drillMetricKey ? metricLabel(drillMetricKey) : ""}
+            activeSnapshot={activeSnapshot}
+            drillAfter={drillAfter}
+            isPending={drillQuery.isPending}
+            isError={drillQuery.isError}
+            error={drillQuery.error}
+            data={drillQuery.data}
+            spaceNameMap={spaceNameMap}
             onClose={() => {
               setDrillMetricKey(null);
               setDrillAfter(undefined);
             }}
-            testId="metric-drill-dialog"
-            title={
-              drillMetricKey ? (
-                <Trans>指标穿透明细 · {metricLabel(drillMetricKey)}</Trans>
-              ) : (
-                <Trans>指标穿透明细</Trans>
-              )
-            }
-            description={
-              activeSnapshot ? (
-                <Trans>
-                  快照 v{activeSnapshot.snapshot.revision} ·
-                  仅展示当前账号可访问空间范围内的明细证据
-                </Trans>
-              ) : undefined
-            }
-          >
-            {drillQuery.isPending ? (
-              <div className="flex items-center justify-center p-10">
-                <Spinner aria-label={t`正在加载穿透明细`} />
-              </div>
-            ) : drillQuery.isError ? (
-              <Notice tone={isPermissionError(drillQuery.error) ? "warning" : "error"}>
-                {isPermissionError(drillQuery.error) ? (
-                  <Trans>当前角色仅支持查看汇总指标，无权穿透查看明细证据记录。</Trans>
-                ) : (
-                  errorText(drillQuery.error, t`加载指标穿透明细失败`)
-                )}
-              </Notice>
-            ) : drillQuery.data.rows.length === 0 ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>
-                    <Trans>暂无可展示的明细证据记录</Trans>
-                  </EmptyTitle>
-                  <EmptyDescription>
-                    <Trans>当前可访问空间范围内没有匹配该指标的底层明细样本。</Trans>
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted-foreground">
-                  <span>
-                    <Trans>
-                      指标值：{formatMetricValue(drillQuery.data.card)} · 本页{" "}
-                      {drillQuery.data.rows.length} 条证据记录
-                    </Trans>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {drillAfter ? (
-                      <Button size="sm" variant="outline" onClick={() => setDrillAfter(undefined)}>
-                        <Trans>返回首页</Trans>
-                      </Button>
-                    ) : null}
-                    {drillQuery.data.next ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setDrillAfter(drillQuery.data.next ?? undefined)}
-                      >
-                        <Trans>下一页</Trans>
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>
-                        <Trans>对象 / 证据编号</Trans>
-                      </TableHead>
-                      <TableHead>
-                        <Trans>空间</Trans>
-                      </TableHead>
-                      <TableHead>
-                        <Trans>责任人</Trans>
-                      </TableHead>
-                      <TableHead>
-                        <Trans>分子 / 分母</Trans>
-                      </TableHead>
-                      <TableHead>
-                        <Trans>计入状态与缺口说明</Trans>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {drillQuery.data.rows.map((row, index) => {
-                      const spaceName = spaceNameMap.get(row.spaceId) ?? row.spaceId;
-                      return (
-                        <TableRow key={`${row.objectId}-${row.evidenceRef ?? index}`}>
-                          <TableCell>
-                            <div className="flex flex-col">
-                              <span className="font-medium text-foreground">{row.objectId}</span>
-                              <span className="text-label text-muted-foreground">
-                                {row.evidenceRef ?? "—"}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell>{spaceName}</TableCell>
-                          <TableCell>{row.ownerId ?? "—"}</TableCell>
-                          <TableCell>
-                            {row.numerator !== null || row.denominator !== null
-                              ? `${row.numerator ?? "—"} / ${row.denominator ?? "—"}`
-                              : "—"}
-                          </TableCell>
-                          <TableCell>
-                            {row.reason ? (
-                              <div className="flex flex-col gap-0.5">
-                                <Badge variant="destructive">
-                                  {exclusionReasonLabel(row.reason)}
-                                </Badge>
-                                {row.missingFields.length > 0 ? (
-                                  <span className="text-label text-warning">
-                                    <Trans>缺失字段：{row.missingFields.join(", ")}</Trans>
-                                  </span>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <Badge variant="secondary">
-                                <Trans>已计入</Trans>
-                              </Badge>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </OverlayDialog>
+            onResetPage={() => setDrillAfter(undefined)}
+            onNextPage={(cursor) => setDrillAfter(cursor)}
+          />
         </TabsContent>
 
         <TabsContent value="remediation" className="flex flex-col gap-6">

@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import type {
   AgentContextStrategy,
   AgentRuntime,
@@ -27,7 +26,6 @@ import type {
 import {
   BillingEmulator,
   CodexCatalogCache,
-  closeServerFoundation,
   configuredMessaging,
   contentKeyProviderFromEnv,
   createAgentHomeStore,
@@ -71,7 +69,7 @@ import {
   withHostComputerScreen,
 } from "@rakazo/adapters";
 import { learningPreviewModel } from "@rakazo/adapters/learning";
-import { createAuth, emailCopyAvailable, isBlockedAuthPath } from "@rakazo/auth";
+import { createAuth, emailCopyAvailable } from "@rakazo/auth";
 import type { ModelCredential } from "@rakazo/contracts";
 import { isLocalhostOrLoopbackIp, SERVER_BUILD_HEADER } from "@rakazo/contracts";
 import { encryptionKeyWarning } from "@rakazo/core/node/secrets-guard";
@@ -86,13 +84,7 @@ import {
   runAsSystem,
 } from "@rakazo/db";
 import type { Logger } from "@rakazo/logging";
-import {
-  bestEffort,
-  createServiceLogger,
-  getLogger,
-  installLogger,
-  SERVICE_NAMES,
-} from "@rakazo/logging";
+import { createServiceLogger, getLogger, installLogger, SERVICE_NAMES } from "@rakazo/logging";
 import { requestLogging } from "@rakazo/logging/hono";
 import { MarkdownMemoryStore } from "@rakazo/memory";
 import { Hono } from "hono";
@@ -100,18 +92,18 @@ import { cors } from "hono/cors";
 import { finishStalledOrganizationDeletions } from "./account/account-deletion.js";
 import { mountAccountImportRoute } from "./account/account-import.js";
 import { mountExportRoutes } from "./account/export-routes.js";
-import { mountAuthCapabilities } from "./auth/auth-capabilities.js";
 import {
-  authLibraryLogger,
-  emptyAuthBodyAsJson,
-  withAuthLibraryFailures,
-} from "./auth/auth-library-failures.js";
+  createAppHealthSnapshot,
+  createAppStopHandler,
+  mountAuthAndDeviceRoutes,
+  mountAuxiliaryPublicRoutes,
+} from "./app-shutdown.js";
+import { mountAuthCapabilities } from "./auth/auth-capabilities.js";
+import { authLibraryLogger } from "./auth/auth-library-failures.js";
 import { scimDirectory } from "./auth/directory-route.js";
 import { preventSessionResponseCaching, requestSessions } from "./auth/request-session.js";
-import { createAuthResponseAudit } from "./auth/security-audit.js";
 import { accountLifecycleHooks } from "./auth/session-hooks.js";
 import { isTrustedOrigin, mobileAuthOrigins } from "./auth/trusted-origins.js";
-import { mountUserDeviceRoutes } from "./auth/user-devices.js";
 import { createBillingService } from "./billing/billing.js";
 import { mountBillingRoutes } from "./billing/billing-webhook.js";
 import { mountBotAccess, prepareMcpAuthorization } from "./bot-access/public-api-routes.js";
@@ -119,7 +111,7 @@ import { mountBotAvatarFiles } from "./bots/bot-avatar-file.js";
 import { createSpeechSummarizer } from "./calls/speech-summary.js";
 import { mountVoiceHttpRoutes } from "./calls/voice.js";
 import { homeRetentionSweep } from "./computers/home-retention.js";
-import { localSignupAdmitter, mountLocalComputerHost } from "./computers/local-settings.js";
+import { localSignupAdmitter } from "./computers/local-settings.js";
 import { mountScreenTarget } from "./computers/screen-proxy.js";
 import { mountArtifactHttpRoutes } from "./content/artifact-routes.js";
 import { storeInboundAttachment } from "./content/artifacts.js";
@@ -130,7 +122,7 @@ import { appUserDevices } from "./devices/app-user-devices.js";
 import { apiEmail, emailErrorLogger } from "./email/email.js";
 import { mountEmailInboundRoute } from "./email/email-inbound.js";
 import { lifecycleEmailScheduler } from "./email/lifecycle-email.js";
-import { marketingEmailRoutes, sendWelcomeEmail } from "./email/marketing-email.js";
+import { sendWelcomeEmail } from "./email/marketing-email.js";
 import { sendReferralEmails } from "./email/referral-email.js";
 import type { AppEnv } from "./env.js";
 import { loadEnv, withEnvOverrides } from "./env.js";
@@ -142,7 +134,6 @@ import {
   createClientIpResolver,
   defaultTrustedProxies,
   requestClientIp,
-  withClientIp,
 } from "./http/client-ip.js";
 import { databaseProbe, healthRoutes } from "./http/health.js";
 import { startHourlySweep } from "./http/hourly-sweep.js";
@@ -154,7 +145,6 @@ import { SYSTEM_CONTEXT_PATHS } from "./http/system-context-routes.js";
 import { moveMcpArgsIntoSecrets } from "./integrations/mcp-args-migration.js";
 import {
   isPublicPluginSubmissionPath,
-  pluginSubmissionRoutes,
   withListedServers,
 } from "./integrations/plugin-submissions.js";
 import { mountMeetingCalendarHttp } from "./meetings/calendar/calendar-routes.js";
@@ -162,7 +152,6 @@ import { createMeetingAnswers } from "./meetings/meeting-answers.js";
 import { mountMeetingWebhook } from "./meetings/meeting-routes.js";
 import { messagingRouterStatus, startMessagingRuntime } from "./messaging/messaging-runtime.js";
 import { mountSlackInstallCallback } from "./messaging/messaging-webhook.js";
-import { settleWithTimeout } from "./messaging/team-chat-startup.js";
 import { recordSignInEnded } from "./models/model-connect-analytics.js";
 import { apiPhoneCalls } from "./phone-calls/app-phone-calls.js";
 import type { RouterDeps } from "./router.js";
@@ -171,12 +160,7 @@ import { handleHttpError } from "./rpc-errors.js";
 import { organizationLoginBrowser } from "./spaces/organization-login-browser.js";
 import type { SpaceDeletionDeps } from "./spaces/space-deletion.js";
 import { afterSpaceDeparture } from "./spaces/space-departure.js";
-import { cspReportRoutes } from "./telemetry/csp-report.js";
-import { monitoringRoutes } from "./telemetry/monitoring.js";
 import { mountWebhookHttpRoutes } from "./webhooks/webhook.js";
-
-// A stop that hands runs back is allowed 30 seconds before the process is killed.
-const REQUEST_DRAIN_MS = 20_000;
 
 export interface AppHandles extends AppLifecycle {
   app: Hono;
@@ -784,42 +768,21 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   app.use("*", sendRenewedCookies);
   preventSessionResponseCaching(app);
   mountAppAssociation(app, env);
-  if (localEmailEmulator && env.nodeEnv === "development") {
-    app.get(
-      "/api/dev/emails",
-      () =>
-        new Response(JSON.stringify(localEmailEmulator.sent), {
-          headers: { "cache-control": "no-store", "content-type": "application/json" },
-        }),
-    );
-  }
-  app.route(
-    "/",
-    monitoringRoutes(
-      env.browserMonitoring,
-      fetch,
-      async (request) => (await readSession(request))?.user.id,
-    ),
-  );
-  app.route("/", cspReportRoutes(requestClientIp));
-  app.route(
-    "/",
-    pluginSubmissionRoutes({
-      prisma,
-      email,
-      env,
-      clientIp: requestClientIp,
-      onEmailError,
-    }),
-  );
-  app.route("/", marketingEmailRoutes(prisma, env.authSecret));
+  mountAuxiliaryPublicRoutes({
+    app,
+    env,
+    prisma,
+    email,
+    onEmailError,
+    localEmailEmulator,
+    readSession,
+  });
   mountApiRequestBodyLimits(app);
   mountScreenTarget(app, prisma, env.screenProxySecret);
   mountScriptAssets(app);
   mountBotAvatarFiles(app, prisma, async (request) => (await readSession(request, true))?.user.id);
   mountSharedPages(app, { prisma, artifacts }, requestClientIp);
   mountPageAppRoutes(app, { ...routerDeps, sessionActor }, requestClientIp);
-  const auditAuthResponse = createAuthResponseAudit();
   for (const [path, reason] of SYSTEM_CONTEXT_PATHS) {
     app.use(path, (_c, next) => runAsSystem(reason, next));
   }
@@ -833,41 +796,18 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       afterSpaceDeparture({ ...departureDeps, meetingCalendar }, actor, departure),
   });
   mountAuthCapabilities(app, { env, auth, email, billing, prisma });
-  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
-    const path = new URL(c.req.url).pathname.replace("/api/auth", "");
-    if (isBlockedAuthPath(path)) {
-      return c.json({ error: "Not available in version 1" }, 404);
-    }
-    const ip = requestClientIp(c);
-    const response = await withAuthLibraryFailures(() =>
-      auth.handler(withClientIp(emptyAuthBodyAsJson(c.req.raw), ip)),
-    );
-    await auditAuthResponse(path, ip, response);
-    return response;
-  });
-  mountLocalComputerHost(app, {
-    token: env.desktopStackToken,
-    sandboxProvider: env.sandboxProvider,
+  mountAuthAndDeviceRoutes({
+    app,
+    env,
     prisma,
+    auth,
+    readSession,
+    userDeviceHub,
+    userDevices,
+    userDeviceSecret,
+    browserEgressEnabled,
+    publishSpaceChange: events.publishSpaceChange,
   });
-  if (userDeviceHub && userDevices) {
-    mountUserDeviceRoutes(app, {
-      prisma,
-      hub: userDeviceHub,
-      devices: userDevices,
-      forwardSecret: userDeviceSecret,
-      browserEgressEnabled,
-      publishSpaceChange: events.publishSpaceChange,
-      pairingSecret: createHmac("sha256", env.encryptionKey)
-        .update("rakazo:user-device-pair:v1")
-        .digest("hex"),
-      session: async (request) => {
-        const found = await readSession(request);
-        return found ? { userId: found.user.id, sessionId: found.session.id } : null;
-      },
-      trustedOrigin: (origin) => isTrustedOrigin(origin, env),
-    });
-  }
   if (messagingInstallations) mountSlackInstallCallback(app, env.webOrigin);
   mountRpcRoute(app, router, requestSession, env);
   await mountBotAccess(app, { ...routerDeps, router, encryptionKey: env.encryptionKey }, mcpAuth);
@@ -926,26 +866,20 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   app.route(
     "/",
     healthRoutes(
-      () => ({
-        runtime: env.agentRuntime,
-        sandbox: env.sandboxProvider,
-        integrations: [stack.composio, pipedream, connectors.digitalocean].flatMap((provider) =>
-          provider ? [provider.describe().id] : [],
-        ),
-        messaging: Boolean(messaging),
-        email: email?.describe().id ?? null,
-        billing: billingProvider?.describe().id ?? null,
-        jobs: env.wakeupDriver,
-        realtime: realtime.describe().id,
-        secrets: secrets.describe(),
-        degraded: secrets.describe().capabilities.degraded ?? false,
-        revision: env.gitSha ?? null,
-      }),
+      () =>
+        createAppHealthSnapshot({
+          env,
+          integrations: [stack.composio, pipedream, connectors.digitalocean],
+          messaging,
+          email,
+          billingProvider,
+          realtime,
+          secrets,
+        }),
       databaseProbe(prisma),
     ),
   );
 
-  let stopped: Promise<void> | undefined;
   return {
     app,
     prisma,
@@ -962,40 +896,30 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     awaitIdle: inMemoryJobs ? () => inMemoryJobs.awaitIdle() : undefined,
     backgroundFailures: inMemoryJobs ? () => inMemoryJobs.failureCounts() : undefined,
     ...phoneCalls.serve(app, deviceUpgrade),
-    stop: (options = {}) => {
-      if (!options.letRunsFinish) runDrain.end();
-      stopped ??= (async () => {
-        // Abort boot waits before draining jobs, so stop() never waits out waitForComputerReady,
-        // and end run claims at once while ordinary requests still finish.
-        shutdown.abort();
-        // Aborted runs and live phone calls hand themselves back while realtime is still open.
-        const runsStopped = Promise.all([runs?.stop(), phoneCalls.drain()]);
-        // The next release polls for chat messages now; replies from turns still running send.
-        await messagingRuntime?.stopReceiving();
-        await options.connectionsClosed;
-        // Handlers still running would otherwise query the pool after it ends.
-        const requestsSettled = settleWithTimeout(inFlight.settled(), REQUEST_DRAIN_MS);
-        auth.disposeOidcDiscovery();
-        await userDeviceHub?.close();
-        await oauthLogins.abortAll();
-        await stopReferralEmails?.();
-        await stopHomeRetention?.();
-        await stopOrganizationDeletions();
-        await reconciler?.stop();
-        await oauthTokenUpgrade;
-        await mcpArgsMove;
-        await runsStopped;
-        await messagingRuntime?.stop();
-        await requestsSettled;
-        await botEmail?.drain?.();
-        await email?.drain?.();
-        await closeServerFoundation(foundation, { jobs, connectors });
-        await bestEffort("close database pool", created.pool?.end());
-        await bestEffort("close job database pool", ownedJobPool?.end());
-        await analytics?.flush();
-        await logger.flush({ timeoutMs: 2_000 });
-      })();
-      return stopped;
-    },
+    stop: createAppStopHandler({
+      runDrain,
+      shutdown,
+      runs,
+      phoneCalls,
+      messagingRuntime,
+      inFlight,
+      auth,
+      userDeviceHub,
+      oauthLogins,
+      stopReferralEmails,
+      stopHomeRetention,
+      stopOrganizationDeletions,
+      reconciler,
+      oauthTokenUpgrade,
+      mcpArgsMove,
+      botEmail,
+      email,
+      foundation,
+      foundationCloseOptions: { jobs, connectors },
+      pool: created.pool,
+      ownedJobPool,
+      analytics,
+      logger,
+    }),
   };
 }

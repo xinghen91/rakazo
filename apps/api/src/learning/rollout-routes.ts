@@ -47,7 +47,7 @@ type SpaceRolloutAccess = {
   isManager: boolean;
 };
 
-export interface StoredRolloutRecord {
+interface StoredRolloutRecord {
   organizationId: string;
   spaceId: string;
   plan: EvolutionRolloutPlan;
@@ -56,7 +56,7 @@ export interface StoredRolloutRecord {
   approvedHistory: ApprovedRevisionEntry[];
 }
 
-export interface LearningRolloutRepository {
+interface LearningRolloutRepository {
   getPlan(query: {
     organizationId: string;
     rolloutId: string;
@@ -78,7 +78,7 @@ export interface LearningRolloutRepository {
   }): Promise<void>;
 }
 
-export interface LearningRolloutRoutesOptions {
+interface LearningRolloutRoutesOptions {
   repository?: LearningRolloutRepository;
   now?: () => string;
 }

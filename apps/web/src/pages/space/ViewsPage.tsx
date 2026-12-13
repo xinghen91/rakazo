@@ -12,6 +12,7 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
+  SectionHeading,
   Spinner,
   toast,
 } from "@rakazo/ui-web";
@@ -136,9 +137,9 @@ export function ViewsPage() {
       <header className="rk-page-header">
         <div className="flex items-center gap-2">
           <Layers className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>视图</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="rk-pill-group">
           <button
@@ -210,7 +211,13 @@ export function ViewsPage() {
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <h2 className="truncate text-body-sm font-semibold">{view.name}</h2>
+                      <SectionHeading
+                        as="h2"
+                        variant="label"
+                        className="truncate text-body-sm font-semibold text-foreground"
+                      >
+                        {view.name}
+                      </SectionHeading>
                       <Badge variant="secondary" className="shrink-0">
                         {view.access === "shared" ? (
                           <>

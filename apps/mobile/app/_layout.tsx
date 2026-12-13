@@ -713,7 +713,7 @@ function LayoutContent() {
                       />
                       <Stack.Screen name="board" options={glassHeaderOptions(t`Board`)} />
                       <Stack.Screen
-                        name="my-tickets"
+                        name="my-tickets/index"
                         options={glassHeaderOptions(t`My tickets across spaces`)}
                       />
                       <Stack.Screen

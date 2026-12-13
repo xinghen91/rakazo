@@ -89,8 +89,23 @@ async function resolveSpaceBoard(
   return found;
 }
 
-export function boardsRoutes(ctx: RouterContext) {
+interface BoardsRouteOverrides {
+  createTicket?: typeof createTicket;
+  updateTicket?: typeof updateTicket;
+  commentTicket?: typeof commentTicket;
+  summonTicket?: typeof summonTicket;
+  reconcileSpaceSprints?: typeof reconcileSpaceSprints;
+  wakeTaskEventRoutines?: typeof wakeTaskEventRoutines;
+}
+
+export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides = {}) {
   const { deps, repos, boardEnabled, ticketDeps } = ctx;
+  const runCreateTicket = overrides.createTicket ?? createTicket;
+  const runUpdateTicket = overrides.updateTicket ?? updateTicket;
+  const runCommentTicket = overrides.commentTicket ?? commentTicket;
+  const runSummonTicket = overrides.summonTicket ?? summonTicket;
+  const runReconcileSpaceSprints = overrides.reconcileSpaceSprints ?? reconcileSpaceSprints;
+  const runWakeTaskEventRoutines = overrides.wakeTaskEventRoutines ?? wakeTaskEventRoutines;
   const assignmentDeps = {
     ...ticketDeps,
     jobs: deps.jobs,
@@ -99,7 +114,7 @@ export function boardsRoutes(ctx: RouterContext) {
   const ticketUpdateDeps: Parameters<typeof updateTicket>[0] = {
     ...assignmentDeps,
     onTicketEvent: ({ ticket, ...event }) =>
-      wakeTaskEventRoutines(deps, {
+      runWakeTaskEventRoutines(deps, {
         ...event,
         spaceId: ticket.spaceId,
         ticketId: ticket.id,
@@ -218,7 +233,7 @@ export function boardsRoutes(ctx: RouterContext) {
       sprints: {
         reconcile: boardEnabled.boards.sprints.reconcile.handler(async ({ context, input }) => {
           const { spaceId } = context.actor;
-          const result = await reconcileSpaceSprints(deps.prisma, spaceId, {
+          const result = await runReconcileSpaceSprints(deps.prisma, spaceId, {
             timeZone: input?.timeZone,
           });
           if (
@@ -501,7 +516,7 @@ export function boardsRoutes(ctx: RouterContext) {
             isCreate: true,
           },
         );
-        const result = await createTicket(assignmentDeps, {
+        const result = await runCreateTicket(assignmentDeps, {
           ...input,
           ...(priority !== undefined ? { priority } : {}),
           spaceId: context.actor.spaceId,
@@ -509,7 +524,7 @@ export function boardsRoutes(ctx: RouterContext) {
           ownerBotId: input.assigneeBotId,
         });
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
-        await wakeTaskEventRoutines(deps, {
+        await runWakeTaskEventRoutines(deps, {
           spaceId: context.actor.spaceId,
           ticketId: result.ticket.id,
           ref: result.ticket.ref,
@@ -556,7 +571,7 @@ export function boardsRoutes(ctx: RouterContext) {
           );
           validatedPriority = priority;
         }
-        const result = await updateTicket(ticketUpdateDeps, {
+        const result = await runUpdateTicket(ticketUpdateDeps, {
           ...input,
           ...(input.priority !== undefined ? { priority: validatedPriority } : {}),
           spaceId: context.actor.spaceId,
@@ -567,7 +582,7 @@ export function boardsRoutes(ctx: RouterContext) {
         return result.ticket;
       }),
       move: boardEnabled.tickets.move.handler(async ({ context, input }) => {
-        const result = await updateTicket(ticketUpdateDeps, {
+        const result = await runUpdateTicket(ticketUpdateDeps, {
           ...input,
           spaceId: context.actor.spaceId,
           userId: context.actor.userId,
@@ -584,7 +599,7 @@ export function boardsRoutes(ctx: RouterContext) {
         return ticket;
       }),
       comment: boardEnabled.tickets.comment.handler(async ({ context, input }) => {
-        const result = await commentTicket(ticketDeps, {
+        const result = await runCommentTicket(ticketDeps, {
           id: input.ticketId,
           body: input.body,
           spaceId: context.actor.spaceId,
@@ -605,7 +620,7 @@ export function boardsRoutes(ctx: RouterContext) {
           },
         });
         if (ticket)
-          await wakeTaskEventRoutines(deps, {
+          await runWakeTaskEventRoutines(deps, {
             spaceId: context.actor.spaceId,
             ticketId: ticket.id,
             ref: `${ticket.board.ticketPrefix}-${ticket.number}`,
@@ -686,7 +701,7 @@ export function boardsRoutes(ctx: RouterContext) {
         listCrewEvaluations(deps.prisma, context.actor.spaceId, input.ticketId),
       ),
       summon: boardEnabled.tickets.summon.handler(async ({ context, input }) => {
-        const value = await summonTicket(
+        const value = await runSummonTicket(
           { prisma: deps.prisma, jobs: deps.jobs },
           {
             spaceId: context.actor.spaceId,

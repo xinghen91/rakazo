@@ -12,10 +12,7 @@ function themeToAppearance(theme: WorkspaceTheme): "light" | "dark" | "system" {
 }
 
 /** Applies workspace theme variant and UI density directly to the root element and local storage. */
-export function applyWorkspaceVisualPreferences(
-  theme: WorkspaceTheme,
-  density: WorkspaceDensity,
-): void {
+function applyWorkspaceVisualPreferences(theme: WorkspaceTheme, density: WorkspaceDensity): void {
   uiAppearancePreference.set(themeToAppearance(theme));
   if (typeof document !== "undefined") {
     const root = document.documentElement;

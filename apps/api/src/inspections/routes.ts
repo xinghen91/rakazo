@@ -154,7 +154,7 @@ type InspectionProceduresFor<TAuthed> = TAuthed extends { inspections: infer TIn
 
 type InspectionPrisma = Pick<PrismaClient, "space" | "member" | "spaceMember">;
 
-export interface InspectionRoutesOptions {
+interface InspectionRoutesOptions {
   repository?: InspectionRepository;
   createId?: () => string;
   now?: () => string;

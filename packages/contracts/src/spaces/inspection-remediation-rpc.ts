@@ -21,7 +21,7 @@ const fieldMapSchema = z.record(
   z.string().trim().min(1).max(120),
 );
 
-export const BusinessSourceConnectorKindSchema = z.enum([
+const BusinessSourceConnectorKindSchema = z.enum([
   "readonly_db",
   "sync_api",
   "approved_file",
@@ -30,13 +30,13 @@ export const BusinessSourceConnectorKindSchema = z.enum([
   "platform_fact",
 ]);
 
-export const BusinessSourceStatusSchema = z.enum(["active", "revoked"]);
+const BusinessSourceStatusSchema = z.enum(["active", "revoked"]);
 
-export const RemediationTriggerKindSchema = z.enum(["event", "calendar", "backfill", "manual"]);
+const RemediationTriggerKindSchema = z.enum(["event", "calendar", "backfill", "manual"]);
 
-export const LiveRemediationTriggerKindSchema = z.enum(["event", "calendar", "manual"]);
+const LiveRemediationTriggerKindSchema = z.enum(["event", "calendar", "manual"]);
 
-export const RemediationStatusSchema = z.enum([
+const RemediationStatusSchema = z.enum([
   "open",
   "in_progress",
   "pending_review",
@@ -44,7 +44,7 @@ export const RemediationStatusSchema = z.enum([
   "closed",
 ]);
 
-export const RemediationNotificationKindSchema = z.enum([
+const RemediationNotificationKindSchema = z.enum([
   "remediation_created",
   "remediation_escalated",
   "remediation_handoff",
@@ -53,7 +53,7 @@ export const RemediationNotificationKindSchema = z.enum([
   "capability_proposal_ready",
 ]);
 
-export const CapabilityProposalTargetKindSchema = z.enum([
+const CapabilityProposalTargetKindSchema = z.enum([
   "skill",
   "agent",
   "mcp",
@@ -269,7 +269,7 @@ const capabilityImprovementProposalSchema = z.strictObject({
   createdAt: IsoDate,
 });
 
-const hindsightSyncStateSchema = z.strictObject({
+const externalMemorySyncStateSchema = z.strictObject({
   status: z.enum(["disabled", "synced", "degraded"]),
   reason: z.string().optional(),
 });
@@ -351,7 +351,7 @@ const triggerInspectionOutputSchema = z.strictObject({
   generatedProposals: z.array(capabilityImprovementProposalSchema),
   strippedFields: z.array(z.string()),
   skippedFromInspection: z.number().int().nonnegative(),
-  hindsight: hindsightSyncStateSchema,
+  memorySync: externalMemorySyncStateSchema,
 });
 
 const backfillSourceInputSchema = z.strictObject({
@@ -434,7 +434,7 @@ const verifyAndCloseCaseOutputSchema = z.strictObject({
   resolvedFinding: inspectionFindingSchema,
   verificationSnapshotId: id,
   notificationSent: notificationPlanSchema.nullable(),
-  hindsight: hindsightSyncStateSchema,
+  memorySync: externalMemorySyncStateSchema,
 });
 
 const listProposalsInputSchema = z.strictObject({
@@ -450,33 +450,28 @@ const proposalsListOutputSchema = z.strictObject({
   items: z.array(capabilityImprovementProposalSchema),
 });
 
-export type AuthorizedBusinessSourceContract = z.infer<typeof authorizedBusinessSourceSchema>;
-export type RemediationCaseContract = z.infer<typeof remediationCaseSchema>;
-export type RemediationNotificationContract = z.infer<typeof notificationPlanSchema>;
-export type CapabilityImprovementProposalContract = z.infer<
-  typeof capabilityImprovementProposalSchema
->;
-export type HindsightSyncStateContract = z.infer<typeof hindsightSyncStateSchema>;
-export type RegisterSourceRpcInput = z.infer<typeof registerSourceInputSchema>;
-export type RevokeSourceRpcInput = z.infer<typeof revokeSourceInputSchema>;
-export type ListSourcesRpcInput = z.infer<typeof listSourcesInputSchema>;
-export type ListSourcesRpcOutput = z.infer<typeof listSourcesOutputSchema>;
-export type TriggerInspectionRpcInput = z.infer<typeof triggerInspectionInputSchema>;
-export type TriggerInspectionRpcOutput = z.infer<typeof triggerInspectionOutputSchema>;
-export type BackfillSourceRpcInput = z.infer<typeof backfillSourceInputSchema>;
-export type BackfillSourceRpcOutput = z.infer<typeof backfillSourceOutputSchema>;
-export type CheckEscalationsRpcInput = z.infer<typeof checkEscalationsInputSchema>;
-export type CheckEscalationsRpcOutput = z.infer<typeof checkEscalationsOutputSchema>;
-export type ListCasesRpcInput = z.infer<typeof listCasesInputSchema>;
-export type ListCasesRpcOutput = z.infer<typeof listCasesOutputSchema>;
-export type HandoffCaseRpcInput = z.infer<typeof handoffCaseInputSchema>;
-export type HandoffCaseRpcOutput = z.infer<typeof handoffCaseOutputSchema>;
-export type SubmitRemediationRpcInput = z.infer<typeof submitRemediationInputSchema>;
-export type VerifyAndCloseCaseRpcInput = z.infer<typeof verifyAndCloseCaseInputSchema>;
-export type VerifyAndCloseCaseRpcOutput = z.infer<typeof verifyAndCloseCaseOutputSchema>;
-export type ListProposalsRpcInput = z.infer<typeof listProposalsInputSchema>;
-export type GenerateProposalsRpcInput = z.infer<typeof generateProposalsInputSchema>;
-export type ProposalsListRpcOutput = z.infer<typeof proposalsListOutputSchema>;
+type AuthorizedBusinessSourceContract = z.infer<typeof authorizedBusinessSourceSchema>;
+type RemediationCaseContract = z.infer<typeof remediationCaseSchema>;
+type RegisterSourceRpcInput = z.infer<typeof registerSourceInputSchema>;
+type RevokeSourceRpcInput = z.infer<typeof revokeSourceInputSchema>;
+type ListSourcesRpcInput = z.infer<typeof listSourcesInputSchema>;
+type ListSourcesRpcOutput = z.infer<typeof listSourcesOutputSchema>;
+type TriggerInspectionRpcInput = z.infer<typeof triggerInspectionInputSchema>;
+type TriggerInspectionRpcOutput = z.infer<typeof triggerInspectionOutputSchema>;
+type BackfillSourceRpcInput = z.infer<typeof backfillSourceInputSchema>;
+type BackfillSourceRpcOutput = z.infer<typeof backfillSourceOutputSchema>;
+type CheckEscalationsRpcInput = z.infer<typeof checkEscalationsInputSchema>;
+type CheckEscalationsRpcOutput = z.infer<typeof checkEscalationsOutputSchema>;
+type ListCasesRpcInput = z.infer<typeof listCasesInputSchema>;
+type ListCasesRpcOutput = z.infer<typeof listCasesOutputSchema>;
+type HandoffCaseRpcInput = z.infer<typeof handoffCaseInputSchema>;
+type HandoffCaseRpcOutput = z.infer<typeof handoffCaseOutputSchema>;
+type SubmitRemediationRpcInput = z.infer<typeof submitRemediationInputSchema>;
+type VerifyAndCloseCaseRpcInput = z.infer<typeof verifyAndCloseCaseInputSchema>;
+type VerifyAndCloseCaseRpcOutput = z.infer<typeof verifyAndCloseCaseOutputSchema>;
+type ListProposalsRpcInput = z.infer<typeof listProposalsInputSchema>;
+type GenerateProposalsRpcInput = z.infer<typeof generateProposalsInputSchema>;
+type ProposalsListRpcOutput = z.infer<typeof proposalsListOutputSchema>;
 
 const registerSourceInput: z.ZodType<RegisterSourceRpcInput, RegisterSourceRpcInput> =
   registerSourceInputSchema;

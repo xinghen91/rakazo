@@ -59,7 +59,7 @@ export type FeedbackSubmissionCaller =
       actorUserId?: string | null;
     };
 
-export type RecordFeedbackOutcomesInput = {
+type RecordFeedbackOutcomesInput = {
   caller: FeedbackSubmissionCaller;
   authorizedSourceKinds: readonly FeedbackSourceKind[];
   events: readonly AssetUsageFeedback[];
@@ -67,7 +67,7 @@ export type RecordFeedbackOutcomesInput = {
   targetRevisionIds?: readonly string[];
 };
 
-export type RecordFeedbackOutcomesResult = {
+type RecordFeedbackOutcomesResult = {
   acceptedEvents: AssetUsageFeedback[];
   deduplicatedEventKeys: string[];
   allEvents: AssetUsageFeedback[];
@@ -76,11 +76,11 @@ export type RecordFeedbackOutcomesResult = {
   ticketlessConversationCorrections: AssetUsageFeedback[];
 };
 
-export type PendingEvolutionDraft = FeedbackEvolutionProposal & {
+type PendingEvolutionDraft = FeedbackEvolutionProposal & {
   draftRevision: LearningRevision;
 };
 
-export type BuildEvolutionProposalInput = {
+type BuildEvolutionProposalInput = {
   activeRevisions: readonly LearningRevision[];
   feedbackEvents: readonly AssetUsageFeedback[];
   bindings?: readonly AssetBindingImpact[];
@@ -92,7 +92,7 @@ export type BuildEvolutionProposalInput = {
   evaluationPolicy?: EvaluationPolicy;
 };
 
-export type BuildEvolutionProposalResult = {
+type BuildEvolutionProposalResult = {
   affectedAssets: AffectedAsset[];
   compiled: LearningResult;
   proposals: PendingEvolutionDraft[];
@@ -101,11 +101,11 @@ export type BuildEvolutionProposalResult = {
   preservedActiveRevisions: LearningRevision[];
 };
 
-export type BindingRolloutPolicy = "pin" | "notify" | "auto_compatible";
+type BindingRolloutPolicy = "pin" | "notify" | "auto_compatible";
 
-export type ActivationPolicyHoldReason = "pinned_binding" | "notify_requires_confirmation";
+type ActivationPolicyHoldReason = "pinned_binding" | "notify_requires_confirmation";
 
-export type EvaluateActivationGateInput = {
+type EvaluateActivationGateInput = {
   currentActive: LearningRevision;
   candidate?: LearningRevision;
   candidateReview?: RevisionReviewRecord | null;
@@ -117,7 +117,7 @@ export type EvaluateActivationGateInput = {
   explicitUpgradeConfirmed?: boolean;
 };
 
-export type EvaluateActivationGateResult = {
+type EvaluateActivationGateResult = {
   allowed: boolean;
   switched: boolean;
   activeRevisionId: string;
@@ -128,14 +128,14 @@ export type EvaluateActivationGateResult = {
   policyHoldReason: ActivationPolicyHoldReason | null;
 };
 
-export type EvolutionFourQuestions = {
+type EvolutionFourQuestions = {
   why: EvolutionReviewReport["why"];
   whatChanges: EvolutionReviewReport["whatChanges"];
   impact: EvolutionReviewReport["impact"];
   evidenceGaps: EvolutionReviewReport["evidenceGaps"];
 };
 
-export type InventoryOutcomeSummaryItem = {
+type InventoryOutcomeSummaryItem = {
   id: string;
   scenario: string;
   baselineMaxUnits: number | null;
@@ -144,7 +144,7 @@ export type InventoryOutcomeSummaryItem = {
   candidateCommitmentMode: InventoryPlanningOutcome["commitmentMode"];
 };
 
-export type GetEvolutionComparisonInput = {
+type GetEvolutionComparisonInput = {
   baseline: LearningRevision;
   candidate: LearningCandidate;
   decision: RevisionDecision;
@@ -160,7 +160,7 @@ export type GetEvolutionComparisonInput = {
   };
 };
 
-export type GetEvolutionComparisonResult = {
+type GetEvolutionComparisonResult = {
   reviewReport: EvolutionReviewReport;
   fourQuestions: EvolutionFourQuestions;
   affectedAssets: AffectedAsset[];

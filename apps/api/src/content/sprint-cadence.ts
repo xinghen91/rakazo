@@ -6,7 +6,7 @@ const DAY_MS = 86_400_000;
 const TERMINAL_STATUS_CATEGORIES = new Set(["completed", "canceled", "duplicate"]);
 const ACTIVE_TICKET_STATUSES = new Set(["doing", "review", "blocked"]);
 
-export type SprintCadenceSettings = Pick<
+type SprintCadenceSettings = Pick<
   SaveSpaceTaskSettings,
   | "sprintEnabled"
   | "sprintMode"
@@ -28,7 +28,7 @@ export type ExistingSprintRow = {
   sourceKey: string | null;
 };
 
-export type PlannedAutoSprint = {
+type PlannedAutoSprint = {
   name: string;
   state: "planned" | "active";
   startsOn: string;
@@ -36,7 +36,7 @@ export type PlannedAutoSprint = {
   sourceKey: string;
 };
 
-export type SprintCadencePlan = {
+type SprintCadencePlan = {
   today: string;
   inCooldown: boolean;
   cooldownStartsOn: string | null;
@@ -48,7 +48,7 @@ export type SprintCadencePlan = {
   rolloverTargetKey: string | null;
 };
 
-export type RolloverTicketCandidate = {
+type RolloverTicketCandidate = {
   id: string;
   sprintId: string | null;
   status: string;
@@ -85,16 +85,16 @@ export function calendarDateToUtcMidnight(isoDate: string): Date {
   return new Date(`${isoDate}T00:00:00.000Z`);
 }
 
-export function addCalendarDays(isoDate: string, days: number): string {
+function addCalendarDays(isoDate: string, days: number): string {
   const baseMs = Date.parse(`${isoDate}T00:00:00.000Z`);
   return new Date(baseMs + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-export function weekdayOfCalendarDate(isoDate: string): number {
+function weekdayOfCalendarDate(isoDate: string): number {
   return calendarDateToUtcMidnight(isoDate).getUTCDay();
 }
 
-export function autoSprintSourceKey(startsOn: string, endsOn: string): string {
+function autoSprintSourceKey(startsOn: string, endsOn: string): string {
   return `auto-sprint:${startsOn}:${endsOn}`;
 }
 

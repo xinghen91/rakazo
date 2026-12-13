@@ -149,7 +149,7 @@ const exportedTicketLinkSchema = z.strictObject({
   kind: nonEmptyText(80),
 });
 
-export const spacePackageBundleSchema = z.strictObject({
+const spacePackageBundleSchema = z.strictObject({
   schemaVersion: z.literal(IMPORT_EXPORT_SCHEMA_VERSION),
   exportedAt: IsoDate,
   space: exportedSpaceMetaSchema,

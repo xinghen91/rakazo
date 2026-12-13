@@ -322,32 +322,32 @@ function AgentRoster({
     const currentInstructions = bot.instructions?.trim() ?? "";
     if (origin) {
       if (!currentInstructions)
-        return t`Cleared (from template · ${origin.name} v${origin.version})`;
+        return t`Cleared (from template: ${origin.name} v${origin.version})`;
       return currentInstructions === origin.instructions.trim()
-        ? t`Template · ${origin.name} (v${origin.version})`
-        : t`Customized from template · ${origin.name} (v${origin.version})`;
+        ? t`Template: ${origin.name} (v${origin.version})`
+        : t`Customized from template: ${origin.name} (v${origin.version})`;
     }
     if (bot.templateOrigin?.kind === "template") {
       const label = bot.templateOrigin.label || bot.templateOrigin.templateId || t`Template`;
       const version = bot.templateOrigin.version;
       if (!currentInstructions) {
         return version
-          ? t`Cleared (from template · ${label} v${version})`
-          : t`Cleared (from template · ${label})`;
+          ? t`Cleared (from template: ${label} v${version})`
+          : t`Cleared (from template: ${label})`;
       }
       if (bot.templateOrigin.customized) {
         return version
-          ? t`Customized from template · ${label} (v${version})`
-          : t`Customized from template · ${label}`;
+          ? t`Customized from template: ${label} (v${version})`
+          : t`Customized from template: ${label}`;
       }
-      return version ? t`Template · ${label} (v${version})` : t`Template · ${label}`;
+      return version ? t`Template: ${label} (v${version})` : t`Template: ${label}`;
     }
     if (bot.templateOrigin?.kind === "preset") {
       if (!currentInstructions) return t`Default system prompt`;
       if (bot.templateOrigin.templateId === FIRST_BOT_SPAWN_KEY)
         return t`Default onboarding instructions`;
       return bot.templateOrigin.label
-        ? t`Preset · ${bot.templateOrigin.label}`
+        ? t`Preset: ${bot.templateOrigin.label}`
         : t`Default onboarding instructions`;
     }
     if (currentInstructions) {
@@ -655,7 +655,7 @@ function AgentRoster({
                             >
                               <Compass className="size-3" />
                               <span>
-                                {bot.planningRole.roleLabel} · {bot.planningRole.businessLabel}
+                                {bot.planningRole.roleLabel} / {bot.planningRole.businessLabel}
                               </span>
                             </Badge>
                           ) : null}
@@ -675,7 +675,7 @@ function AgentRoster({
                       <span className="truncate">{model}</span>
                     </div>
                     <span className="block truncate text-label text-muted-foreground">
-                      {model === modelSource ? computer : `${modelSource} · ${computer}`}
+                      {model === modelSource ? computer : `${modelSource} (${computer})`}
                     </span>
                   </TableCell>
                   <TableCell className="hidden truncate @3xl:table-cell">{owner}</TableCell>

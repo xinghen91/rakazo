@@ -1,12 +1,11 @@
 import * as z from "zod";
 import { Id } from "../ids.js";
 
-export const ORG_LANGUAGES = ["zh-CN", "en"] as const;
+const ORG_LANGUAGES = ["zh-CN", "en"] as const;
 export const OrgLanguageSchema = z.enum(ORG_LANGUAGES);
 export type OrgLanguage = z.infer<typeof OrgLanguageSchema>;
 
-export const ORG_PRIORITY_LEVELS = [4, 5] as const;
-export const OrgPriorityLevelsSchema = z.union([z.literal(4), z.literal(5)]);
+const OrgPriorityLevelsSchema = z.union([z.literal(4), z.literal(5)]);
 export type OrgPriorityLevels = z.infer<typeof OrgPriorityLevelsSchema>;
 
 export const OrgProfileSettingsSchema = z.object({
@@ -78,9 +77,8 @@ export const SaveLabelGroupInputSchema = z.object({
 });
 export type SaveLabelGroupInput = z.infer<typeof SaveLabelGroupInputSchema>;
 
-export const GIT_OWNER_TYPES = ["organization", "space", "bot"] as const;
+const GIT_OWNER_TYPES = ["organization", "space", "bot"] as const;
 export const GitOwnerTypeSchema = z.enum(GIT_OWNER_TYPES);
-export type GitOwnerType = z.infer<typeof GitOwnerTypeSchema>;
 
 export const GitRepositorySchema = z.object({
   id: Id,
@@ -127,11 +125,11 @@ export const AddGitRepositoryInputSchema = z.object({
 export type AddGitRepositoryInput = z.infer<typeof AddGitRepositoryInputSchema>;
 
 export const WORKSPACE_THEMES = ["system", "light", "dark", "magic-blue", "classic-dark"] as const;
-export const WorkspaceThemeSchema = z.enum(WORKSPACE_THEMES);
+const WorkspaceThemeSchema = z.enum(WORKSPACE_THEMES);
 export type WorkspaceTheme = z.infer<typeof WorkspaceThemeSchema>;
 
 export const WORKSPACE_DENSITIES = ["compact", "default", "comfortable"] as const;
-export const WorkspaceDensitySchema = z.enum(WORKSPACE_DENSITIES);
+const WorkspaceDensitySchema = z.enum(WORKSPACE_DENSITIES);
 export type WorkspaceDensity = z.infer<typeof WorkspaceDensitySchema>;
 
 export const NOTIFICATION_CHANNELS = [
@@ -156,7 +154,7 @@ export const NOTIFICATION_EVENTS = [
 ] as const;
 export type NotificationEventKey = (typeof NOTIFICATION_EVENTS)[number];
 
-export const NotificationMatrixSchema = z.record(z.string(), z.record(z.string(), z.boolean()));
+const NotificationMatrixSchema = z.record(z.string(), z.record(z.string(), z.boolean()));
 export type NotificationMatrix = z.infer<typeof NotificationMatrixSchema>;
 
 export const UserWorkspaceSettingsSchema = z.object({

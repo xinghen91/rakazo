@@ -38,9 +38,9 @@ import { selectedSpaceId } from "../../lib/query/rpc";
 import { useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorCode, errorText } from "../../lib/query/user-error";
 import { ticketCrewOption } from "./crews/ticket-crew-option";
-import { TicketDialog } from "./TicketDialog";
-import { useTicketPriorityLabels } from "./ticket-priority";
-import { useTicketChange } from "./use-ticket-change";
+import { TicketDialog } from "./tickets/TicketDialog";
+import { useTicketPriorityLabels } from "./tickets/ticket-priority";
+import { useTicketChange } from "./tickets/use-ticket-change";
 
 type TriageTab = "ready" | "snoozed";
 

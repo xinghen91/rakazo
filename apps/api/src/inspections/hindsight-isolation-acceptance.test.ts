@@ -7,7 +7,7 @@ import type {
   InspectionObject,
   InspectionScope,
   NotificationPlan,
-  OptionalHindsightClient,
+  OptionalExternalMemoryClient,
 } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -518,7 +518,7 @@ function makeRoster(ids: string[]): InspectionObject[] {
 
 function bridgeProviderToInspectionHindsight(
   provider: HindsightMemoryProvider,
-): OptionalHindsightClient {
+): OptionalExternalMemoryClient {
   return {
     async recordInspectionContext(payload) {
       const result = await provider.save(
@@ -1036,7 +1036,7 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
           createdTickets.push(input);
           return { ticketId: `TKT-${createdTickets.length}` };
         },
-        hindsight: bridgeProviderToInspectionHindsight(provider),
+        externalMemory: bridgeProviderToInspectionHindsight(provider),
         now: () => "2026-12-12T12:00:00+08:00",
       });
     };
@@ -1083,7 +1083,7 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
       roster,
       policy,
     });
-    expect(firstPass.hindsight).toEqual({ status: "synced" });
+    expect(firstPass.memorySync).toEqual({ status: "synced" });
     expect(createdTickets.length).toBeGreaterThan(0);
     const initialTicketCount = createdTickets.length;
 
@@ -1119,7 +1119,7 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
       roster,
       policy,
     });
-    expect(secondPass.hindsight).toEqual({ status: "synced" });
+    expect(secondPass.memorySync).toEqual({ status: "synced" });
     // Same unresolved finding does NOT create duplicate remediation tickets after restart.
     expect(createdTickets.length).toBe(initialTicketCount);
     expect(secondPass.createdCases).toHaveLength(0);
@@ -1156,7 +1156,7 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
       notify: async (notification) => {
         notifications.push(notification);
       },
-      hindsight: bridgeProviderToInspectionHindsight(provider),
+      externalMemory: bridgeProviderToInspectionHindsight(provider),
       now: () => "2026-12-12T12:00:00+08:00",
     });
 
@@ -1215,8 +1215,8 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
     expect(unreachableInspection.findings.length).toBeGreaterThan(0);
     expect(unreachableInspection.createdCases.length).toBeGreaterThan(0);
     expect(notifications.length).toBeGreaterThan(0);
-    expect(unreachableInspection.hindsight.status).toBe("degraded");
-    expect(unreachableInspection.hindsight.reason).toContain("unreachable");
+    expect(unreachableInspection.memorySync.status).toBe("degraded");
+    expect(unreachableInspection.memorySync.reason).toContain("unreachable");
 
     // Drill-down on confirmed business metrics works completely offline from Hindsight.
     const firstMetric = unreachableInspection.snapshot.cards[0]!;
@@ -1239,8 +1239,8 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
       policy,
     });
     expect(timeoutInspection.snapshot.revision).toBe(2);
-    expect(timeoutInspection.hindsight.status).toBe("degraded");
-    expect(timeoutInspection.hindsight.reason).toContain("timed out");
+    expect(timeoutInspection.memorySync.status).toBe("degraded");
+    expect(timeoutInspection.memorySync.reason).toContain("timed out");
 
     // 3. HTTP 503 error -> submit remediation & verify/close case still succeed with degraded status.
     sim.setFault({ kind: "http_error", status: 503 });
@@ -1272,8 +1272,8 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
     });
     expect(closedOffline.closedCase.status).toBe("closed");
     expect(closedOffline.resolvedFinding.status).toBe("resolved");
-    expect(closedOffline.hindsight.status).toBe("degraded");
-    expect(closedOffline.hindsight.reason).toContain("503");
+    expect(closedOffline.memorySync.status).toBe("degraded");
+    expect(closedOffline.memorySync.reason).toContain("503");
 
     // 4. HTTP 401 unauthorized -> provider flags accountRefused and degrades cleanly.
     sim.setFault({ kind: "http_error", status: 401 });
@@ -1294,6 +1294,6 @@ describe("K4 Hindsight single-service isolation acceptance suite", () => {
       roster,
       policy,
     });
-    expect(recoveredPass.hindsight).toEqual({ status: "synced" });
+    expect(recoveredPass.memorySync).toEqual({ status: "synced" });
   });
 });

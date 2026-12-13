@@ -25,6 +25,7 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
+  SectionHeading,
   Spinner,
   Switch,
   Textarea,
@@ -199,9 +200,9 @@ export function AutomationsPage() {
       <header className="rk-page-header app-drag">
         <div className="flex items-center gap-2">
           <Repeat className="size-4 text-primary" aria-hidden />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>Automations</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="rk-pill-group app-no-drag">
           {FILTERS.map((value) => (
@@ -381,9 +382,9 @@ export function AutomationsPage() {
                 />
               </Field>
               <div className="flex items-center justify-between rounded-lg border px-3 py-2 text-body-sm">
-                <label htmlFor={`${formId}-notify`} className="cursor-pointer">
+                <FieldLabel htmlFor={`${formId}-notify`} className="cursor-pointer">
                   <Trans>运行完成后发送收件箱通知</Trans>
-                </label>
+                </FieldLabel>
                 <Switch
                   id={`${formId}-notify`}
                   checked={draftNotify}

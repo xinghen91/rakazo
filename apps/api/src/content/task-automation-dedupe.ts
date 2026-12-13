@@ -4,11 +4,7 @@ import type { RoutineEvent } from "@rakazo/core";
 import { INBOUND_ROUTINE_MAX } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 
-export type TaskAutomationEventKind =
-  | "created"
-  | "status_changed"
-  | "commented"
-  | "assignee_changed";
+type TaskAutomationEventKind = "created" | "status_changed" | "commented" | "assignee_changed";
 
 export type TaskAutomationEvent = {
   spaceId: string;
@@ -49,23 +45,22 @@ export type TaskAutomationCandidate = {
   watch?: unknown;
 };
 
-export type PlannedAutomationDelivery<T extends TaskAutomationCandidate = TaskAutomationCandidate> =
-  {
-    spaceId: string;
-    ticketId: string;
-    botId: string;
-    threadId: string;
-    userId: string;
-    canonicalEventKey: string;
-    idempotencyKey: string;
-    deliveryKey: string;
-    clientNonce: string;
-    routines: T[];
-    matchedRoutineIds: string[];
-    matchedTriggers: RoutineEventTrigger[];
-    matchedEventKinds: TaskAutomationEventKind[];
-    prompt: string;
-  };
+type PlannedAutomationDelivery<T extends TaskAutomationCandidate = TaskAutomationCandidate> = {
+  spaceId: string;
+  ticketId: string;
+  botId: string;
+  threadId: string;
+  userId: string;
+  canonicalEventKey: string;
+  idempotencyKey: string;
+  deliveryKey: string;
+  clientNonce: string;
+  routines: T[];
+  matchedRoutineIds: string[];
+  matchedTriggers: RoutineEventTrigger[];
+  matchedEventKinds: TaskAutomationEventKind[];
+  prompt: string;
+};
 
 export function canonicalTaskEventKey(
   event: Pick<TaskAutomationEvent, "spaceId" | "ticketId" | "eventId" | "operationId">,
@@ -77,7 +72,7 @@ export function canonicalTaskEventKey(
   return `ticket-event:${event.spaceId}:${event.ticketId}:${event.eventId}`;
 }
 
-export function taskAutomationRoutineEvent(event: TaskAutomationEvent): RoutineEvent {
+function taskAutomationRoutineEvent(event: TaskAutomationEvent): RoutineEvent {
   const fields = {
     kind: event.kind,
     ref: event.ref,
@@ -259,7 +254,7 @@ export function planTaskAutomationDeliveries<T extends TaskAutomationCandidate>(
   };
 }
 
-export type AutomationIdempotencyStore = {
+type AutomationIdempotencyStore = {
   /** Returns true when this delivery has already been persisted or claimed. */
   hasDelivered(delivery: PlannedAutomationDelivery): Promise<boolean> | boolean;
   /** Marks the delivery as completed after a successful dispatch. */

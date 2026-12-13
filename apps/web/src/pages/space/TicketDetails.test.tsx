@@ -11,10 +11,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryUserProvider } from "../../lib/query/query";
 import { createQueryRoot } from "../../lib/query/query-root.test-support";
 import { SpaceRpcProvider } from "../../lib/query/space-rpc";
-import { TicketConversations } from "./TicketConversations";
-import { TicketDialog } from "./TicketDialog";
-import { TicketSubtasks } from "./TicketSubtasks";
-import { TicketSummon } from "./TicketSummon";
+import { TicketConversations } from "./tickets/TicketConversations";
+import { TicketDialog } from "./tickets/TicketDialog";
+import { TicketSubtasks } from "./tickets/TicketSubtasks";
+import { TicketSummon } from "./tickets/TicketSummon";
 
 const api = vi.hoisted(() => ({
   spaceTaskSettings: { get: vi.fn() },

@@ -39,9 +39,9 @@ import { formatRelativeTime } from "../../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { RoutineRunHistory } from "../../routines/RoutineRunHistory";
-import type { WorkflowDraft } from "../TicketWorkflowFields";
-import { TicketWorkflowFields } from "../TicketWorkflowFields";
-import { useTicketStatusLabels } from "../ticket-status";
+import type { WorkflowDraft } from "../tickets/TicketWorkflowFields";
+import { TicketWorkflowFields } from "../tickets/TicketWorkflowFields";
+import { useTicketStatusLabels } from "../tickets/ticket-status";
 import { LearningReferences } from "./LearningReferences";
 import { marketplaceEntry } from "./MarketplacePageLinks";
 
@@ -106,7 +106,7 @@ export function AgentProfile({
             <Badge variant="secondary" className="ms-2 gap-1 bg-primary/10 text-primary">
               <Compass className="size-3" />
               <span>
-                {bot.planningRole.roleLabel} · {bot.planningRole.businessLabel}
+                {bot.planningRole.roleLabel} / {bot.planningRole.businessLabel}
               </span>
             </Badge>
           ) : null}
@@ -144,7 +144,7 @@ export function AgentProfile({
                   <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary">
                     <Compass className="size-3" />
                     <span>
-                      {bot.planningRole.roleLabel} · {bot.planningRole.businessLabel}
+                      {bot.planningRole.roleLabel} / {bot.planningRole.businessLabel}
                     </span>
                   </Badge>
                 }

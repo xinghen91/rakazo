@@ -40,7 +40,7 @@ type Inspection = Awaited<ReturnType<typeof inspectAssignments>>;
 type Observed = Inspection["assignments"][number];
 
 /** Resolved by the server for this node. The deadline is absolute across all rounds. */
-export interface ReworkPolicy {
+interface ReworkPolicy {
   maxRetries: number;
   deadline: Date;
   allowReassignment: boolean;

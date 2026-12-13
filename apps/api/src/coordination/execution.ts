@@ -35,7 +35,7 @@ const historyItem = z.object({
   reason: z.string(),
   at: z.string(),
 });
-export const coordinationResourceLimits = z.object({
+const coordinationResourceLimits = z.object({
   maxAgentConcurrency: z.number().int().positive().optional(),
   agentConcurrency: z.record(z.string(), z.number().int().nonnegative()).optional(),
   maxComputerConcurrency: z.number().int().positive().optional(),

@@ -302,7 +302,7 @@ describe("inspectionRemediation RPC contract", () => {
       generatedProposals: [sampleProposal],
       strippedFields: ["secret_col"],
       skippedFromInspection: 0,
-      hindsight: { status: "degraded" as const, reason: "Hindsight unavailable" },
+      memorySync: { status: "degraded" as const, reason: "External memory service unavailable" },
     };
     expect(
       inspectionRemediation.triggerInspection["~orpc"].outputSchema!.parse(triggerOutput),

@@ -5,13 +5,13 @@ import type { PrismaClient } from "@rakazo/db";
 import { managedOrganizationId, runAsSystem } from "@rakazo/db";
 
 /** Full 5-level priority scale ordered from lowest to highest urgency. */
-export const TASK_PRIORITIES = TICKET_PRIORITIES;
-export type TaskPriority = TicketPriority;
+const TASK_PRIORITIES = TICKET_PRIORITIES;
+type TaskPriority = TicketPriority;
 
-export const FOUR_LEVEL_TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-export const FIVE_LEVEL_TASK_PRIORITIES = TASK_PRIORITIES;
+const FOUR_LEVEL_TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+const FIVE_LEVEL_TASK_PRIORITIES = TASK_PRIORITIES;
 
-export const TASK_PRIORITY_RANK: Record<TaskPriority, number> = {
+const TASK_PRIORITY_RANK: Record<TaskPriority, number> = {
   lowest: 0,
   low: 1,
   normal: 2,
@@ -119,7 +119,7 @@ export function matchesPriorityFilter(
   );
 }
 
-export async function readOrganizationPriorityLevels(
+async function readOrganizationPriorityLevels(
   prisma: Pick<PrismaClient, "space">,
   spaceId: string,
 ): Promise<OrgPriorityLevels> {

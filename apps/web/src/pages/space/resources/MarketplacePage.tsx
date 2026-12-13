@@ -1,15 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { PluginPreview, Space } from "@rakazo/contracts";
-import { BOT_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import {
   Button,
   buttonVariants,
-  Checkbox,
   Empty,
   EmptyTitle,
-  Field,
-  FieldError,
-  FieldLabel,
   Input,
   OptionSelect,
   SectionHeading,
@@ -23,11 +18,10 @@ import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import "../workspace-shell.css";
-import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Notice } from "../../../components/Notice";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
 import { SpaceRpcProvider, useBoundSpaceId, useSpaceRpc } from "../../../lib/query/space-rpc";
-import { errorCode, errorText } from "../../../lib/query/user-error";
+import { errorText } from "../../../lib/query/user-error";
 import { LearningCatalog } from "./LearningCatalog";
 import { LearningReferences } from "./LearningReferences";
 import type { DuplicateTemplateInfo, UpgradeCheckTarget } from "./MarketplacePageCatalog";
@@ -40,6 +34,10 @@ import {
   resourceType,
   resourceTypes,
 } from "./MarketplacePageLinks";
+import { DuplicateTemplateDialog } from "./marketplace/DuplicateTemplateDialog";
+import type { DuplicateIntent, RowUpgradeState } from "./marketplace/lifecycle";
+import { isVersionConflict, nextLifecycleRequestId } from "./marketplace/lifecycle";
+import { UpgradeLifecyclePanel } from "./marketplace/UpgradeLifecyclePanel";
 
 export function MarketplacePage() {
   const { t } = useLingui();
@@ -119,61 +117,6 @@ let position:
     }
   | undefined;
 
-type RowUpgradeState =
-  | { status: "checking" }
-  | { status: "up_to_date"; version: string }
-  | {
-      status: "available";
-      preview: PluginPreview;
-      nextVersion: string;
-      expectedDigest: string | null;
-      expectedVersion: string | null;
-      permissionChanges: string[];
-      approved: boolean;
-      applying: boolean;
-      applyError?: { message: string; conflict: boolean };
-    }
-  | {
-      status: "upgraded";
-      version: string;
-      previousRevisionId: string;
-      currentDigest: string;
-      rollingBack: boolean;
-      rollbackError?: { message: string; conflict: boolean };
-    }
-  | {
-      status: "rolled_back";
-      version: string;
-      rolledBackFromDigest: string;
-    }
-  | { status: "check_error"; message: string; conflict: boolean };
-
-type DuplicateIntent = {
-  rowKey: string;
-  info: DuplicateTemplateInfo;
-  name: string;
-  spawnKey: string;
-};
-
-function isVersionConflict(error: unknown) {
-  const code = String(errorCode(error) ?? "");
-  if (code === "PERMISSION_CHANGES_APPROVAL_REQUIRED") return false;
-  if (code === "CONFLICT" || code === "PRECONDITION_FAILED") return true;
-  const status =
-    error && typeof error === "object" && "status" in error
-      ? Number((error as { status?: unknown }).status)
-      : Number.NaN;
-  return status === 409 || status === 412;
-}
-
-function nextLifecycleRequestId(prefix: "upgrade" | "rollback", installId: string) {
-  const suffix =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
-      : String(Date.now());
-  return `${prefix}:${installId}:${suffix}`.slice(0, 128);
-}
-
 function Catalog({
   space,
   spaces,
@@ -190,7 +133,6 @@ function Catalog({
   const queries = useSpaceQueries();
   const spaceRpc = useSpaceRpc();
   const queryClient = useQueryClient();
-  const duplicateNameId = useId();
   const approvalIdPrefix = useId();
   const filters = marketFilters(params, space.id);
   const type = resourceType(filters.get("type"));
@@ -580,16 +522,6 @@ function Catalog({
   }, [loading, restoreIndex, context, user, space.id, restricted, nextSpace]);
   const origin = marketOrigin(filters.get("from"), space.id);
   const pendingSpace = spaces.find((item) => item.id === nextSpace);
-  const duplicateTrimmedName = duplicateIntent?.name.trim() ?? "";
-  const duplicateSameName = Boolean(
-    duplicateIntent &&
-      duplicateTrimmedName &&
-      duplicateTrimmedName.toLocaleLowerCase() ===
-        duplicateIntent.info.defaultName.trim().toLocaleLowerCase(),
-  );
-  const canCreateDuplicate = Boolean(
-    duplicateIntent && duplicateTrimmedName && !duplicateSameName && !createCopy.pending,
-  );
 
   return (
     <section
@@ -881,161 +813,32 @@ function Catalog({
                       ) : null}
                     </div>
                     {row.upgradeTarget && upgrade ? (
-                      <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
-                        {upgrade.status === "checking" ? (
-                          <div className="flex items-center gap-2 text-body-sm text-muted-foreground">
-                            <Spinner />
-                            <span>
-                              <Trans>正在检查最新版本与权限变更…</Trans>
-                            </span>
-                          </div>
-                        ) : upgrade.status === "check_error" ? (
-                          <Notice tone="error">
-                            {upgrade.conflict
-                              ? t`检查更新时发生版本冲突（${upgrade.message}）。已保留旧版本正常运行（${fallbackVersion}）。`
-                              : t`检查更新失败（${upgrade.message}）。已保留旧版本正常运行（${fallbackVersion}）。`}{" "}
-                            <Button
-                              type="button"
-                              variant="text"
-                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
-                            >
-                              <Trans>重新检查</Trans>
-                            </Button>
-                          </Notice>
-                        ) : upgrade.status === "up_to_date" ? (
-                          <Notice tone="success">
-                            {t`当前已是最新版本（${upgrade.version}），已锁版正常运行。`}{" "}
-                            <Button
-                              type="button"
-                              variant="text"
-                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
-                            >
-                              <Trans>重新检查</Trans>
-                            </Button>
-                          </Notice>
-                        ) : upgrade.status === "upgraded" ? (
-                          <div className="space-y-2">
-                            <Notice tone="success">
-                              {t`已升级至版本 ${upgrade.version} 并更新锁版。`}{" "}
-                              <Button
-                                type="button"
-                                variant="text"
-                                disabled={upgrade.rollingBack}
-                                onClick={() => void applyRollback(row.key, row.upgradeTarget!)}
-                              >
-                                {upgrade.rollingBack ? <Spinner /> : null}
-                                <Trans>回退到上一版本</Trans>
-                              </Button>
-                            </Notice>
-                            {upgrade.rollbackError ? (
-                              <Notice tone="error">
-                                {upgrade.rollbackError.conflict
-                                  ? t`回退发生版本冲突（${upgrade.rollbackError.message}）。请重新检查当前版本后再试。`
-                                  : t`回退失败（${upgrade.rollbackError.message}）。请重新检查或前往配置页处理。`}{" "}
-                                <Button
-                                  type="button"
-                                  variant="text"
-                                  disabled={upgrade.rollingBack}
-                                  onClick={() =>
-                                    void checkUpgrade(row.key, row.upgradeTarget!, true)
-                                  }
-                                >
-                                  <Trans>重新检查</Trans>
-                                </Button>
-                              </Notice>
-                            ) : null}
-                          </div>
-                        ) : upgrade.status === "rolled_back" ? (
-                          <Notice tone="success">
-                            {t`已回退到稳定版本，未恢复已撤销权限（${upgrade.version}）。`}{" "}
-                            <Button
-                              type="button"
-                              variant="text"
-                              onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
-                            >
-                              <Trans>重新检查</Trans>
-                            </Button>
-                          </Notice>
-                        ) : (
-                          <div className="space-y-2.5">
-                            <p className="text-body-sm">
-                              {t`检测到新版本：${fallbackVersion} → ${upgrade.nextVersion}（升级验证通过后更新锁版）。`}
-                            </p>
-                            {upgrade.permissionChanges.length ? (
-                              <>
-                                <Notice tone="warning">
-                                  {t`权限变更需重审：新版本涉及 ${upgrade.permissionChanges.join("、")}，须核对并确认后才能升级。`}
-                                </Notice>
-                                <Field orientation="horizontal">
-                                  <Checkbox
-                                    id={`${approvalIdPrefix}-${row.key}`}
-                                    checked={upgrade.approved}
-                                    disabled={upgrade.applying}
-                                    onCheckedChange={(checked) =>
-                                      setUpgrades((current) => {
-                                        const entry = current[row.key];
-                                        if (entry?.status !== "available") return current;
-                                        return {
-                                          ...current,
-                                          [row.key]: { ...entry, approved: checked === true },
-                                        };
-                                      })
-                                    }
-                                  />
-                                  <FieldLabel htmlFor={`${approvalIdPrefix}-${row.key}`}>
-                                    <Trans>我已核对版本差异与权限变更</Trans>
-                                  </FieldLabel>
-                                </Field>
-                              </>
-                            ) : null}
-                            {upgrade.applyError ? (
-                              <Notice tone="error">
-                                {upgrade.applyError.conflict
-                                  ? t`升级发生版本冲突（${upgrade.applyError.message}）。已保留旧版本正常运行（${fallbackVersion}），请重新检查后再试。`
-                                  : t`升级失败（${upgrade.applyError.message}）。已保留旧版本正常运行（${fallbackVersion}），请重新检查或前往配置页处理。`}
-                              </Notice>
-                            ) : null}
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={
-                                  upgrade.applying ||
-                                  (upgrade.permissionChanges.length > 0 && !upgrade.approved)
-                                }
-                                onClick={() => void applyUpgrade(row.key, row.upgradeTarget!)}
-                              >
-                                {upgrade.applying ? <Spinner /> : null}
-                                <Trans>确认升级</Trans>
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                disabled={upgrade.applying}
-                                onClick={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
-                              >
-                                <Trans>重新检查</Trans>
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                disabled={upgrade.applying}
-                                onClick={() =>
-                                  setUpgrades((current) => {
-                                    const next = { ...current };
-                                    delete next[row.key];
-                                    return next;
-                                  })
-                                }
-                              >
-                                <Trans>收起</Trans>
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                      <UpgradeLifecyclePanel
+                        rowKey={row.key}
+                        approvalIdPrefix={approvalIdPrefix}
+                        upgrade={upgrade}
+                        fallbackVersion={fallbackVersion}
+                        onToggleApproved={(approved) =>
+                          setUpgrades((current) => {
+                            const entry = current[row.key];
+                            if (entry?.status !== "available") return current;
+                            return {
+                              ...current,
+                              [row.key]: { ...entry, approved },
+                            };
+                          })
+                        }
+                        onApplyUpgrade={() => void applyUpgrade(row.key, row.upgradeTarget!)}
+                        onApplyRollback={() => void applyRollback(row.key, row.upgradeTarget!)}
+                        onRecheck={() => void checkUpgrade(row.key, row.upgradeTarget!, true)}
+                        onDismiss={() =>
+                          setUpgrades((current) => {
+                            const next = { ...current };
+                            delete next[row.key];
+                            return next;
+                          })
+                        }
+                      />
                     ) : null}
                   </li>
                 );
@@ -1051,95 +854,38 @@ function Catalog({
         </div>
       </main>
       {duplicateIntent ? (
-        <ConfirmDialog
-          variant="default"
-          title={t`当前空间已有此模板实例`}
-          description={t`空间「${space.name}」已使用模板「${duplicateIntent.info.defaultName}」（版本 ${duplicateIntent.info.templateVersion}）创建过 Agent。如需继续配置请打开已有实例；如需保留原实例并另建新实例，请填写新名称确认，避免误重复创建。`}
-          confirmLabel={t`确认另建新实例`}
-          busy={createCopy.pending}
-          confirmDisabled={!canCreateDuplicate}
+        <DuplicateTemplateDialog
+          spaceName={space.name}
+          intent={duplicateIntent}
+          existingInstanceTo={managementLink(filters, { bot: duplicateIntent.info.existingBotId })}
+          pending={createCopy.pending}
+          error={createCopy.error}
+          onNameChange={(nextName) => {
+            if (createCopy.error) createCopy.reset();
+            setDuplicateIntent((current) => (current ? { ...current, name: nextName } : null));
+          }}
+          onOpenExisting={() => {
+            recordPosition(duplicateIntent.rowKey, false);
+            setDuplicateIntent(null);
+          }}
           onCancel={() => {
             createCopy.reset();
             setDuplicateIntent(null);
           }}
-          onConfirm={() => {
-            if (!canCreateDuplicate || !duplicateIntent) return;
+          onConfirm={(trimmedName) => {
             createCopy.run({
               rowKey: duplicateIntent.rowKey,
-              name: duplicateTrimmedName,
+              name: trimmedName,
               description: duplicateIntent.info.description,
               instructions: duplicateIntent.info.instructions,
               spawnKey: duplicateIntent.spawnKey,
             });
           }}
-        >
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-body-sm">
-              <span>
-                <Trans>优先复用已有实例，避免重复创建相同职责的 Agent。</Trans>
-              </span>
-              <Link
-                className={buttonVariants({ size: "sm", variant: "secondary" })}
-                to={managementLink(filters, { bot: duplicateIntent.info.existingBotId })}
-                onClick={() => {
-                  recordPosition(duplicateIntent.rowKey, false);
-                  setDuplicateIntent(null);
-                }}
-              >
-                <Trans>打开已有实例</Trans>
-              </Link>
-            </div>
-            <Field>
-              <FieldLabel htmlFor={duplicateNameId}>
-                <Trans>新实例名称</Trans>
-              </FieldLabel>
-              <Input
-                id={duplicateNameId}
-                value={duplicateIntent.name}
-                maxLength={BOT_NAME_MAX_LENGTH}
-                placeholder={t`例如：${duplicateIntent.info.defaultName}（新实例）`}
-                disabled={createCopy.pending}
-                onChange={(event) => {
-                  if (createCopy.error) createCopy.reset();
-                  const nextName = event.target.value;
-                  setDuplicateIntent((current) =>
-                    current ? { ...current, name: nextName } : null,
-                  );
-                }}
-              />
-              {duplicateSameName ? (
-                <FieldError>
-                  <Trans>请使用与模板默认名称不同的实例名，避免与已有实例混淆。</Trans>
-                </FieldError>
-              ) : null}
-            </Field>
-            {duplicateIntent.info.skillCount ||
-            duplicateIntent.info.routineCount ||
-            duplicateIntent.info.appCount ? (
-              <p className="text-body-sm text-muted-foreground">
-                <Trans>
-                  新实例将复制模板说明与指令；如需模板内置技能、定时任务或应用授权，请在创建后进入配置页逐项确认。
-                </Trans>
-              </p>
-            ) : null}
-            {createCopy.error ? (
-              <Notice tone="error">
-                {t`创建新实例失败（${errorText(createCopy.error, t`无法创建新实例`)}）。已保留已有实例正常运行。`}{" "}
-                <Button
-                  type="button"
-                  variant="text"
-                  disabled={createCopy.pending}
-                  onClick={() => {
-                    createCopy.reset();
-                    void queryClient.invalidateQueries({ queryKey: queries.bots.templates.key() });
-                  }}
-                >
-                  <Trans>重新检查</Trans>
-                </Button>
-              </Notice>
-            ) : null}
-          </div>
-        </ConfirmDialog>
+          onRecheck={() => {
+            createCopy.reset();
+            void queryClient.invalidateQueries({ queryKey: queries.bots.templates.key() });
+          }}
+        />
       ) : null}
     </section>
   );

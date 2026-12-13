@@ -21,7 +21,6 @@ export const InspectionSourceSchema = z.enum([
   "commitment",
   "finance",
 ]);
-export type InspectionSourceContract = z.infer<typeof InspectionSourceSchema>;
 
 export const FindingStatusSchema = z.enum([
   "new",
@@ -30,7 +29,7 @@ export const FindingStatusSchema = z.enum([
   "pending_review",
   "resolved",
 ]);
-export const OpenFindingStatusSchema = z.enum(["new", "assigned", "in_progress", "pending_review"]);
+const OpenFindingStatusSchema = z.enum(["new", "assigned", "in_progress", "pending_review"]);
 
 const MetricStatusSchema = z.enum([
   "ok",
@@ -87,9 +86,9 @@ const MetricOperatorSchema = z.enum([
   "not",
 ]);
 
-export type MetricOperatorContract = z.infer<typeof MetricOperatorSchema>;
+type MetricOperatorContract = z.infer<typeof MetricOperatorSchema>;
 
-export type MetricExpressionContract =
+type MetricExpressionContract =
   | number
   | { field: string }
   | { op: MetricOperatorContract; args: readonly MetricExpressionContract[] };

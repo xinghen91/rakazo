@@ -28,8 +28,8 @@ import {
 } from "@rakazo/ui-web/components/ui/table";
 import { Bot as BotIcon, Ellipsis, Plus, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTicketPriorityLabels } from "./ticket-priority";
-import { useTicketStatusLabels } from "./ticket-status";
+import { useTicketPriorityLabels } from "./tickets/ticket-priority";
+import { useTicketStatusLabels } from "./tickets/ticket-status";
 
 const TICKET_DRAG_TYPE = "application/x-rakazo-ticket";
 

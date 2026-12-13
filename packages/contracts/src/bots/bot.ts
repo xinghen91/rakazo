@@ -25,19 +25,19 @@ export const BOT_TASK_ASSIGNMENT_PAUSED_FLAG = "setting:task_assignment_paused";
  * Internal setting marker persisted inside `bots.disabledBuiltinTools` so each business
  * planning & design agent is persisted and surfaced in Agent settings without a schema migration.
  */
-export const BOT_PLANNING_ROLE_FLAG_PREFIX = "setting:business_planner:";
-export const BOT_PLANNING_ROLE_CLEARED_FLAG = "setting:business_planner:none";
-export const BOT_PLANNING_SPAWN_KEY_PREFIX = "planner:";
+const BOT_PLANNING_ROLE_FLAG_PREFIX = "setting:business_planner:";
+const BOT_PLANNING_ROLE_CLEARED_FLAG = "setting:business_planner:none";
+const BOT_PLANNING_SPAWN_KEY_PREFIX = "planner:";
 export const DEFAULT_PLANNING_ROLE_LABEL = "规划设计智能体";
 
-export const BotPlanningRoleSchema = z.object({
+const BotPlanningRoleSchema = z.object({
   businessKey: z.string().trim().min(1).max(60),
   businessLabel: z.string().trim().min(1).max(80),
   roleLabel: z.string().trim().min(1).max(80).default(DEFAULT_PLANNING_ROLE_LABEL),
 });
-export type BotPlanningRole = z.infer<typeof BotPlanningRoleSchema>;
+type BotPlanningRole = z.infer<typeof BotPlanningRoleSchema>;
 
-export interface BusinessPlanningPreset {
+interface BusinessPlanningPreset {
   businessKey: string;
   businessLabel: string;
   roleLabel: string;
@@ -190,10 +190,9 @@ export function applyBotInternalSettingFlags(
   return next;
 }
 
-export const BotTemplateOriginKindSchema = z.enum(["template", "preset", "custom"]);
-export type BotTemplateOriginKind = z.infer<typeof BotTemplateOriginKindSchema>;
+const BotTemplateOriginKindSchema = z.enum(["template", "preset", "custom"]);
 
-export const BotTemplateOriginSchema = z.object({
+const BotTemplateOriginSchema = z.object({
   kind: BotTemplateOriginKindSchema,
   templateId: z.string().optional(),
   label: z.string().optional(),

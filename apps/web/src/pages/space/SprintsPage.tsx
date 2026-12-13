@@ -34,11 +34,11 @@ import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import { SprintAvailabilityNotice, useSprintAvailability } from "./sprints/SprintAvailability";
-import { TicketDialog } from "./TicketDialog";
-import { SprintBurnupChart } from "./TicketPlans";
-import { useTicketPriorityLabels } from "./ticket-priority";
-import { useTicketStatusLabels } from "./ticket-status";
-import { useTicketChange } from "./use-ticket-change";
+import { TicketDialog } from "./tickets/TicketDialog";
+import { SprintBurnupChart } from "./tickets/TicketPlans";
+import { useTicketPriorityLabels } from "./tickets/ticket-priority";
+import { useTicketStatusLabels } from "./tickets/ticket-status";
+import { useTicketChange } from "./tickets/use-ticket-change";
 
 type StateFilter = "all" | TicketPlanState | "archived";
 

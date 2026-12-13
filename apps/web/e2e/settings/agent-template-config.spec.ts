@@ -73,12 +73,12 @@ test("creates an agent from a template in settings, verifies effective model and
   await expect(agentRow).toContainText("Space default");
 
   await agentRow.getByRole("button", { name: `Profile of ${agentName}`, exact: true }).click();
-  await expect(dialog).toContainText("Template · Morning briefing (v1)");
+  await expect(dialog).toContainText("Template: Morning briefing (v1)");
   await expect(dialog).toContainText("Space default");
   await expect(dialog).toContainText("Accepting tasks");
   await dialog.getByRole("tab", { name: "Run history", exact: true }).click();
   await expect(dialog).toContainText("Effective model");
-  await expect(dialog).toContainText("Template · Morning briefing (v1)");
+  await expect(dialog).toContainText("Template: Morning briefing (v1)");
   await expect(dialog).toContainText("Active and latest direct runs");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);

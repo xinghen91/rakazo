@@ -33,10 +33,10 @@ import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
-import { TicketDialog } from "./TicketDialog";
-import { useTicketPriorityLabels } from "./ticket-priority";
-import { useTicketStatusLabels } from "./ticket-status";
-import { useTicketChange } from "./use-ticket-change";
+import { TicketDialog } from "./tickets/TicketDialog";
+import { useTicketPriorityLabels } from "./tickets/ticket-priority";
+import { useTicketStatusLabels } from "./tickets/ticket-status";
+import { useTicketChange } from "./tickets/use-ticket-change";
 
 type StateFilter = "all" | TicketPlanState | "archived";
 
@@ -189,9 +189,9 @@ export function ProjectsPage() {
       <header className="rk-page-header">
         <div className="flex items-center gap-2">
           <FolderKanban className="size-4 text-primary" />
-          <h1 className="text-body font-semibold">
+          <SectionHeading as="h1" variant="heading" className="text-body font-semibold">
             <Trans>专项</Trans>
-          </h1>
+          </SectionHeading>
         </div>
         <div className="rk-pill-group">
           {filterTabs.map((tab) => (
@@ -304,9 +304,10 @@ export function ProjectsPage() {
                     {activeProject.spaces.map((space) => (
                       <span
                         key={space.spaceId}
-                        className="rounded-full bg-muted px-2 py-0.5 text-caption"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-caption"
                       >
-                        {space.name} · {space.tickets}
+                        <span>{space.name}</span>
+                        <span className="tabular-nums text-muted-foreground">{space.tickets}</span>
                       </span>
                     ))}
                   </div>
