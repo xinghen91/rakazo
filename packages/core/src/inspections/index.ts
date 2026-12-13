@@ -4,6 +4,7 @@ export { compareSnapshots, computeInspection } from "./compute.js";
 export type { FindingEvidence, FindingStatus, InspectionFinding } from "./findings.js";
 export { reconcileFindings, verifyFinding } from "./findings.js";
 export { compileMetricExpression, InspectionError } from "./formula.js";
+export * from "./remediation-workflow.js";
 export { drillInspection } from "./scope.js";
 export type { InspectionTicket, TicketInspectionContext } from "./ticket.js";
 export { ticketInspectionFact } from "./ticket.js";
