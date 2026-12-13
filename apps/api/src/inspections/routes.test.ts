@@ -1,4 +1,4 @@
-import type { Actor } from "@rakazo/contracts";
+import type { Actor, RpcInput, RpcOutput } from "@rakazo/contracts";
 import { InspectionError } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import type { RouterContext } from "../routes/context.js";
@@ -89,13 +89,13 @@ function mountRoutes(fixture: AuthFixture, options?: Parameters<typeof inspectio
   } as unknown as RouterContext;
 
   const mounted = inspectionRoutes(ctx, options);
-  type Mounted = typeof mounted.inspections;
-  type Bound<K extends keyof Mounted> =
-    Mounted[K] extends HandlerFn<infer I, infer O>
-      ? (actor: Actor, input: I) => Promise<Awaited<O>>
-      : never;
+  type InspectionProcedure = keyof typeof mounted.inspections;
+  type Bound<K extends InspectionProcedure> = (
+    actor: Actor,
+    input: RpcInput<`inspections/${K}`>,
+  ) => Promise<RpcOutput<`inspections/${K}`>>;
 
-  const call = <K extends keyof Mounted>(name: K) => {
+  const call = <K extends InspectionProcedure>(name: K) => {
     const fn = mounted.inspections[name] as unknown as HandlerFn<unknown, unknown>;
     return ((actor: Actor, input: unknown) =>
       Promise.resolve(fn({ context: { actor }, input }))) as Bound<K>;

@@ -21,16 +21,41 @@ import { runsRpc } from "../runs/runs-rpc.js";
 import { skillsRpc } from "../skills/skills-rpc.js";
 import { inspectionsRpc } from "../spaces/inspections-rpc.js";
 import { learningAssetsRpc } from "../spaces/learning-assets-rpc.js";
+import { learningEvolutionRpc } from "../spaces/learning-evolution-rpc.js";
 import { learningRpc } from "../spaces/learning-rpc.js";
 import { spacesRpc } from "../spaces/spaces-rpc.js";
 import { threadsRpc } from "../threads/threads-rpc.js";
 
-export const appContract = {
+export type AppContract = typeof accountRpc &
+  typeof billingRpc &
+  typeof spacesRpc &
+  typeof learningRpc &
+  typeof learningAssetsRpc &
+  typeof learningEvolutionRpc &
+  typeof inspectionsRpc &
+  typeof serverRpc &
+  typeof computersRpc &
+  typeof devicesRpc &
+  typeof modelsRpc &
+  typeof botsRpc &
+  typeof threadsRpc &
+  typeof meetingsRpc &
+  typeof meetingCalendarRpc &
+  typeof phoneCallsRpc &
+  typeof routinesRpc &
+  typeof coordinationRpc &
+  typeof artifactsRpc &
+  typeof skillsRpc &
+  typeof integrationsRpc &
+  typeof runsRpc;
+
+export const appContract: AppContract = {
   ...accountRpc,
   ...billingRpc,
   ...spacesRpc,
   ...learningRpc,
   ...learningAssetsRpc,
+  ...learningEvolutionRpc,
   ...inspectionsRpc,
   ...serverRpc,
   ...computersRpc,
@@ -48,8 +73,6 @@ export const appContract = {
   ...integrationsRpc,
   ...runsRpc,
 };
-
-export type AppContract = typeof appContract;
 
 type ProcedurePaths<Router, Prefix extends string = ""> = {
   [Key in keyof Router & string]: Router[Key] extends AnyContractProcedure

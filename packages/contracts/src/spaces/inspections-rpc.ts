@@ -87,10 +87,12 @@ const MetricOperatorSchema = z.enum([
   "not",
 ]);
 
-type MetricExpressionContract =
+export type MetricOperatorContract = z.infer<typeof MetricOperatorSchema>;
+
+export type MetricExpressionContract =
   | number
   | { field: string }
-  | { op: z.infer<typeof MetricOperatorSchema>; args: readonly MetricExpressionContract[] };
+  | { op: MetricOperatorContract; args: readonly MetricExpressionContract[] };
 
 const MetricExpressionSchema: z.ZodType<MetricExpressionContract> = z.lazy(() =>
   z.union([
