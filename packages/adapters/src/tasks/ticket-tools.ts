@@ -352,6 +352,8 @@ export async function createTicket(
     assigneeGroupId?: string | null;
     assigneeUserId?: string | null;
     triagePending?: boolean;
+    /** Stable key for a ticket created on someone's behalf, so a resend never duplicates it. */
+    sourceKey?: string | null;
   },
 ) {
   const parsed = CreateTicketInput.safeParse({
@@ -427,6 +429,7 @@ export async function createTicket(
         ...(data.triagePending ? { triagePending: true } : {}),
         createdByBotId: input.botId ?? null,
         createdByUserId: input.userId,
+        ...(input.sourceKey ? { sourceKey: input.sourceKey } : {}),
       },
     });
     await recordTicketEvent(tx, {

@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@rakazo/chat-ui/web";
 import type { TicketConversationSummary } from "@rakazo/contracts";
+import type { ComposerMention } from "@rakazo/core";
 import { CHAT_MOVED_ERROR_CODE, THREAD_MESSAGE_TEXT_MAX_LENGTH } from "@rakazo/contracts";
 import {
   ClientError,
@@ -15,9 +16,10 @@ import {
   userVisibleMessages,
 } from "@rakazo/core";
 import { runStatusLabel } from "@rakazo/i18n/activity";
-import { Button, FormActions, Spinner, Textarea } from "@rakazo/ui-web";
+import { Button, FormActions, Spinner } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MentionTextarea } from "../../../components/MentionTextarea";
 import { Notice } from "../../../components/Notice";
 import { formatRelativeTime } from "../../../lib/locale/relative-time";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
@@ -25,7 +27,12 @@ import type { RpcClient } from "../../../lib/query/rpc";
 import { errorCode, errorText } from "../../../lib/query/user-error";
 
 type Conversation = Exclude<TicketConversationSummary, { kind: "imported" }>;
-type Draft = { text: string; clientNonce: string; expectedThreadId: string };
+type Draft = {
+  text: string;
+  clientNonce: string;
+  expectedThreadId: string;
+  mentions: ComposerMention[];
+};
 
 export function TicketInlineChatPane({
   ticketId,
@@ -48,6 +55,39 @@ export function TicketInlineChatPane({
   const userId = useQueryUserId();
   const botId = item.kind === "bot" ? item.botId : undefined;
   const groupId = item.kind === "group" ? item.groupId : undefined;
+  const botsQuery = useQuery({
+    ...queries.bots.list.queryOptions(),
+    enabled: open,
+  });
+  const groupsQuery = useQuery({
+    ...queries.groups.list.queryOptions(),
+    enabled: open && item.kind === "group",
+  });
+  const membersQuery = useQuery({
+    ...queries.spaces.members.list.queryOptions({ input: { spaceId } }),
+    enabled: open,
+  });
+  const groupBots = useMemo(
+    () =>
+      (groupsQuery.data ?? []).find((group) => group.id === groupId)?.members.map((member) => ({
+        id: member.botId,
+        name: member.name,
+        color: member.color,
+        avatarSet: member.avatarSet,
+      })) ?? [],
+    [groupId, groupsQuery.data],
+  );
+  const spacePeople = useMemo(
+    () =>
+      (membersQuery.data?.members ?? []).map((member) => ({
+        id: member.userId,
+        name: member.name,
+        email: member.email,
+      })),
+    [membersQuery.data],
+  );
+  // A crew chat names only that crew's agents, per the crew page rule.
+  const groupPeople = useMemo(() => [] as typeof spacePeople, []);
   const target = useMemo(() => (botId ? { botId } : { groupId }), [botId, groupId]);
   const options = queries.threads.get.queryOptions({ input: target });
   function stillLinked(links: TicketConversationSummary[]) {
@@ -73,6 +113,7 @@ export function TicketInlineChatPane({
   const snapshot = thread.data;
   const threadId = snapshot?.threadId;
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [pickedMentions, setPickedMentions] = useState<ComposerMention[]>([]);
   const [refused, setRefused] = useState(false);
   const [reconnect, setReconnect] = useState(0);
   const [verifiedThread, setVerifiedThread] = useState<string>();
@@ -92,11 +133,21 @@ export function TicketInlineChatPane({
   const send = useSave({
     save: async (message: Draft, rpc) => {
       await checkLink(rpc);
-      return rpc.threads.send({ ...target, ...message });
+      const { mentions, ...fields } = message;
+      return rpc.threads.send({
+        ...target,
+        ...fields,
+        mentions: mentions.flatMap((mention) =>
+          mention.kind === "bot" || mention.kind === "member"
+            ? [{ kind: mention.kind, id: mention.id }]
+            : [],
+        ),
+      });
     },
     stale: [options.queryKey],
     onSaved: () => {
       setDraft(null);
+      setPickedMentions([]);
       onDirty(false);
     },
   });
@@ -330,22 +381,34 @@ export function TicketInlineChatPane({
           }
         }}
       >
-        <Textarea
-          aria-label={t`回复 ${item.title}`}
-          placeholder={t`回复 ${item.title}`}
-          rows={2}
-          disabled={pending}
-          maxLength={THREAD_MESSAGE_TEXT_MAX_LENGTH}
+        <MentionTextarea
           value={draft?.text ?? ""}
-          onChange={({ target: { value } }) => {
+          onChange={(value) => {
             send.reset();
             setDraft(
               value
-                ? { text: value, clientNonce: newClientId(), expectedThreadId: snapshot.threadId }
+                ? {
+                    text: value,
+                    clientNonce: newClientId(),
+                    expectedThreadId: snapshot.threadId,
+                    mentions: pickedMentions,
+                  }
                 : null,
             );
             onDirty(Boolean(value));
           }}
+          onMentionsChange={(mentions) => {
+            setPickedMentions(mentions);
+            if (draft) {
+              setDraft({ ...draft, text: draft.text, mentions });
+            }
+          }}
+          bots={item.kind === "group" ? groupBots : (botsQuery.data ?? [])}
+          members={item.kind === "group" ? groupPeople : spacePeople}
+          placeholder={t`回复 ${item.title}，@成员指派任务`}
+          disabled={pending}
+          maxLength={THREAD_MESSAGE_TEXT_MAX_LENGTH}
+          textareaClassName="min-h-20"
         />
         <FormActions>
           <Button

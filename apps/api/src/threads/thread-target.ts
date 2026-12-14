@@ -5,7 +5,7 @@ import type {
   ProductAnalytics,
   SandboxProvider,
 } from "@rakazo/adapter-kit";
-import { notifyMemberMessage, wakeRun } from "@rakazo/adapters";
+import { dispatchMentionedWork, notifyMemberMessage, wakeRun } from "@rakazo/adapters";
 import type {
   Actor,
   GroupMember,
@@ -115,10 +115,13 @@ function steersMessageFrom(
   return steersUserMessage(run) && run.userId === actor.userId;
 }
 
-type MentionTargetInput = string | { kind: "bot" | "group" | "routine" | "connector"; id: string };
+type MentionTargetInput =
+  | string
+  | { kind: "bot" | "group" | "routine" | "connector" | "member"; id: string };
 
 function splitMentionTargets(mentions: MentionTargetInput[] | undefined) {
   const botMentionIds = new Set<string>();
+  const memberMentionIds = new Set<string>();
   const groupMentionIds = new Set<string>();
   const routineMentionIds = new Set<string>();
   const connectorMentionIds = new Set<string>();
@@ -128,16 +131,54 @@ function splitMentionTargets(mentions: MentionTargetInput[] | undefined) {
       continue;
     }
     if (mention.kind === "bot") botMentionIds.add(mention.id);
+    if (mention.kind === "member") memberMentionIds.add(mention.id);
     if (mention.kind === "group") groupMentionIds.add(mention.id);
     if (mention.kind === "routine") routineMentionIds.add(mention.id);
     if (mention.kind === "connector") connectorMentionIds.add(mention.id);
   }
   return {
     botMentionIds: [...botMentionIds],
+    memberMentionIds: [...memberMentionIds],
     groupMentionIds: [...groupMentionIds],
     routineMentionIds: [...routineMentionIds],
     connectorMentionIds: [...connectorMentionIds],
   };
+}
+
+/** The agents and people a send names, resolved to the names the message spells. */
+async function mentionDispatchTargets(
+  prisma: Pick<PrismaClient, "bot" | "spaceMember" | "chatGroup">,
+  actor: Actor,
+  mentions: MentionTargetInput[] | undefined,
+) {
+  const split = splitMentionTargets(mentions);
+  const [bots, members, groups] = await Promise.all([
+    prisma.bot.findMany({
+      where: { id: { in: split.botMentionIds }, spaceId: actor.spaceId, archivedAt: null },
+      select: { id: true, name: true },
+    }),
+    prisma.spaceMember.findMany({
+      where: { spaceId: actor.spaceId, userId: { in: split.memberMentionIds } },
+      select: { userId: true, member: { select: { user: { select: { name: true } } } } },
+    }),
+    prisma.chatGroup.findMany({
+      where: { id: { in: split.groupMentionIds }, spaceId: actor.spaceId, archivedAt: null },
+      select: { id: true, name: true, leaderBotId: true },
+    }),
+  ]);
+  return [
+    ...bots.map((bot) => ({ kind: "bot" as const, id: bot.id, name: bot.name })),
+    ...members.map((member) => ({
+      kind: "member" as const,
+      id: member.userId,
+      name: member.member.user.name,
+    })),
+    ...groups.flatMap((group) =>
+      group.leaderBotId
+        ? [{ kind: "bot" as const, id: group.leaderBotId, name: group.name }]
+        : [],
+    ),
+  ];
 }
 
 async function resolveOwnedConnectorDisplayNames(
@@ -1231,6 +1272,27 @@ export async function sendThreadMessage(
   if (releaseTakeover) {
     for (const run of committed.runs) {
       if (steersMessageFrom(run, actor)) await releaseTakeover(run.id);
+    }
+  }
+  // A message that names an agent or a person with `@` also becomes work for them. The
+  // send has committed by now, so a failed assignment never loses the message itself.
+  if (input.mentions?.length && text?.trim()) {
+    const targets = await mentionDispatchTargets(deps.prisma, actor, input.mentions).catch(
+      (error) => {
+        getLogger().error("mention target lookup", error);
+        return [];
+      },
+    );
+    if (targets.length > 0) {
+      void dispatchMentionedWork({
+        prisma: deps.prisma,
+        jobs: deps.jobs,
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        text: text.trim(),
+        targets,
+        source: { threadId: target.threadId, kind: "chat" },
+      }).catch((error) => getLogger().error("mention dispatch", error));
     }
   }
   await enqueueRunsNeedingContinue(deps.jobs, [...committed.routineRuns, ...committed.runs]);

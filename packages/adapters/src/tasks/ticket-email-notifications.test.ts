@@ -101,7 +101,13 @@ describe("notifyTicketLifecycleEmail", () => {
     } as unknown as PrismaClient;
 
     const email: TransactionalEmailProvider = {
-      describe: () => ({ id: "mock-email", kind: "email", capabilities: { transactional: true } }),
+      describe: () => ({
+        id: "mock-email",
+        kind: "email",
+        contractVersion: "1",
+        adapterVersion: "1",
+        capabilities: { transactional: true },
+      }),
       send: sendEmail,
     };
 

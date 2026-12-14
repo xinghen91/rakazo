@@ -4,7 +4,14 @@ import type { CronLabels } from "../routines/schedule.js";
 import { ENGLISH_CRON_LABELS, formatCron } from "../routines/schedule.js";
 import { CJK_CHAR, everyoneWords, mentionSpans } from "./group-mentions.js";
 
-export const COMPOSER_MENTION_KINDS = ["bot", "group", "routine", "connector", "everyone"] as const;
+export const COMPOSER_MENTION_KINDS = [
+  "bot",
+  "group",
+  "routine",
+  "connector",
+  "member",
+  "everyone",
+] as const;
 
 export type ComposerMentionKind = (typeof COMPOSER_MENTION_KINDS)[number];
 
@@ -37,6 +44,7 @@ export type MentionPickerBot = {
   color?: string;
   avatarSet?: BotAvatarSet;
 };
+export type MentionPickerMember = { id: string; name: string; email?: string };
 export type MentionPickerGroup = { id: string; name: string };
 export type MentionPickerRoutine = {
   id: string;
@@ -317,26 +325,31 @@ export function stripMentionKinds(
 
 export function partitionComposerMentions(mentions: readonly ComposerMention[]) {
   const bots: ComposerMention[] = [];
+  const members: ComposerMention[] = [];
   const groups: ComposerMention[] = [];
   const routines: ComposerMention[] = [];
   const connectors: ComposerMention[] = [];
   let everyone = false;
   for (const mention of mentions) {
     if (mention.kind === "bot") bots.push(mention);
+    else if (mention.kind === "member") members.push(mention);
     else if (mention.kind === "group") groups.push(mention);
     else if (mention.kind === "routine") routines.push(mention);
     else if (mention.kind === "connector") connectors.push(mention);
     else if (mention.kind === "everyone") everyone = true;
   }
-  return { bots, groups, routines, connectors, everyone };
+  return { bots, members, groups, routines, connectors, everyone };
 }
 
 /** Payload entries for `threads/send` mentions (legacy bare bot ids still accepted). */
 export function toThreadMentionPayload(
   mentions: readonly ComposerMention[],
-): Array<string | { kind: "bot" | "group" | "routine" | "connector"; id: string }> {
-  const payload: Array<string | { kind: "bot" | "group" | "routine" | "connector"; id: string }> =
-    [];
+): Array<
+  string | { kind: "bot" | "group" | "routine" | "connector" | "member"; id: string }
+> {
+  const payload: Array<
+    string | { kind: "bot" | "group" | "routine" | "connector" | "member"; id: string }
+  > = [];
   for (const mention of mentions) {
     if (mention.kind === "everyone") continue;
     if (mention.kind === "bot") {
@@ -357,6 +370,7 @@ export function toThreadMentionPayload(
       if (!connectionId || connectionId.startsWith("catalog:")) continue;
       payload.push({ kind: "connector", id: connectionId });
     }
+    if (mention.kind === "member") payload.push({ kind: "member", id: mention.id });
   }
   return payload;
 }
@@ -399,6 +413,8 @@ export function buildComposerMentionOptions(input: {
   routines: readonly MentionPickerRoutine[];
   connectors: readonly MentionPickerConnector[];
   currentGroupId?: string | null;
+  /** People in this space who can be @mentioned and assigned a to-do. */
+  members?: readonly MentionPickerMember[];
   includeEveryone?: boolean;
   /**
    * The group's members. A member named "all" or "所有人" takes that word from `everyone`, as when
@@ -445,6 +461,20 @@ export function buildComposerMentionOptions(input: {
     });
   }
   for (const bot of otherBots) options.push(bot);
+
+  const seenMemberNames = new Set<string>();
+  for (const member of input.members ?? []) {
+    const name = member.name.trim();
+    if (!name || seenMemberNames.has(name.toLowerCase())) continue;
+    if (!matches(name)) continue;
+    seenMemberNames.add(name.toLowerCase());
+    options.push({
+      kind: "member",
+      id: member.id,
+      name,
+      subtitle: member.email ?? "成员",
+    });
+  }
 
   for (const group of input.groups) {
     if (input.currentGroupId && group.id === input.currentGroupId) continue;
@@ -520,6 +550,7 @@ export function resolveComposerSendPlan(input: {
   const parts = partitionComposerMentions(input.mentions);
   const mentionedGroup = parts.groups[0];
   let trimmed = stripMentionKinds(input.text, input.mentions, ["group", "routine", "connector"]);
+  trimmed = stripMentionKinds(trimmed, input.mentions, ["member"]);
   trimmed = appendConnectorIntent(trimmed, needsAuthConnectorNames(input.mentions));
   if (!trimmed && parts.connectors.length) {
     trimmed = parts.connectors.map((mention) => `@${mention.name}`).join(" ");
@@ -534,7 +565,9 @@ export function resolveComposerSendPlan(input: {
     rerouteGroupId: mentionedGroup?.id ?? null,
     rerouteGroupName: mentionedGroup?.name ?? null,
     mentionPayload: toThreadMentionPayload(
-      input.mentions.filter((mention) => mention.kind !== "group" && mention.kind !== "routine"),
+      input.mentions.filter(
+        (mention) => mention.kind !== "group" && mention.kind !== "routine",
+      ),
     ),
     shouldSend,
     shouldOpenGroup,

@@ -1,5 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, Connection, ConnectionCatalogItem, Group, Routine } from "@rakazo/contracts";
+import type {
+  Bot,
+  Connection,
+  ConnectionCatalogItem,
+  Group,
+  Routine,
+  SpaceMembers,
+} from "@rakazo/contracts";
 import {
   buildComposerMentionOptions,
   connectedAppMarks,
@@ -23,6 +30,14 @@ function connectedAppMarksOf(
   return data?.catalog && data.connections ? connectedAppMarks(data.catalog, data.connections) : [];
 }
 
+function mentionMembersOf(data: SpaceMembers | undefined) {
+  return (data?.members ?? []).map((member) => ({
+    id: member.userId,
+    name: member.name,
+    email: member.email,
+  }));
+}
+
 /** What the composer can @mention, and the connected apps the sidebar footer shows. */
 export function useComposerMentions({
   rpc,
@@ -33,6 +48,8 @@ export function useComposerMentions({
   groupId,
   integrationsOpen,
   initialBotsLoaded,
+  spaceId,
+  currentUserId,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
   queries: SpaceQueries;
@@ -42,6 +59,8 @@ export function useComposerMentions({
   groupId: string | undefined;
   integrationsOpen: boolean;
   initialBotsLoaded: boolean;
+  spaceId?: string;
+  currentUserId?: string;
 }) {
   const { i18n } = useLingui();
   const loadRoutineMentions = useMemo(
@@ -109,6 +128,24 @@ export function useComposerMentions({
     return bots.length === 0 ? [] : mentionConnectorsFrom(connections ?? [], catalog ?? []);
   }, [bots.length, composerConnections.data]);
   const groupMembers = groups.find((group) => group.id === groupId)?.members;
+  // In a crew chat only that crew's agents can be named; the space's other agents stay out.
+  const mentionBots = useMemo(() => {
+    if (!inGroup || !groupId) return bots;
+    const memberIds = new Set(
+      groups.find((group) => group.id === groupId)?.members.map((member) => member.botId) ?? [],
+    );
+    return bots.filter((bot) => memberIds.has(bot.id));
+  }, [bots, groupId, groups, inGroup]);
+  const spaceMembersQuery = useQuery({
+    queryKey: ["composer-space-members", spaceId] as const,
+    queryFn: async () =>
+      spaceId ? rpc.spaces.members.list({ spaceId }) : { spaceName: "", members: [], canManage: false },
+    enabled: Boolean(spaceId),
+  });
+  const mentionMembers = useMemo(
+    () => mentionMembersOf(spaceMembersQuery.data),
+    [spaceMembersQuery.data],
+  );
   const composerMentionTargets = useMemo(
     () =>
       buildComposerMentionOptions({
@@ -117,24 +154,43 @@ export function useComposerMentions({
         currentGroupId: groupId,
         groupMemberNames: groupMembers?.map((member) => member.name),
         groupMemberBotIds: groupMembers?.map((member) => member.botId),
-        bots: bots.map((bot) => ({
+        bots: mentionBots.map((bot) => ({
           id: bot.id,
           name: bot.name,
           color: bot.color,
           avatarSet: bot.avatarSet,
         })),
-        groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        routines: mentionRoutines.map((routine) => ({
-          id: routine.id,
-          name: routine.name,
-          crons: routine.crons,
-          botId: routine.botId,
-          botName: routine.botName,
-        })),
-        connectors: mentionConnectors,
+        groups: inGroup
+          ? []
+          : groups.map((group) => ({ id: group.id, name: group.name })),
+        routines: inGroup
+          ? []
+          : mentionRoutines.map((routine) => ({
+              id: routine.id,
+              name: routine.name,
+              crons: routine.crons,
+              botId: routine.botId,
+              botName: routine.botName,
+            })),
+        connectors: inGroup ? [] : mentionConnectors,
+        // In a crew chat the people offered are the space's people; a crew holds only agents.
+        members: inGroup
+          ? []
+          : mentionMembers.filter((member) => member.id !== currentUserId),
         cronLabels: cronLabels(i18n.locale),
       }),
-    [bots, groupId, groupMembers, groups, i18n.locale, inGroup, mentionConnectors, mentionRoutines],
+    [
+      mentionBots,
+      groupId,
+      groupMembers,
+      groups,
+      inGroup,
+      i18n.locale,
+      mentionConnectors,
+      mentionMembers,
+      currentUserId,
+      mentionRoutines,
+    ],
   );
   return { composerMentionTargets, footerLogos, setFooterLogos };
 }

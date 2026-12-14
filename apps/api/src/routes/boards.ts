@@ -1,5 +1,12 @@
 import { ORPCError } from "@orpc/server";
-import { commentTicket, createTicket, summonTicket, updateTicket } from "@rakazo/adapters";
+import {
+  commentTicket,
+  createTicket,
+  dispatchMentionedWork,
+  summonTicket,
+  ticketCrewLeader,
+  updateTicket,
+} from "@rakazo/adapters";
 import {
   parseTicketRef,
   SavedBoardView,
@@ -599,6 +606,46 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
         return ticket;
       }),
       comment: boardEnabled.tickets.comment.handler(async ({ context, input }) => {
+        const commentTargets = (input.mentions ?? []).flatMap((mention) => {
+          if (typeof mention === "string") return [{ kind: "bot" as const, id: mention }];
+          if (mention.kind === "bot" || mention.kind === "member" || mention.kind === "group")
+            return [{ kind: mention.kind, id: mention.id }];
+          return [];
+        });
+        const namedBots = commentTargets.filter((target) => target.kind === "bot");
+        const namedMembers = commentTargets.filter((target) => target.kind === "member");
+        const namedGroups = commentTargets.filter((target) => target.kind === "group");
+        const [bots, members, groups] = await Promise.all([
+          namedBots.length
+            ? deps.prisma.bot.findMany({
+                where: {
+                  id: { in: namedBots.map((target) => target.id) },
+                  spaceId: context.actor.spaceId,
+                  archivedAt: null,
+                },
+                select: { id: true, name: true },
+              })
+            : [],
+          namedMembers.length
+            ? deps.prisma.spaceMember.findMany({
+                where: {
+                  spaceId: context.actor.spaceId,
+                  userId: { in: namedMembers.map((target) => target.id) },
+                },
+                select: { userId: true, member: { select: { user: { select: { name: true } } } } },
+              })
+            : [],
+          namedGroups.length
+            ? deps.prisma.chatGroup.findMany({
+                where: {
+                  id: { in: namedGroups.map((target) => target.id) },
+                  spaceId: context.actor.spaceId,
+                  archivedAt: null,
+                },
+                select: { id: true, name: true },
+              })
+            : [],
+        ]);
         const result = await runCommentTicket(ticketDeps, {
           id: input.ticketId,
           body: input.body,
@@ -606,6 +653,37 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
           userId: context.actor.userId,
         });
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
+        const groupLeaders = await Promise.all(
+          groups.map((group) => ticketCrewLeader(deps.prisma, context.actor.spaceId, group.id)),
+        );
+        await dispatchMentionedWork({
+          prisma: deps.prisma,
+          jobs: deps.jobs,
+          spaceId: context.actor.spaceId,
+          userId: context.actor.userId,
+          text: input.body,
+          targets: [
+            ...bots.map((bot) => ({ kind: "bot" as const, id: bot.id, name: bot.name })),
+            ...members.map((member) => ({
+              kind: "member" as const,
+              id: member.userId,
+              name: member.member.user.name,
+            })),
+            ...groupLeaders.flatMap((leaderBotId, index) =>
+              leaderBotId
+                ? [
+                    {
+                      kind: "bot" as const,
+                      id: leaderBotId,
+                      name: groups[index]!.name,
+                    },
+                  ]
+                : [],
+            ),
+          ],
+          source: { ticketId: input.ticketId, kind: "ticket_comment" },
+          onTicketChange: deps.ticketChanges,
+        });
         const ticket = await deps.prisma.ticket.findFirst({
           where: { id: result.comment.ticketId, spaceId: context.actor.spaceId },
           select: {

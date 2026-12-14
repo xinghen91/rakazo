@@ -225,6 +225,36 @@ describe("partition and payload", () => {
     expect(parts.everyone).toBe(true);
   });
 
+  it("partitions member mentions and carries them into the API payload", () => {
+    const parts = partitionComposerMentions([
+      { kind: "bot", id: "b1", name: "Chief" },
+      { kind: "member", id: "user-1", name: "张三" },
+    ]);
+    expect(parts.bots).toHaveLength(1);
+    expect(parts.members).toHaveLength(1);
+    expect(parts.members[0]?.id).toBe("user-1");
+    expect(
+      toThreadMentionPayload([{ kind: "member", id: "user-1", name: "张三" }]),
+    ).toEqual([{ kind: "member", id: "user-1" }]);
+  });
+
+  it("lists people from the space roster in the picker", () => {
+    const options = buildComposerMentionOptions({
+      query: "",
+      bots: [],
+      groups: [],
+      routines: [],
+      connectors: [],
+      members: [
+        { id: "user-1", name: "张三", email: "zhang@example.test" },
+        { id: "user-2", name: "李四" },
+      ],
+    });
+    expect(options.map((option) => option.kind)).toEqual(["member", "member"]);
+    expect(options[0]).toMatchObject({ id: "user-1", name: "张三", subtitle: "zhang@example.test" });
+    expect(options[1]).toMatchObject({ id: "user-2", name: "李四", subtitle: "成员" });
+  });
+
   it("omits needs-auth catalog connectors from API payload", () => {
     expect(
       toThreadMentionPayload([

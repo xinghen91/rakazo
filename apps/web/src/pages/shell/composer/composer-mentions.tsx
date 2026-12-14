@@ -19,6 +19,13 @@ export function slashActionLabel(id: SlashActionId) {
 }
 
 export function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
+  if (mention.kind === "member") {
+    return (
+      <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-semibold text-primary">
+        {(mention.name || "?").slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
   if (mention.kind === "routine") {
     return <Clock size={16} strokeWidth={1.7} className="shrink-0 text-muted-foreground" />;
   }
@@ -56,6 +63,13 @@ export function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
 }
 
 function MentionCardIcon({ mention }: { mention: ComposerMention }) {
+  if (mention.kind === "member") {
+    return (
+      <span className="grid size-3 place-items-center rounded-full bg-primary/15 text-[8px] font-semibold text-primary">
+        {(mention.name || "?").slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
   if (mention.kind === "routine") {
     return <Clock size={12} strokeWidth={1.7} className="text-muted-foreground/70" />;
   }

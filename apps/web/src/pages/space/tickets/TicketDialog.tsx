@@ -38,6 +38,8 @@ import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { MarkdownEditorField } from "../../../components/MarkdownContent";
+import { MentionTextarea } from "../../../components/MentionTextarea";
+import type { ComposerMention } from "@rakazo/core";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { Notice } from "../../../components/Notice";
 import { formatRelativeTime } from "../../../lib/locale/relative-time";
@@ -218,6 +220,7 @@ function TicketEditor({
   const commentsQuery = useQuery({ ...commentsOptions, refetchOnWindowFocus: "always" });
   const comments = commentsQuery.data ?? [];
   const [body, setBody] = useState("");
+  const [commentMentions, setCommentMentions] = useState<ComposerMention[]>([]);
   const [subtaskDraft, setSubtaskDraft] = useState(false);
   const [chatDraft, setChatDraft] = useState(false);
   const [summonDraft, setSummonDraft] = useState(false);
@@ -287,7 +290,15 @@ function TicketEditor({
   const commenting = useSave({
     save: async (text: string, rpc) => {
       if (!ticket) return;
-      const row = await rpc.tickets.comment({ ticketId: ticket.id, body: text });
+      const row = await rpc.tickets.comment({
+        ticketId: ticket.id,
+        body: text,
+        mentions: commentMentions.flatMap((mention) =>
+          mention.kind === "bot" || mention.kind === "member"
+            ? [{ kind: mention.kind, id: mention.id }]
+            : [],
+        ),
+      });
       // A list already on screen shows the comment at once, unless a read already brought it.
       if (queryClient.getQueryData(commentsOptions.queryKey)) {
         await writeSaved(queryClient, commentsOptions.queryKey, (previous = []) =>
@@ -300,6 +311,7 @@ function TicketEditor({
       // Listed now, so the box empties before the list is read again, unless a newer
       // draft was typed while the post was in flight.
       setBody((current) => (current === text ? "" : current));
+      setCommentMentions([]);
     },
     stale: [commentsOptions.queryKey],
   });
@@ -765,17 +777,21 @@ function TicketEditor({
                     commenting.run(body);
                   }}
                 >
-                  <MarkdownEditorField
+                  <MentionTextarea
                     id={`${formId}-comment`}
-                    ariaLabel={t`Comment`}
-                    label={<Trans>添加评论（支持 Markdown）</Trans>}
                     value={body}
                     onChange={setBody}
-                    defaultMode="edit"
-                    textareaClassName="min-h-24"
-                    placeholder={t`输入评论内容，支持标题、列表、表格与代码块...`}
+                    onMentionsChange={setCommentMentions}
+                    bots={bots}
+                    members={(membersQuery.data?.members ?? []).map((member) => ({
+                      id: member.userId,
+                      name: accountDisplay(member, t`Member`).label,
+                      email: member.email,
+                    }))}
+                    placeholder={t`输入评论，@智能体立即执行，@成员生成待办...`}
                     maxLength={TICKET_COMMENT_MAX_LENGTH}
                     disabled={busy}
+                    textareaClassName="min-h-24"
                   />
                   <div className="flex justify-end">
                     <Button type="submit" disabled={busy || !body.trim()}>

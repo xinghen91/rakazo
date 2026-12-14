@@ -116,6 +116,7 @@ export function MentionPicker({
   const kindLabels: Partial<Record<ComposerMention["kind"], string>> = {
     routine: t`Routine`,
     connector: t`Connector`,
+    member: t`成员`,
   };
   return (
     <div

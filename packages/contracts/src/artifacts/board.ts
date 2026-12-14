@@ -496,6 +496,20 @@ export type MoveTicketInput = z.infer<typeof MoveTicketInput>;
 export const CommentTicketInput = z.object({
   ticketId: Id,
   body: z.string().trim().min(1).max(TICKET_COMMENT_MAX_LENGTH),
+  /** People and agents the comment names with `@`, for assignment and notifications. */
+  mentions: z
+    .array(
+      z.union([
+        Id,
+        z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal("bot"), id: Id }),
+          z.object({ kind: z.literal("member"), id: Id }),
+          z.object({ kind: z.literal("group"), id: Id }),
+        ]),
+      ]),
+    )
+    .max(64)
+    .optional(),
 });
 export type CommentTicketInput = z.infer<typeof CommentTicketInput>;
 

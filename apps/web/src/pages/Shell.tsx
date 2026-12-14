@@ -419,6 +419,8 @@ function SpaceShell({ sidebarScrollRef }: { sidebarScrollRef: Ref<HTMLDivElement
     groupId,
     integrationsOpen: overlay?.kind === "integrations",
     initialBotsLoaded,
+    spaceId: selectedSpaceId() ?? bootstrapMe?.spaceId ?? undefined,
+    currentUserId: userId,
   });
   // Not while the shell is leaving: a roster with nothing anywhere is on its way to onboarding,
   // and a reopened group chat is on its way to that group.
