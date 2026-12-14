@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
@@ -230,7 +231,7 @@ export function TicketConversations({
                     <span>{role === "assistant" ? t`Agent` : t`User`}</span>
                     <time dateTime={at}>{date.format(new Date(at))}</time>
                   </div>
-                  <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+                  <MarkdownContent text={text} className="text-body" />
                   {attachmentNames?.length ? (
                     <div className="text-label text-muted-foreground">
                       <Trans>Attachments</Trans>

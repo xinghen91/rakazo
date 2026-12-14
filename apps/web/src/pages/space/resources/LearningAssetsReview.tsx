@@ -3,6 +3,7 @@ import { Button, Checkbox, Field, FieldLabel, Textarea } from "@rakazo/ui-web";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { SettingsCard } from "../../../components/settings/SettingsRows";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
@@ -253,9 +254,9 @@ export function LearningAssetsReview({
             <p>{validity}</p>
             <p>{t`依赖 ${row.dependencyIds.length} 项，清单第 ${row.manifestVersion} 版`}</p>
             {confirm.reason ? (
-              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words">
-                {confirm.reason}
-              </p>
+              <div className="max-h-40 overflow-y-auto rounded-lg bg-muted/20 p-2.5">
+                <MarkdownContent text={confirm.reason} />
+              </div>
             ) : null}
           </div>
           {needsConsent ? (

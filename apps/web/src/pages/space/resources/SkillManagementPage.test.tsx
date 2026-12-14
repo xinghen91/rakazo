@@ -167,6 +167,10 @@ it("never asks for a built-in assignment and does not treat read-only plugin doc
   expect(document.querySelector("table")?.textContent).not.toContain(skill.name);
   replies["agentSkills/get"] = builtin;
   await click("Notes");
+  expect(document.querySelector('[data-testid="skill-document"]')?.textContent).toContain(
+    "Inspect fields",
+  );
+  await click("查看源码");
   expect(document.querySelector("pre")?.textContent).toBe(builtin.content);
   expect(document.querySelector('[data-testid="skill-document"]')?.textContent).not.toContain(
     "删除技能",

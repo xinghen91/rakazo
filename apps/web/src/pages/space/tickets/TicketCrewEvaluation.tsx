@@ -11,6 +11,7 @@ import {
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
@@ -151,7 +152,7 @@ function EvaluationRow({ row }: { row: CrewEvaluation }) {
           {date.format(new Date(row.createdAt))}
         </time>
       </div>
-      {row.note ? <p className="mt-1 whitespace-pre-wrap">{row.note}</p> : null}
+      {row.note ? <MarkdownContent text={row.note} className="mt-1 text-body" /> : null}
     </li>
   );
 }

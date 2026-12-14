@@ -392,9 +392,14 @@ export function MailPage() {
   const folders = MAIL_FOLDERS.map((id) => ({ id, ...folderMeta[id] }));
 
   return (
-    <div className="flex h-full min-w-0 bg-background" data-testid="mail-page">
+    <div
+      className={`flex h-full min-w-0 ${rail ? "bg-card" : "bg-background"}`}
+      data-testid="mail-page"
+    >
       {!sidebarCollapsed ? (
-        <aside className="hidden w-56 shrink-0 flex-col border-e border-border bg-sidebar md:flex">
+        <aside
+          className={`hidden w-56 shrink-0 flex-col border-e border-border md:flex ${rail ? "bg-muted/35" : "bg-sidebar"}`}
+        >
           <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
             <div className="flex items-center gap-2">
               {desktopBridge() && !rail ? <WindowChrome /> : null}

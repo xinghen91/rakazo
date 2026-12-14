@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { MarkdownContent } from "../../components/MarkdownContent";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
@@ -290,9 +291,10 @@ export function ProjectsPage() {
                     </Badge>
                   </div>
                   {activeProject.description ? (
-                    <p className="text-body-sm text-muted-foreground">
-                      {activeProject.description}
-                    </p>
+                    <MarkdownContent
+                      text={activeProject.description}
+                      className="text-muted-foreground"
+                    />
                   ) : null}
                   <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground">
                     {activeProject.startsOn || activeProject.endsOn ? (

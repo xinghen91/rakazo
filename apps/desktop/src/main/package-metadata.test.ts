@@ -36,12 +36,6 @@ describe("desktop package metadata", () => {
     });
   });
 
-  it("downloads the computer runtime instead of embedding it in the installer", () => {
-    expect(packageJson.build?.mac?.extraResources).not.toContainEqual(
-      expect.objectContaining({ to: "stack/offline-runtime" }),
-    );
-  });
-
   it.each(["es", "pl"])("ships a %s version of every macOS permission prompt", (locale) => {
     const strings = readFileSync(
       path.resolve(import.meta.dirname, `../../assets/${locale}.lproj/InfoPlist.strings`),

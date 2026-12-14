@@ -371,10 +371,13 @@ function eyeFill(bodyHex: string): string {
 const reducedMotionMedia = "(prefers-reduced-motion: reduce)";
 
 function reducedMotionSnapshot(): boolean {
-  return window.matchMedia(reducedMotionMedia).matches;
+  return typeof window.matchMedia === "function"
+    ? window.matchMedia(reducedMotionMedia).matches
+    : false;
 }
 
 function subscribeToReducedMotion(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => {};
   const media = window.matchMedia(reducedMotionMedia);
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);

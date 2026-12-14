@@ -4,6 +4,7 @@ import { formatFileSize } from "@rakazo/core";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import { Button, Checkbox, Field, FieldLabel, FormActions, Input, Textarea } from "@rakazo/ui-web";
 import { useEffect, useId, useRef, useState } from "react";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
 import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
@@ -199,9 +200,9 @@ export function CoordinationExecutionDialog({
             </SettingsGroup>
             {report.trim() ? (
               <SettingsGroup title={t`结果原文`}>
-                <p className="max-h-64 overflow-auto whitespace-pre-wrap px-4 py-3 text-body-sm">
-                  {scrubMonitoringText(report)}
-                </p>
+                <div className="max-h-72 overflow-auto px-4 py-3">
+                  <MarkdownContent text={scrubMonitoringText(report)} />
+                </div>
               </SettingsGroup>
             ) : null}
             {unavailable ? (

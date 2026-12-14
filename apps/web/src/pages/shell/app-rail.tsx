@@ -2,28 +2,71 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
 import { Button, buttonVariants, cn } from "@rakazo/ui-web";
-import { Calendar, Mail, MessagesSquare, Settings2, SquareKanban, Table2 } from "lucide-react";
+import {
+  Calendar,
+  Home,
+  Mail,
+  MessagesSquare,
+  Monitor,
+  Settings2,
+  SquareKanban,
+  Table2,
+  Users,
+} from "lucide-react";
 import type { ReactNode, RefObject } from "react";
-import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef } from "react";
+import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
 import { PageLoading } from "../../components/PageLoading";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
+import { lazyComponent } from "../../lib/platform/preload-recovery";
 import { useQueryUserId } from "../../lib/query/query";
 import type { Organization } from "../../lib/spaces/organizations";
 import { switchOrganization, useOrganizations } from "../../lib/spaces/organizations";
+import type { TopBarUser } from "./workspace-topbar";
+
+const WorkspaceTopBar = lazyComponent(() =>
+  import("./workspace-topbar").then((module) => module.WorkspaceTopBar),
+);
 
 type OpenSpaceChat = (spaceId: string, path: string) => void;
 
+const WORKSPACE_SIDEBAR_STORAGE_KEY = "rakazo:workspace:sidebar-collapsed";
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(WORKSPACE_SIDEBAR_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 const AppRailContext = createContext<{
   shown: boolean;
+  topBar: boolean;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
   openSpaceChat: RefObject<OpenSpaceChat | undefined>;
 } | null>(null);
 
 /** True when the rail is on screen from the md breakpoint up and holds the window controls there. */
 export function useAppRail() {
   return use(AppRailContext)?.shown ?? false;
+}
+
+/** True when the HiFox-style global top bar is active and owns the desktop window controls. */
+export function useWorkspaceTopBar() {
+  return use(AppRailContext)?.topBar ?? false;
+}
+
+/** Shared collapse state for the workspace sidebar so the top bar can restore it. */
+export function useWorkspaceSidebarState() {
+  const context = use(AppRailContext);
+  return {
+    collapsed: context?.sidebarCollapsed ?? false,
+    setCollapsed: context?.setSidebarCollapsed ?? (() => undefined),
+  };
 }
 
 /** Lets the rail switch organizations in place while this shell is open. */
@@ -43,29 +86,93 @@ export function useRailSpaceSwitch(openSpaceChat: OpenSpaceChat) {
  * The rail shows when at least one workspace app is enabled, or for someone in more than one
  * organization.
  */
-export function AppRailLayout({ apps }: { apps: readonly WorkspaceAppDescriptor[] }) {
+export function AppRailLayout({
+  apps,
+  topBar = false,
+  user,
+}: {
+  apps: readonly WorkspaceAppDescriptor[];
+  topBar?: boolean;
+  user?: TopBarUser;
+}) {
+  const { pathname } = useLocation();
   const { organizations, activeOrganizationId } = useOrganizations();
   const showOrganizations = organizations.length > 1;
   const shown = apps.length > 0 || showOrganizations;
+  const showTopBar = topBar && shown;
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState(readSidebarCollapsed);
+  const setSidebarCollapsed = (collapsed: boolean) => {
+    setSidebarCollapsedState(collapsed);
+    try {
+      window.localStorage.setItem(WORKSPACE_SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+    } catch {
+      // Ignore restricted storage environments.
+    }
+  };
   const openSpaceChat = useRef<OpenSpaceChat | undefined>(undefined);
-  const context = useMemo(() => ({ shown, openSpaceChat }), [shown]);
+  const context = useMemo(
+    () => ({
+      shown,
+      topBar: showTopBar,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      openSpaceChat,
+    }),
+    [shown, showTopBar, sidebarCollapsed],
+  );
+  const isChatPath =
+    pathname === "/app" ||
+    pathname.startsWith("/app/g/") ||
+    (/^\/app\/[^/]+$/.test(pathname) &&
+      !["board", "inbox", "mail", "calendar", "collections", "documents", "artifacts"].includes(
+        pathname.slice("/app/".length),
+      ));
+  const isSettingsPath =
+    matchPath({ path: "/app/board/settings/*", end: false }, pathname) !== null;
+  const standaloneRail = showTopBar && !isChatPath && !isSettingsPath && sidebarCollapsed;
   // The same tree either way, so the rail appearing never remounts the page beside it.
   return (
     <AppRailContext value={context}>
-      <div className="flex h-full min-w-0">
-        {shown ? (
-          <AppRail
-            apps={apps}
-            organizations={showOrganizations ? organizations : []}
-            activeOrganizationId={activeOrganizationId}
-            openSpaceChat={openSpaceChat}
-          />
-        ) : null}
-        <div className="h-full min-w-0 flex-1">
-          {/* A page still loading leaves the rail on screen instead of blanking the window. */}
-          <Suspense fallback={shown ? null : <PageLoading />}>
-            <Outlet />
+      <div className={`flex h-full min-w-0 flex-col ${showTopBar ? "bg-sidebar" : ""}`}>
+        {showTopBar ? (
+          <Suspense fallback={<div className="app-drag h-11 shrink-0 bg-sidebar" />}>
+            <WorkspaceTopBar
+              apps={apps}
+              organizations={organizations}
+              activeOrganizationId={activeOrganizationId}
+              openSpaceChat={openSpaceChat}
+              user={user}
+              sidebarCollapsed={sidebarCollapsed}
+              onExpandSidebar={() => setSidebarCollapsed(false)}
+              showSidebarRestore={!isChatPath && !isSettingsPath}
+            />
           </Suspense>
+        ) : null}
+        <div className={`flex min-h-0 min-w-0 flex-1 ${showTopBar ? "px-2 pb-2" : ""}`}>
+          {shown ? (
+            <AppRail
+              apps={apps}
+              topBar={showTopBar}
+              standalone={standaloneRail}
+              organizations={!showTopBar && showOrganizations ? organizations : []}
+              activeOrganizationId={activeOrganizationId}
+              openSpaceChat={openSpaceChat}
+            />
+          ) : null}
+          <div className={`h-full min-h-0 min-w-0 flex-1 ${standaloneRail ? "ps-2" : ""}`}>
+            <div
+              className={
+                showTopBar && isChatPath
+                  ? "h-full min-h-0 min-w-0 overflow-hidden rounded-e-xl border border-border bg-card shadow-xs"
+                  : "h-full min-h-0 min-w-0"
+              }
+            >
+              {/* A page still loading leaves the rail on screen instead of blanking the window. */}
+              <Suspense fallback={shown ? null : <PageLoading />}>
+                <Outlet />
+              </Suspense>
+            </div>
+          </div>
         </div>
       </div>
     </AppRailContext>
@@ -78,11 +185,15 @@ const RAIL_TILE = "app-no-drag size-9 rounded-lg focus-visible:ring-inset";
 /** As wide as the macOS window controls, which sit at its top on desktop. */
 function AppRail({
   apps,
+  topBar,
+  standalone,
   organizations,
   activeOrganizationId,
   openSpaceChat,
 }: {
   apps: readonly WorkspaceAppDescriptor[];
+  topBar: boolean;
+  standalone: boolean;
   organizations: Organization[];
   activeOrganizationId: string | null;
   openSpaceChat: RefObject<OpenSpaceChat | undefined>;
@@ -91,7 +202,9 @@ function AppRail({
   const userId = useQueryUserId();
   const { pathname } = useLocation();
   const hasWindowChrome = windowChromeKind(desktopBridge()) !== "none";
+  const railOwnsChrome = hasWindowChrome && !topBar;
   const hasApps = apps.length > 0;
+  const boardEnabled = apps.some((app) => app.id === "board");
   const appMeta: Record<WorkspaceAppId, { label: string; icon: ReactNode }> = {
     mail: { label: workspaceAppLabel("mail"), icon: <Mail strokeWidth={1.75} /> },
     calendar: { label: workspaceAppLabel("calendar"), icon: <Calendar strokeWidth={1.75} /> },
@@ -100,20 +213,51 @@ function AppRail({
   };
   const isSettingsPath =
     matchPath({ path: "/app/board/settings/*", end: false }, pathname) !== null;
+  const isComputersPath =
+    matchPath({ path: "/app/board/settings/computers", end: false }, pathname) !== null;
+  const isHomePath =
+    topBar &&
+    boardEnabled &&
+    (matchPath({ path: "/app/inbox", end: false }, pathname) !== null ||
+      matchPath({ path: "/app/board/mine", end: false }, pathname) !== null);
+  const isPeoplePath =
+    topBar &&
+    boardEnabled &&
+    matchPath({ path: "/app/board/people", end: false }, pathname) !== null;
   const isBoardAuxiliaryPath =
     matchPath({ path: "/app/inbox", end: false }, pathname) !== null ||
-    matchPath({ path: "/app/documents", end: false }, pathname) !== null;
-  const activeAppId = isSettingsPath
-    ? null
-    : (apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ??
-      (isBoardAuxiliaryPath ? "board" : null));
+    matchPath({ path: "/app/documents", end: false }, pathname) !== null ||
+    matchPath({ path: "/app/artifacts", end: false }, pathname) !== null;
+  const activeAppId =
+    isSettingsPath || isHomePath || isPeoplePath
+      ? null
+      : (apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ??
+        (isBoardAuxiliaryPath ? "board" : null));
+  const isChatsActive = activeAppId === null && !isSettingsPath && !isHomePath && !isPeoplePath;
   return (
     <nav
       data-testid="app-rail"
       aria-label={t`Sections`}
-      className={`app-drag hidden shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-e border-sidebar-border bg-sidebar pb-3 md:flex ${hasWindowChrome ? "w-18 pt-5" : "w-13 pt-2"}`}
+      className={`app-drag hidden shrink-0 flex-col items-center gap-1.5 overflow-y-auto pb-3 md:flex ${
+        topBar
+          ? standalone
+            ? "w-13 rounded-xl border border-border bg-card pt-2.5 shadow-2xs"
+            : "w-13 rounded-s-xl border-y border-s border-border bg-card pt-2.5 shadow-2xs"
+          : `border-e border-sidebar-border bg-sidebar ${railOwnsChrome ? "w-18 pt-5" : "w-13 pt-2"}`
+      }`}
     >
-      {hasWindowChrome ? <WindowChrome className="mb-2" /> : null}
+      {railOwnsChrome ? <WindowChrome className="mb-2" /> : null}
+      {topBar ? (
+        <IconTooltip label={t`首页`} side="inline-end">
+          <Link
+            to={boardEnabled ? "/app/inbox" : "/app"}
+            aria-label={t`Rakazo 首页`}
+            className="app-no-drag mb-2 flex size-8 items-center justify-center rounded-lg bg-primary text-body-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+          >
+            R
+          </Link>
+        </IconTooltip>
+      ) : null}
       {organizations.map((organization) => (
         <OrganizationButton
           key={organization.id}
@@ -127,9 +271,20 @@ function AppRail({
       ) : null}
       {hasApps ? (
         <>
-          <RailLink to="/app" label={t`Chats`} active={activeAppId === null && !isSettingsPath}>
+          {topBar && boardEnabled ? (
+            <RailLink to="/app/inbox" label={t`首页`} active={isHomePath}>
+              <Home strokeWidth={1.75} />
+            </RailLink>
+          ) : null}
+          <RailLink to="/app" label={t`Chats`} active={isChatsActive}>
             <MessagesSquare strokeWidth={1.75} />
           </RailLink>
+          {topBar && boardEnabled ? (
+            <RailLink to="/app/board/people" label={t`成员`} active={isPeoplePath}>
+              <Users strokeWidth={1.75} />
+            </RailLink>
+          ) : null}
+          {topBar ? <div className="my-0.5 w-6 border-t border-sidebar-border" /> : null}
           {apps.map((app) => {
             const meta = appMeta[app.id as WorkspaceAppId];
             return (
@@ -144,7 +299,23 @@ function AppRail({
             );
           })}
           <div className="mt-auto flex flex-col items-center gap-1.5 pt-2">
-            <RailLink to="/app/board/settings/general" label={t`设置`} active={isSettingsPath}>
+            {topBar && boardEnabled ? (
+              <RailLink
+                to="/app/board/settings/computers"
+                label={t`本地机器与服务`}
+                active={isComputersPath}
+              >
+                <span className="relative flex items-center justify-center">
+                  <Monitor strokeWidth={1.75} className="size-4" />
+                  <span className="rk-rail-status-dot" aria-hidden="true" />
+                </span>
+              </RailLink>
+            ) : null}
+            <RailLink
+              to="/app/board/settings/general"
+              label={t`设置`}
+              active={isSettingsPath && !isComputersPath}
+            >
               <Settings2 strokeWidth={1.75} />
             </RailLink>
           </div>
@@ -217,7 +388,9 @@ function RailLink({
         className={cn(
           buttonVariants({ variant: "ghost", size: "icon-lg" }),
           RAIL_TILE,
-          active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground",
+          active
+            ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-2xs"
+            : "text-muted-foreground hover:text-foreground",
         )}
       >
         {children}

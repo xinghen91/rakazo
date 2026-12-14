@@ -238,7 +238,7 @@ vi.mock("../../lib/query/rpc", () => ({
   selectedSpaceId: () => null,
 }));
 vi.mock("../../components/WindowChrome", () => ({ WindowChrome: () => null }));
-vi.mock("../shell/app-rail", () => ({ useAppRail: () => false }));
+vi.mock("../shell/app-rail", () => ({ useAppRail: () => false, useWorkspaceTopBar: () => false }));
 vi.mock("../../lib/query/query", () => ({
   useSpaceQueries: () => queriesStub,
   useQueryUserId: () => "u1",

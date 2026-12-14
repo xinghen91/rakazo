@@ -31,13 +31,13 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
-  Textarea,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, MessageCircle } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { MarkdownEditorField } from "../../../components/MarkdownContent";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { Notice } from "../../../components/Notice";
 import { formatRelativeTime } from "../../../lib/locale/relative-time";
@@ -681,18 +681,16 @@ function TicketEditor({
                     />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor={`${formId}-description`}>
-                      <Trans>Description</Trans>
-                    </FieldLabel>
-                    <Textarea
+                    <MarkdownEditorField
                       id={`${formId}-description`}
-                      data-testid="ticket-description"
+                      testId="ticket-description"
+                      label={<Trans>Description</Trans>}
                       value={description}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setDescription((draft) => editText(draft, savedDescription, value));
-                      }}
-                      className="min-h-32"
+                      onChange={(value) =>
+                        setDescription((draft) => editText(draft, savedDescription, value))
+                      }
+                      defaultMode={savedDescription.trim() ? "preview" : "edit"}
+                      resetKey={ticket.id}
                       maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
                       disabled={saving.pending}
                     />
@@ -767,11 +765,17 @@ function TicketEditor({
                     commenting.run(body);
                   }}
                 >
-                  <Textarea
-                    aria-label={t`Comment`}
+                  <MarkdownEditorField
+                    id={`${formId}-comment`}
+                    ariaLabel={t`Comment`}
+                    label={<Trans>添加评论（支持 Markdown）</Trans>}
                     value={body}
-                    onChange={(event) => setBody(event.target.value)}
+                    onChange={setBody}
+                    defaultMode="edit"
+                    textareaClassName="min-h-24"
+                    placeholder={t`输入评论内容，支持标题、列表、表格与代码块...`}
                     maxLength={TICKET_COMMENT_MAX_LENGTH}
+                    disabled={busy}
                   />
                   <div className="flex justify-end">
                     <Button type="submit" disabled={busy || !body.trim()}>
@@ -834,18 +838,15 @@ function TicketEditor({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor={`${formId}-description`}>
-                  <Trans>Description</Trans>
-                </FieldLabel>
-                <Textarea
+                <MarkdownEditorField
                   id={`${formId}-description`}
-                  data-testid="ticket-description"
+                  testId="ticket-description"
+                  label={<Trans>Description</Trans>}
                   value={description}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setDescription((draft) => editText(draft, savedDescription, value));
-                  }}
-                  className="min-h-32"
+                  onChange={(value) =>
+                    setDescription((draft) => editText(draft, savedDescription, value))
+                  }
+                  defaultMode="edit"
                   maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
                   disabled={saving.pending}
                 />

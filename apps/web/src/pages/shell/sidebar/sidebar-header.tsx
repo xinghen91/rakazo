@@ -7,7 +7,7 @@ import { IconTooltip } from "../../../components/IconTooltip";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
 import { useMemberLimits } from "../../../lib/spaces/space-policy";
-import { useAppRail } from "../app-rail";
+import { useAppRail, useWorkspaceTopBar } from "../app-rail";
 import { BotCreatePicker } from "../bots/bot-picker";
 import type { Panel } from "../right-panel-state";
 
@@ -56,6 +56,7 @@ export function SidebarHeader({
   const hasWindowChrome = chromeKind !== "none";
   // The rail holds the window controls from md up; the phone drawer still needs them.
   const rail = useAppRail();
+  const hasTopBar = useWorkspaceTopBar();
   const toggleLabel = mini ? t`Show bots` : t`Minimize bots`;
   // In the icon rail the actions stack, so a label above or below covers its neighbour.
   const labelSide = mini ? "inline-end" : undefined;
@@ -65,7 +66,13 @@ export function SidebarHeader({
   // Beside the macOS traffic lights the toggle keeps the spot it has in the open sidebar.
   const pinnedToggle = chromeKind === "darwin" && !rail;
   // Beside the rail, the first tile lines up with the rail's, below the window controls.
-  const miniPadding = hasWindowChrome ? (rail ? "pt-10 pb-3" : "pt-5 pb-3") : "pt-0.5 pb-4.5";
+  const miniPadding = hasTopBar
+    ? "pt-2 pb-3"
+    : hasWindowChrome
+      ? rail
+        ? "pt-10 pb-3"
+        : "pt-5 pb-3"
+      : "pt-0.5 pb-4.5";
   const toggle = (
     <IconTooltip label={toggleLabel} side={labelSide}>
       <Button

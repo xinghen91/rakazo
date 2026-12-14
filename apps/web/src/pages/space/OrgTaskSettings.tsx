@@ -65,7 +65,7 @@ import { ShortcutsSettings } from "../settings/center/ShortcutsSettings";
 import { TaskLabelsSettings } from "../settings/center/TaskLabelsSettings";
 import { OrganizationModelsSettings } from "../settings/OrganizationModelsSettings";
 import { SpacesSettingsPanel } from "../settings/SpacesSettingsPanel";
-import { useAppRail } from "../shell/app-rail";
+import { useAppRail, useWorkspaceTopBar } from "../shell/app-rail";
 import { NewSpaceDialog } from "../shell/create-delete-dialogs";
 import { OrgTaskFieldTab } from "./OrgTaskFieldTab";
 import { OrgTaskLinkTab } from "./OrgTaskLinkTab";
@@ -238,6 +238,7 @@ function SettingsNavigation({
 export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean }) {
   const { t } = useLingui();
   const rail = useAppRail();
+  const hasTopBar = useWorkspaceTopBar();
   const [menuOpen, setMenuOpen] = useState(false);
   const queries = useSpaceQueries();
   const navigation = useQuery(queries.spaces.list.queryOptions());
@@ -259,7 +260,12 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
   const spaceName = target !== undefined ? targetSpace?.name : navigation.data?.current?.name;
 
   return (
-    <div className="org-settings-shell" data-testid="org-settings-shell">
+    <div
+      className="org-settings-shell"
+      data-testid="org-settings-shell"
+      data-rakazo-surface="settings"
+      data-topbar={hasTopBar || undefined}
+    >
       <aside id="settings-menu" className="org-settings-sidebar app-drag" data-open={menuOpen}>
         <div className="org-settings-brand">
           <span className="org-settings-brand-mark">R</span>

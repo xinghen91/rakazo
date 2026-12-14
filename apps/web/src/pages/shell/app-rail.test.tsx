@@ -27,6 +27,7 @@ vi.mock("../../lib/query/query", () => ({ useQueryUserId: () => "user-1" }));
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   i18n.load("en", {});
   i18n.activate("en");
   organizations.list = [];
@@ -38,6 +39,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   delete window.rakazoDesktop;
+  vi.unstubAllGlobals();
 });
 
 const noop = () => undefined;
@@ -60,20 +62,36 @@ const collapsedSidebarHeader = (
   />
 );
 
-async function render(path: string, apps: readonly WorkspaceAppDescriptor[]) {
+async function render(
+  path: string,
+  apps: readonly WorkspaceAppDescriptor[],
+  options?: { topBar?: boolean },
+) {
   await act(async () =>
     root.render(
       <I18nProvider i18n={i18n}>
         <MemoryRouter key={path} initialEntries={[path]}>
           <Routes>
-            <Route element={<AppRailLayout apps={apps} />}>
+            <Route
+              element={
+                <AppRailLayout
+                  apps={apps}
+                  topBar={options?.topBar}
+                  user={options?.topBar ? { name: "Alex", email: "alex@example.com" } : undefined}
+                />
+              }
+            >
               <Route path="/app" element={<p>chats</p>} />
               <Route path="/app/collapsed" element={collapsedSidebarHeader} />
+              <Route path="/app/inbox" element={<p>inbox</p>} />
               <Route path="/app/mail" element={<p>mail</p>} />
               <Route path="/app/calendar" element={<p>calendar</p>} />
               <Route path="/app/board" element={<p>board</p>} />
+              <Route path="/app/board/people" element={<p>people</p>} />
+              <Route path="/app/board/settings/*" element={<p>settings</p>} />
               <Route path="/app/collections" element={<p>collections</p>} />
               <Route path="/app/collections/:id" element={<p>collection</p>} />
+              <Route path="/app/artifacts" element={<p>artifacts</p>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -176,4 +194,34 @@ it("starts the collapsed bots sidebar level with the rail's first tile below the
     .querySelector('[data-testid="restore-bots-sidebar"]')!
     .closest("div.app-drag")!;
   expect(header.classList).toContain("pt-10");
+});
+
+it("renders the HiFox global top bar with macOS chrome and routes Home, People, and Web apps", async () => {
+  window.rakazoDesktop = { platform: "darwin" } as RakazoDesktop;
+  organizations.list = [organization("org-1", "Workspace Org", false)];
+  await render("/app/inbox", WORKSPACE_APPS, { topBar: true });
+  await vi.waitFor(() =>
+    expect(host.querySelector('[data-testid="workspace-topbar"]')).not.toBeNull(),
+  );
+  const topbar = host.querySelector('[data-testid="workspace-topbar"]')!;
+  expect(topbar.querySelector('div.app-drag[aria-hidden="true"]')).not.toBeNull();
+  expect(topbar.textContent).toContain("Workspace Org");
+  expect(host.querySelector('[data-testid="workspace-topbar-search"]')).not.toBeNull();
+  const rail = host.querySelector('[data-testid="app-rail"]')!;
+  expect(rail.classList).toContain("w-13");
+  expect(rail.querySelector('div.app-drag[aria-hidden="true"]')).toBeNull();
+  expect(current()).toBe("首页");
+  await render("/app/board/people", WORKSPACE_APPS, { topBar: true });
+  expect(current()).toBe("成员");
+  await render("/app/board/settings/computers", WORKSPACE_APPS, { topBar: true });
+  expect(current()).toBe("本地机器与服务");
+  await render("/app/artifacts", WORKSPACE_APPS, { topBar: true });
+  expect(current()).toBe("Board");
+  await render("/app/mail", WORKSPACE_APPS, { topBar: true });
+  expect(current()).toBe("Mail");
+  await render("/app/collapsed", WORKSPACE_APPS, { topBar: true });
+  const header = host
+    .querySelector('[data-testid="restore-bots-sidebar"]')!
+    .closest("div.app-drag")!;
+  expect(header.classList).toContain("pt-2");
 });

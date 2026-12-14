@@ -12,8 +12,10 @@ function notifyVisibility() {
 
 function watch(element: Element, notify: Watcher["notify"]) {
   if (watchers.size === 0) {
-    reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    reducedMotion.addEventListener("change", notifyVisibility);
+    if (typeof window.matchMedia === "function") {
+      reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      reducedMotion.addEventListener("change", notifyVisibility);
+    }
     document.addEventListener("visibilitychange", notifyVisibility);
   }
   if (!observer && typeof IntersectionObserver !== "undefined") {

@@ -12,6 +12,7 @@ import {
   Textarea,
 } from "@rakazo/ui-web";
 import { useId, useState } from "react";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
 import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
@@ -408,9 +409,9 @@ function DeliveryView({
                 }
               >
                 {source.text && (
-                  <p className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-body-sm">
-                    {clean(source.text)}
-                  </p>
+                  <div className="mt-2 max-h-64 overflow-auto rounded-lg bg-muted/15 px-3 py-2.5">
+                    <MarkdownContent text={clean(source.text)} />
+                  </div>
                 )}
               </SettingsRow>
             ))}

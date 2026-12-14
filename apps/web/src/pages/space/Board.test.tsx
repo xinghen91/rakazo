@@ -442,6 +442,13 @@ it("saves only edits and refreshes comments for the open ticket", async () => {
       ).click(),
     );
     await settle();
+    await act(async () =>
+      (
+        page.container.querySelector(
+          '[data-testid="ticket-description-edit-toggle"]',
+        ) as HTMLButtonElement
+      ).click(),
+    );
     const description = page.container.querySelector<HTMLTextAreaElement>(
       '[data-testid="ticket-description"]',
     )!;

@@ -45,7 +45,8 @@ import { releaseSsoAutoStart } from "./lib/auth/sso-auto-start";
 import { completeSsoCallback, SSO_CALLBACK_PATH } from "./lib/auth/sso-flow";
 import { syncWebLogoAvatarIdentity } from "./lib/bots/logo-avatar-activity";
 import { syncCallIdentity } from "./lib/calls/call-session";
-import { analyticsSurface } from "./lib/platform/desktop";
+import { hydrateWorkspaceCapabilities } from "./lib/desktop-workspace-bootstrap";
+import { analyticsSurface, desktopBridge } from "./lib/platform/desktop";
 import { identifyMonitoringUser } from "./lib/platform/monitoring";
 import { markAfterPaint, markOnce } from "./lib/platform/performance";
 import { lazyComponent } from "./lib/platform/preload-recovery";
@@ -54,7 +55,6 @@ import { QueryUserProvider, setQueryUser } from "./lib/query/query";
 import { rpc } from "./lib/query/rpc";
 import { useWorkspaceApps } from "./lib/use-lab";
 import { IntegrationCallbackPage } from "./pages/integrations/IntegrationCallback";
-import { ShellPage } from "./pages/Shell";
 import { AppRailLayout } from "./pages/shell/app-rail";
 import { marketplacePath } from "./pages/space/resources/MarketplacePageLinks";
 
@@ -94,6 +94,7 @@ const PageReviewHost = lazyComponent(() =>
   import("./components/pages/PageReviewHost").then((module) => module.default),
 );
 const AuthPage = lazyComponent(() => import("./pages/auth/Auth").then((module) => module.AuthPage));
+const ShellPage = lazyComponent(() => import("./pages/Shell").then((module) => module.ShellPage));
 const McpConsentPage = lazyComponent(() =>
   import("./pages/auth/McpConsent").then((module) => module.default),
 );
@@ -257,12 +258,26 @@ function SessionApp() {
   const calendarEnabled = workspaceApps.some((app) => app.id === "calendar");
   const boardEnabled = workspaceApps.some((app) => app.id === "board");
   const collectionsEnabled = workspaceApps.some((app) => app.id === "collections");
+  const isDesktop = Boolean(desktopBridge());
+  const [desktopHydratedUserId, setDesktopHydratedUserId] = useState<string | null>(null);
   const session = authClient.useSession();
   const { pathname, search } = useLocation();
   const screen = analyticsScreen(pathname);
   const analyticsUserId = session.data?.user.id;
   const sessionCreatedAt = session.data?.session?.createdAt;
   const lastScreen = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    // Web users opt into Labs manually; the desktop app enables the integrated workspace apps on
+    // first launch so the bundled client ships with the full HiFox-style workspace.
+    if (!analyticsUserId || !isDesktop) return;
+    let active = true;
+    void hydrateWorkspaceCapabilities(analyticsUserId).finally(() => {
+      if (active) setDesktopHydratedUserId(analyticsUserId);
+    });
+    return () => {
+      active = false;
+    };
+  }, [analyticsUserId, isDesktop]);
   useEffect(() => {
     // A pending session is not a sign-out; startup already tagged the signed-in user.
     if (session.isPending) return;
@@ -316,6 +331,8 @@ function SessionApp() {
   }
 
   const user = session.data?.user;
+  const waitingForDesktopApps =
+    Boolean(user?.id) && isDesktop && !boardEnabled && desktopHydratedUserId !== user?.id;
   return (
     <QueryUserProvider value={user?.id ?? null}>
       <AiDataConsentPrompt key={user?.id ?? "anonymous"} />
@@ -326,10 +343,22 @@ function SessionApp() {
               <Route
                 path="/"
                 element={
-                  <Navigate
-                    to={user ? "/app" : hasSignedInBefore() ? "/sign-in" : "/sign-up"}
-                    replace
-                  />
+                  waitingForDesktopApps ? (
+                    <PageLoading data-rakazo-app-state="session-pending" />
+                  ) : (
+                    <Navigate
+                      to={
+                        user
+                          ? boardEnabled
+                            ? "/app/inbox"
+                            : "/app"
+                          : hasSignedInBefore()
+                            ? "/sign-in"
+                            : "/sign-up"
+                      }
+                      replace
+                    />
+                  )
                 }
               />
               {["/sign-in", "/sign-in/email"].map((path) => (
@@ -338,7 +367,7 @@ function SessionApp() {
                   path={path}
                   element={
                     user && !isAddingAccount(user.id) ? (
-                      <Navigate to={next ?? "/app"} replace />
+                      <Navigate to={next ?? (boardEnabled ? "/app/inbox" : "/app")} replace />
                     ) : (
                       <AuthPage key={path} mode="in" addingAccount={Boolean(user)} />
                     )
@@ -599,29 +628,18 @@ function SessionApp() {
                   )
                 }
               >
-                <Route element={<AppRailLayout apps={workspaceApps} />}>
+                <Route
+                  element={<AppRailLayout apps={workspaceApps} topBar={boardEnabled} user={user} />}
+                >
                   <Route path="/app" element={<ShellPage />} />
                   <Route path="/app/g/:groupId" element={<ShellPage />} />
                   <Route path="/app/:botId" element={<ShellPage />} />
-                  {mailEnabled ? (
-                    <Route element={<CallLayout />}>
-                      <Route path="/app/mail" element={<MailPage />} />
-                    </Route>
-                  ) : null}
-                  {calendarEnabled ? (
-                    <Route element={<CallLayout />}>
-                      <Route path="/app/calendar" element={<CalendarPage />} />
-                    </Route>
-                  ) : null}
                   <Route element={<CallLayout />}>
-                    <Route path={marketplacePath} element={<MarketplacePage />} />
                     <Route
                       path="/app/board/settings/*"
                       element={<OrgTaskSettingsPage boardEnabled={boardEnabled} />}
                     />
-                  </Route>
-                  {boardEnabled ? (
-                    <Route element={<CallLayout />}>
+                    {boardEnabled ? (
                       <Route element={<WorkspaceShellLayout />}>
                         <Route path="/app/board" element={<BoardPage />} />
                         <Route path="/app/board/mine" element={<MyTicketsPage />} />
@@ -639,29 +657,68 @@ function SessionApp() {
                         <Route path="/app/board/agents" element={<SpaceAgentsPage />} />
                         <Route path="/app/board/skills" element={<SkillsAndConnectorsPage />} />
                         <Route path="/app/documents" element={<DocumentLibraryPage />} />
+                        <Route path={marketplacePath} element={<MarketplacePage />} />
+                        <Route path="/app/artifacts" element={<ArtifactsPage />} />
+                        <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
+                        {mailEnabled ? <Route path="/app/mail" element={<MailPage />} /> : null}
+                        {calendarEnabled ? (
+                          <Route path="/app/calendar" element={<CalendarPage />} />
+                        ) : null}
+                        {collectionsEnabled ? (
+                          <>
+                            <Route path="/app/collections" element={<CollectionsPage />} />
+                            <Route
+                              path="/app/collections/:collectionId"
+                              element={<CollectionsPage />}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <Route path="/app/collections" element={<PageLoading />} />
+                            <Route
+                              path="/app/collections/:collectionId"
+                              element={<PageLoading />}
+                            />
+                          </>
+                        )}
                       </Route>
-                    </Route>
-                  ) : (
-                    <Route path="/app/inbox" element={<PageLoading />} />
-                  )}
-                  {collectionsEnabled ? (
-                    <Route element={<CallLayout />}>
-                      <Route path="/app/collections" element={<CollectionsPage />} />
-                      <Route path="/app/collections/:collectionId" element={<CollectionsPage />} />
-                    </Route>
-                  ) : (
-                    <>
-                      <Route path="/app/collections" element={<PageLoading />} />
-                      <Route path="/app/collections/:collectionId" element={<PageLoading />} />
-                    </>
-                  )}
+                    ) : (
+                      <>
+                        <Route path={marketplacePath} element={<MarketplacePage />} />
+                        <Route path="/app/inbox" element={<PageLoading />} />
+                        {mailEnabled ? <Route path="/app/mail" element={<MailPage />} /> : null}
+                        {calendarEnabled ? (
+                          <Route path="/app/calendar" element={<CalendarPage />} />
+                        ) : null}
+                        {collectionsEnabled ? (
+                          <>
+                            <Route path="/app/collections" element={<CollectionsPage />} />
+                            <Route
+                              path="/app/collections/:collectionId"
+                              element={<CollectionsPage />}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <Route path="/app/collections" element={<PageLoading />} />
+                            <Route
+                              path="/app/collections/:collectionId"
+                              element={<PageLoading />}
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </Route>
                 </Route>
                 <Route element={<CallLayout />}>
                   <Route path="/onboarding/:step?" element={<OnboardingPage />} />
-                  <Route path="/app/artifacts" element={<ArtifactsPage />} />
-                  <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
                   {!boardEnabled ? (
-                    <Route path="/app/documents" element={<DocumentLibraryPage />} />
+                    <>
+                      <Route path="/app/artifacts" element={<ArtifactsPage />} />
+                      <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
+                      <Route path="/app/documents" element={<DocumentLibraryPage />} />
+                    </>
                   ) : null}
                   <Route path="/app/x/:linkId" element={<NavLinkPage />} />
                   <Route path="/app/c/:conversationId" element={<ConversationAsksPage />} />

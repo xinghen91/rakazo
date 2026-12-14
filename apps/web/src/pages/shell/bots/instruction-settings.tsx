@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web/componen
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 
@@ -104,7 +105,9 @@ export function InstructionSettings({ bot }: { bot: ListedBot }) {
                       </span>
                     }
                   >
-                    <pre className="whitespace-pre-wrap">{version.instructions}</pre>
+                    <div className="mt-2 rounded-lg bg-muted/20 p-3">
+                      <MarkdownContent text={version.instructions} />
+                    </div>
                   </Disclosure>
                   <Button
                     variant="outline"

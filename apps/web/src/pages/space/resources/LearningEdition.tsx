@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { LearningKind } from "@rakazo/core";
 import { SectionHeading } from "@rakazo/ui-web";
 import { z } from "zod";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 
 // Only the public fields of a redacted edition belong in the review. No source or contract IDs.
 const text = z.string().trim().min(1);
@@ -48,7 +49,7 @@ export function LearningAssetsEdition({
 }) {
   const { t } = useLingui();
   if (typeof content === "string")
-    return <p className="whitespace-pre-wrap break-words text-body-sm">{content}</p>;
+    return <MarkdownContent text={content} />;
   const names: Record<string, string> = {
     inputs: t`输入`,
     steps: t`步骤`,
@@ -109,7 +110,7 @@ export function LearningEdition({ content }: { content: string }) {
   const data = readEdition(content);
   if (!data) return <p className="text-body-sm text-muted-foreground">{t`暂无可核验的脱敏内容`}</p>;
   if (typeof data === "string")
-    return <p className="whitespace-pre-wrap break-words text-body-sm">{data}</p>;
+    return <MarkdownContent text={data} />;
   return (
     <div className="min-w-0">
       <SectionHeading as="h4" className="break-words">

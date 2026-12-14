@@ -1,5 +1,102 @@
 /* Unified HiFox-style workspace shell: floating rounded sidebar + main content panel + shared page styles. */
 
+.rk-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 12px 0 16px;
+  background: var(--sidebar);
+  color: var(--foreground);
+}
+
+.rk-topbar-left {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.rk-topbar-org {
+  max-width: 240px;
+}
+
+.rk-topbar-org-badge {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.rk-topbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.rk-topbar-search {
+  display: inline-flex;
+  width: min(320px, 42vw);
+  min-width: 140px;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: var(--card);
+  padding: 0 10px;
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgba(15, 17, 21, 0.03);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.rk-topbar-search:hover {
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+}
+
+.rk-topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.rk-topbar-user-avatar {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.rk-rail-status-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--success);
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+
 .rk-workspace-shell {
   display: flex;
   height: 100%;
@@ -11,9 +108,13 @@
   padding: 8px;
 }
 
+.rk-workspace-shell[data-topbar="true"] {
+  padding: 0;
+}
+
 .rk-workspace-sidebar {
   display: flex;
-  width: 240px;
+  width: 248px;
   flex-shrink: 0;
   flex-direction: column;
   border-radius: var(--radius);
@@ -23,13 +124,21 @@
   overflow: hidden;
 }
 
+.rk-workspace-shell[data-topbar="true"] .rk-workspace-sidebar {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
 .rk-workspace-sidebar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 12px 10px;
+  padding: 13px 12px 8px 14px;
   border-bottom: 1px solid var(--border);
+}
+
+.rk-workspace-shell[data-topbar="true"] .rk-workspace-sidebar-head {
+  border-bottom: none;
 }
 
 .rk-workspace-brand {
@@ -75,9 +184,155 @@
 }
 
 .rk-workspace-section + .rk-workspace-section {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  margin-top: 12px;
+}
+
+.rk-workspace-section-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  border-radius: calc(var(--radius) * 0.55);
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.rk-workspace-section-toggle:hover {
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  color: var(--foreground);
+}
+
+.rk-workspace-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.rk-workspace-chat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: calc(var(--radius) * 0.67);
+  padding: 6px 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--foreground);
+  transition: background-color 120ms ease;
+}
+
+.rk-workspace-chat-row:hover {
+  background: var(--accent);
+}
+
+.rk-workspace-more-link {
+  font-size: 0.75rem;
+  padding: 5px 10px;
+}
+
+.rk-workspace-space-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rk-workspace-space-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: calc(var(--radius) * 0.67);
+  padding: 3px 4px 3px 8px;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.rk-workspace-space-header:hover {
+  background: color-mix(in oklab, var(--muted) 75%, transparent);
+  color: var(--foreground);
+}
+
+.rk-workspace-space-header[data-active="true"] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.rk-workspace-space-trigger {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+.rk-workspace-space-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.rk-workspace-space-header:hover .rk-workspace-space-actions,
+.rk-workspace-space-header:focus-within .rk-workspace-space-actions,
+.rk-workspace-space-header[data-active="true"] .rk-workspace-space-actions {
+  opacity: 1;
+}
+
+.rk-workspace-icon-action {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.rk-workspace-icon-action:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.rk-workspace-space-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 10px;
+}
+
+.rk-workspace-task-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rk-workspace-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: 17px;
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+}
+
+.rk-workspace-nav-sublink {
+  padding: 5px 10px;
+  font-size: 0.8rem;
 }
 
 .rk-workspace-section-label {

@@ -38,6 +38,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { MarkdownEditorField } from "../../components/MarkdownContent";
 import { errorText } from "../../lib/query/user-error";
 import { SwitchField } from "./agents/SwitchField";
 
@@ -488,20 +489,25 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
 
             {tab === "instructions" ? (
               <section className="space-y-3 rounded-lg border bg-card/50 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-body-sm font-semibold">
-                    <Trans>系统指令 (System Prompt)</Trans>
-                  </p>
-                  <span className="text-caption text-muted-foreground">
-                    {t`${instructions.length} 字符`}
-                  </span>
-                </div>
-                <Textarea
+                <MarkdownEditorField
                   id={`${formId}-instructions`}
-                  className="min-h-64 font-mono text-caption"
+                  label={
+                    <span className="text-body-sm font-semibold">
+                      <Trans>系统指令 (System Prompt)</Trans>
+                    </span>
+                  }
+                  headerExtra={
+                    <span className="text-caption text-muted-foreground">
+                      {t`${instructions.length} 字符`}
+                    </span>
+                  }
                   value={instructions}
+                  onChange={setInstructions}
+                  defaultMode={instructions.trim() ? "preview" : "edit"}
+                  resetKey={bot.id}
+                  textareaClassName="min-h-64 font-mono text-caption"
+                  previewClassName="max-h-96 overflow-y-auto"
                   placeholder={t`定义该 Agent 的工作原则、输出格式、工具调用约束和协作规范...`}
-                  onChange={(event) => setInstructions(event.currentTarget.value)}
                 />
                 <Field>
                   <FieldLabel htmlFor={`${formId}-team-rules`}>

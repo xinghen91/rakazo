@@ -28,6 +28,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArchiveRestore, Compass, Plus, Settings2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { MarkdownContent, MarkdownSourceViewer } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
 import {
@@ -132,7 +133,7 @@ export function AgentProfile({
         </TabsList>
         <TabsContent value="profile" className="space-y-5">
           {bot.description ? (
-            <p className="whitespace-pre-wrap break-words text-body">{bot.description}</p>
+            <MarkdownContent text={bot.description} className="text-body" />
           ) : null}
           <SettingsGroup>
             <SettingsRow label={t`Owner`} control={owner} />
@@ -205,9 +206,9 @@ export function AgentProfile({
           </SettingsGroup>
           {bot.instructions ? (
             <Disclosure summary={t`Instructions`}>
-              <p className="mt-2 whitespace-pre-wrap break-words text-body-sm">
-                {bot.instructions}
-              </p>
+              <div className="mt-2">
+                <MarkdownSourceViewer text={bot.instructions} maxHeightClassName="max-h-[26rem]" />
+              </div>
             </Disclosure>
           ) : null}
           <LearningReferences bot={bot} />

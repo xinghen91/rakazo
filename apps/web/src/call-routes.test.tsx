@@ -23,6 +23,7 @@ vi.mock("@rakazo/ui-web", () => ({
   BotAvatar: () => null,
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
   defaultBotAvatarValue: () => "",
+  Spinner: () => null,
   Button: ({ children, ...props }: { children: ReactNode }) => (
     <button {...props}>{children}</button>
   ),
@@ -56,7 +57,9 @@ vi.mock("./lib/auth/auth", () => ({
   },
 }));
 vi.mock("./lib/bootstrap", () => ({
+  applyAccountCapabilities: () => undefined,
   getLabs: () => [],
+  peekInitialBootstrap: () => undefined,
   subscribeLabs: () => () => {},
 }));
 vi.mock("./lib/query/rpc", () => {

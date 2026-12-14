@@ -42,6 +42,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { IconTooltip } from "../../components/IconTooltip";
+import { MarkdownContent } from "../../components/MarkdownContent";
 import { Notice } from "../../components/Notice";
 import {
   addDaysLocal,
@@ -198,7 +199,9 @@ export function CalendarPage() {
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
+    <div
+      className={`flex h-full min-w-0 flex-col overflow-hidden text-foreground ${rail ? "bg-card" : "bg-background"}`}
+    >
       <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
         {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         <div className="flex min-w-fit flex-1 items-center gap-1">
@@ -664,7 +667,7 @@ function CalendarEntryDetailDialog({
               </div>
 
               {entry.notes ? (
-                <p className="whitespace-pre-wrap text-body text-foreground">{entry.notes}</p>
+                <MarkdownContent text={entry.notes} className="text-body" />
               ) : null}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2">

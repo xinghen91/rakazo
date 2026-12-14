@@ -74,6 +74,7 @@ import { createStoredPreference } from "../../lib/preferences/stored-preference"
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
+import { useAppRail } from "../shell/app-rail";
 import { useRedrawAtMidnight } from "../shell/chat/use-redraw-at-midnight";
 import {
   hasOpenDismissOverlay,
@@ -96,6 +97,7 @@ const NO_BOTS: Bot[] = [];
 export function ArtifactsPage() {
   const { artifactId } = useParams<{ artifactId?: string }>();
   const navigate = useNavigate();
+  const rail = useAppRail();
   const today = useRedrawAtMidnight();
   const { t } = useLingui();
   const [activeBotId, setActiveBotId] = useState<string | null>(null);
@@ -243,9 +245,11 @@ export function ArtifactsPage() {
   );
 
   return (
-    <div className="flex h-full min-w-0 flex-col bg-background text-foreground/90">
+    <div
+      className={`flex h-full min-w-0 flex-col text-foreground/90 ${rail ? "bg-card" : "bg-background"}`}
+    >
       <header className="app-drag flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
-        {desktopBridge() ? <WindowChrome /> : null}
+        {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         <div className="flex min-w-fit flex-1 items-center gap-1">
           <IconTooltip label={t`Back`}>
             <Link
@@ -254,7 +258,7 @@ export function ArtifactsPage() {
               className={buttonVariants({
                 variant: "ghost",
                 size: "icon",
-                className: "app-no-drag text-muted-foreground",
+                className: `app-no-drag text-muted-foreground ${rail ? "md:hidden" : ""}`,
               })}
             >
               <ChevronLeft />

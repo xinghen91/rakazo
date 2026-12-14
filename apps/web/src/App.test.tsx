@@ -45,6 +45,12 @@ vi.mock("./lib/calls/call-session", () => ({ syncCallIdentity: capability.syncCa
 vi.mock("./lib/preferences/remote-images-preference", () => ({
   remoteImagesPreference: { use: () => false },
 }));
+vi.mock("./lib/bootstrap", () => ({
+  applyAccountCapabilities: () => undefined,
+  getLabs: () => (capability.enabled ? ["board"] : []),
+  peekInitialBootstrap: () => undefined,
+  subscribeLabs: () => () => {},
+}));
 vi.mock("./lib/platform/performance", () => ({ markOnce: () => {}, markAfterPaint: () => {} }));
 vi.mock("./lib/query/rpc", () => ({
   rpc: { analytics: { screen: capability.screen } },
@@ -57,6 +63,10 @@ vi.mock("./pages/Shell", () => ({ ShellPage: () => <div>Shell</div> }));
 vi.mock("./components/call/CallLayout", async () => {
   const { Outlet } = await import("react-router-dom");
   return { CallLayout: () => <Outlet /> };
+});
+vi.mock("./pages/shell/app-rail", async () => {
+  const { Outlet } = await import("react-router-dom");
+  return { AppRailLayout: () => <Outlet /> };
 });
 vi.mock("./pages/space/WorkspaceShellLayout", async () => {
   const { Outlet } = await import("react-router-dom");
@@ -120,7 +130,10 @@ it("loads the board chunk only after bootstrap enables the route", async () => {
     </MemoryRouter>
   );
   try {
-    await act(async () => root.render(render()));
+    await act(async () => {
+      root.render(render());
+      await flush();
+    });
     expect(container.textContent).toBe("Shell");
     expect(capability.screen).toHaveBeenCalledExactlyOnceWith({ screen: "board", surface: "web" });
     expect(capability.boardLoaded).not.toHaveBeenCalled();
@@ -206,13 +219,14 @@ it.each(["throw", "reject"])(
     const container = document.createElement("div");
     const root = createRoot(container);
     try {
-      await act(async () =>
+      await act(async () => {
         root.render(
           <MemoryRouter initialEntries={["/app"]}>
             <App />
           </MemoryRouter>,
-        ),
-      );
+        );
+        await flush();
+      });
       expect(container.textContent).toBe("Shell");
     } finally {
       await act(async () => root.unmount());

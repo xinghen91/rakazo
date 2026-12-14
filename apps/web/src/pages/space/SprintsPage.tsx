@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { MarkdownContent } from "../../components/MarkdownContent";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
@@ -324,7 +325,10 @@ function SpaceSprints({
                     </Badge>
                   </div>
                   {activeSprint.description ? (
-                    <p className="text-body-sm text-muted-foreground">{activeSprint.description}</p>
+                    <MarkdownContent
+                      text={activeSprint.description}
+                      className="text-muted-foreground"
+                    />
                   ) : null}
                   <p className="text-caption text-muted-foreground">
                     {activeSprint.startsOn ?? "—"} ~ {activeSprint.endsOn ?? "—"}

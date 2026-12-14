@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { scrubMonitoringText } from "@rakazo/logging/monitoring";
 import { Button, Disclosure } from "@rakazo/ui-web";
 import { useState } from "react";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { Notice } from "../../../components/Notice";
 import { SettingsPageHeader } from "../../../components/settings/SettingsPageHeader";
 import { SettingsGroup, SettingsRow } from "../../../components/settings/SettingsRows";
@@ -217,7 +218,7 @@ export function CoordinationReview({ onBack, ...props }: ExecutionProps & { onBa
           </p>
         )
       ) : null}
-      <p className="whitespace-pre-wrap text-body">{scrubMonitoringText(plan.summary)}</p>
+      <MarkdownContent text={scrubMonitoringText(plan.summary)} className="text-body" />
       {plan.questions?.length ? (
         <Notice tone="warning">
           <span className="mr-2 text-muted-foreground">

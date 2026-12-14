@@ -34,6 +34,7 @@ import {
 import type { RefObject } from "react";
 import { useEffect, useState } from "react";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { MarkdownContent } from "../../../components/MarkdownContent";
 import { useSave } from "../../../lib/query/query";
 import { EmailBodyFrame } from "./EmailBodyFrame";
 
@@ -263,7 +264,13 @@ export function ThreadViewer({
                 {formatMailTimestamp(message.receivedAt)}
               </span>
             </div>
-            <EmailBodyFrame text={message.text} title={message.subject || t`Email message`} />
+            {/<(?:html|body|table|div|p|br|a|img|style)\b/i.test(message.text) ? (
+              <EmailBodyFrame text={message.text} title={message.subject || t`Email message`} />
+            ) : (
+              <div className="rounded-lg bg-muted/15 px-4 py-3">
+                <MarkdownContent text={message.text} className="text-body" />
+              </div>
+            )}
             {message.attachments.length > 0 ? (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {message.attachments.map((file, idx) => (

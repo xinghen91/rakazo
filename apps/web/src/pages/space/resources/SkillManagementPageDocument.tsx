@@ -19,6 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, FilePlus, PenLine, Trash2, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { MarkdownContent, MarkdownSourceViewer } from "../../../components/MarkdownContent";
 import { AvailabilityControl } from "../../../components/integrations/space-availability";
 import { Notice } from "../../../components/Notice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
@@ -429,7 +430,7 @@ export function SkillDocumentDialog({
         </FieldGroup>
       ) : (
         <div className="space-y-5">
-          <p className="whitespace-pre-wrap break-words text-body">{skill.description}</p>
+          <MarkdownContent text={skill.description} className="text-body" />
           <div className="flex flex-wrap items-center gap-2 text-label text-muted-foreground">
             {skill.organization ? <Trans>组织共享</Trans> : null}
             {skill.readOnly ? <Trans>只读</Trans> : null}
@@ -471,15 +472,11 @@ export function SkillDocumentDialog({
               </Button>
             ) : null}
           </div>
-          <div className="space-y-2">
-            <SectionHeading variant="label">SKILL.md</SectionHeading>
-            <pre
-              className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-4 font-mono text-body-sm"
-              dir="auto"
-            >
-              {skill.content}
-            </pre>
-          </div>
+          <MarkdownSourceViewer
+            title={<SectionHeading variant="label">SKILL.md</SectionHeading>}
+            text={skill.content}
+            maxHeightClassName="max-h-[28rem]"
+          />
           {files?.length ? (
             <div>
               <SectionHeading variant="label">
