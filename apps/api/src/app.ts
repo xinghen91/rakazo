@@ -563,6 +563,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       events,
       onTicketChange: ticketChanges,
       email: botEmail,
+      notificationEmail: email ?? botEmail,
       // Single-process mode answers the job here; otherwise the worker does.
       lifecycleEmail:
         email && lifecycleEmailKinds.length > 0

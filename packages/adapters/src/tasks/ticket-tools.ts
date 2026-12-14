@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { JobPublisher } from "@rakazo/adapter-kit";
+import type { JobPublisher, TransactionalEmailProvider } from "@rakazo/adapter-kit";
 import type { LabFeature, TicketStatus } from "@rakazo/contracts";
 import {
   CommentTicketInput,
@@ -10,7 +10,7 @@ import {
   UpdateTicketInput,
 } from "@rakazo/contracts";
 import { ClientError, sliceWellFormed } from "@rakazo/core";
-import type { Prisma, PrismaClient, RunLease } from "@rakazo/db";
+import type { Prisma, PrismaClient, RunLease, ThreadEvents } from "@rakazo/db";
 import {
   allocateTicketNumber,
   assertRunCanWriteHistory,
@@ -28,6 +28,10 @@ import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { TOOL_RESULT_TEXT_LIMIT } from "../runtime/pi/pi-runtime-limits.js";
 import type { TicketChangeNotifier } from "./ticket-changes.js";
 import {
+  classifyTicketStatusEmailKind,
+  notifyTicketLifecycleEmail,
+} from "./ticket-email-notifications.js";
+import {
   cancelPendingTicketRuns,
   canDispatchTicket,
   lockTicket,
@@ -39,6 +43,11 @@ import { wakeTicketCrewLeader } from "./ticket-wake.js";
 type TicketToolDeps = {
   prisma: PrismaClient;
   jobs?: JobPublisher;
+  email?: TransactionalEmailProvider;
+  notificationEmail?: TransactionalEmailProvider;
+  inboundEmailDomain?: string;
+  events?: Partial<Pick<ThreadEvents, "publishSpaceChange">>;
+  publicUrl?: string;
   deploymentLabs?: readonly LabFeature[];
   onTicketChange?: TicketChangeNotifier;
   onTicketEvent?: (event: {
@@ -443,6 +452,16 @@ export async function createTicket(
     assigneeGroupId: row.assigneeGroupId,
     wakeAssignee: result.wake && !prepared,
   });
+  if (row.assigneeBotId || row.assigneeGroupId || row.assigneeUserId) {
+    await notifyTicketLifecycleEmail(deps, {
+      spaceId: input.spaceId,
+      ticketId: row.id,
+      kind: "assigned",
+      eventId: `create:${row.id}`,
+      actorBotId: input.botId ?? null,
+      summary: "新任务已创建并完成指派",
+    });
+  }
   return { ticket: toTicketDto(row, board.ticketPrefix) };
 }
 
@@ -624,7 +643,7 @@ export async function updateTicket(
       data.expectedLeaderBotId,
       wake && leader !== input.botId,
     );
-    return { row, events, wake, leader, prepared };
+    return { row, events, wake, leader, prepared, previousStatus: current.status };
   });
   if (!result) return { error: "Ticket not found." };
   if (result.error !== undefined) return { error: result.error };
@@ -649,6 +668,38 @@ export async function updateTicket(
   });
   const ticket = toTicketDto(result.row, board.ticketPrefix);
   for (const event of result.events) await deps.onTicketEvent?.({ ticket, ...event });
+  for (const event of result.events) {
+    if (
+      event.kind === "assignee_changed" &&
+      (result.row.assigneeBotId || result.row.assigneeGroupId || result.row.assigneeUserId)
+    ) {
+      await notifyTicketLifecycleEmail(deps, {
+        spaceId: input.spaceId,
+        ticketId: result.row.id,
+        kind: "assigned",
+        eventId: event.eventId,
+        actorBotId: input.botId ?? null,
+        summary: "任务指派人或执行小队已更新",
+      });
+    } else if (event.kind === "status_changed") {
+      const emailKind = classifyTicketStatusEmailKind({
+        status: result.row.status,
+        category: result.row.statusRow?.category,
+        stageKey: result.row.stageKey,
+      });
+      if (emailKind) {
+        await notifyTicketLifecycleEmail(deps, {
+          spaceId: input.spaceId,
+          ticketId: result.row.id,
+          kind: emailKind,
+          eventId: event.eventId,
+          actorBotId: input.botId ?? null,
+          fromStatus: result.previousStatus,
+          toStatus: result.row.status,
+        });
+      }
+    }
+  }
   return { ticket };
 }
 

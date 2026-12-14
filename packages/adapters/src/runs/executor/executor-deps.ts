@@ -85,6 +85,10 @@ export interface ExecutorDeps {
   inboundEmailDomain?: string;
   /** Sends a bot's email from its own address; absent when this server sends no email. */
   email?: TransactionalEmailProvider;
+  /** Sends system/task lifecycle notification emails to owners and assignees. */
+  notificationEmail?: TransactionalEmailProvider;
+  /** Web app origin used to link back to tasks in notification emails. */
+  publicUrl?: string;
   phoneCallCooldownMinutes?: number;
   phoneCallRingSeconds?: number;
   /** Messaging surface; absent means zero identity queries and no chat prompts. */

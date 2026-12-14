@@ -1,16 +1,35 @@
 import type { PrismaClient } from "@rakazo/db";
 import { notifyTicketInbox, recordTicketEvent, ticketForRunThread } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import {
+  notifyTicketLifecycleEmail,
+  type TicketEmailNotificationDeps,
+} from "../../tasks/ticket-email-notifications.js";
+
+function resolveEmailDeps(
+  depsOrPrisma: PrismaClient | TicketEmailNotificationDeps,
+): TicketEmailNotificationDeps {
+  if ("prisma" in depsOrPrisma && depsOrPrisma.prisma) {
+    return depsOrPrisma;
+  }
+  return { prisma: depsOrPrisma as PrismaClient };
+}
 
 /**
  * Runs whose thread is a ticket's conversation leave a line in that ticket's timeline,
  * so the ticket shows when its executor started and how the attempt ended.
  */
 export async function recordRunTicketEvent(
-  prisma: PrismaClient,
+  depsOrPrisma: PrismaClient | TicketEmailNotificationDeps,
   run: { id: string; spaceId: string; threadId: string; botId: string },
-  outcome: { kind: "run_started" | "run_failed" | "run_completed"; error?: string },
+  outcome: {
+    kind: "run_started" | "run_failed" | "run_completed";
+    error?: string;
+    summary?: string;
+  },
 ) {
+  const emailDeps = resolveEmailDeps(depsOrPrisma);
+  const { prisma } = emailDeps;
   try {
     const ticket = await ticketForRunThread(prisma, run.threadId, run.spaceId);
     if (!ticket) return;
@@ -35,6 +54,36 @@ export async function recordRunTicketEvent(
         });
       }
     });
+    if (outcome.kind === "run_started") {
+      await notifyTicketLifecycleEmail(emailDeps, {
+        spaceId: ticket.spaceId,
+        ticketId: ticket.ticketId,
+        kind: "started",
+        eventId: `run:${run.id}`,
+        actorBotId: run.botId,
+        summary: "执行智能体已正式开工运行该任务",
+      });
+    } else if (outcome.kind === "run_completed") {
+      await notifyTicketLifecycleEmail(emailDeps, {
+        spaceId: ticket.spaceId,
+        ticketId: ticket.ticketId,
+        kind: "completed",
+        eventId: `run-completed:${run.id}`,
+        actorBotId: run.botId,
+        summary: "执行智能体已完成该任务运行",
+        detail: outcome.summary?.trim() || undefined,
+      });
+    } else if (outcome.kind === "run_failed") {
+      await notifyTicketLifecycleEmail(emailDeps, {
+        spaceId: ticket.spaceId,
+        ticketId: ticket.ticketId,
+        kind: "issue",
+        eventId: `run-failed:${run.id}`,
+        actorBotId: run.botId,
+        summary: "执行智能体在任务运行中出现异常",
+        detail: outcome.error?.trim() || "运行失败，请查看运行日志排查原因。",
+      });
+    }
   } catch (error) {
     // Timeline history is a record of the run, never a reason to fail or retry the run itself.
     getLogger().error("ticket run event", error);

@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { JobPublisher } from "@rakazo/adapter-kit";
+import type { JobPublisher, TransactionalEmailProvider } from "@rakazo/adapter-kit";
 import { ACTIVE_RUN_STATUSES, ClientError } from "@rakazo/core";
-import type { PrismaClient } from "@rakazo/db";
+import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { recordTicketEvent } from "@rakazo/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { ticketWakePrompt } from "../runs/wakeups/wakes.prompt.js";
+import { notifyTicketLifecycleEmail } from "./ticket-email-notifications.js";
 
 import {
   canDispatchTicket,
@@ -20,7 +21,15 @@ import {
  * assignee as they were. A crew is asked through its leader, who splits the work.
  */
 export async function summonTicket(
-  deps: { prisma: PrismaClient; jobs: JobPublisher },
+  deps: {
+    prisma: PrismaClient;
+    jobs: JobPublisher;
+    email?: TransactionalEmailProvider;
+    notificationEmail?: TransactionalEmailProvider;
+    inboundEmailDomain?: string;
+    events?: Partial<Pick<ThreadEvents, "publishSpaceChange">>;
+    publicUrl?: string;
+  },
   input: {
     spaceId: string;
     userId: string;
@@ -105,6 +114,17 @@ export async function summonTicket(
     });
     return { run, created: true };
   });
-  if (created) await wakeRun(deps.jobs, run.runId);
+  if (created) {
+    await wakeRun(deps.jobs, run.runId);
+    await notifyTicketLifecycleEmail(deps, {
+      spaceId: input.spaceId,
+      ticketId: input.ticketId,
+      kind: "started",
+      eventId: `run:${run.runId}`,
+      actorBotId: run.botId,
+      summary: "已召唤执行智能体/小队开工执行任务",
+      detail: input.message?.trim() || undefined,
+    });
+  }
   return run;
 }

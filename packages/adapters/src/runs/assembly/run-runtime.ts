@@ -296,6 +296,7 @@ type SetByRunRuntime =
   | "phoneCallRingSeconds"
   | "phoneCallCooldownMinutes"
   | "inboundEmailDomain"
+  | "publicUrl"
   | "maxUploadSizeBytes"
   | "maxAttachmentsPerMessage"
   | "messaging"
@@ -398,6 +399,7 @@ export function createRunRuntime(
     phoneCallRingSeconds: env.phoneCallRingSeconds,
     phoneCallCooldownMinutes: env.phoneCallCooldownMinutes,
     inboundEmailDomain: env.inboundEmailDomain,
+    publicUrl: env.webOrigin,
     messaging: messaging
       ? {
           ...createMessagingContextLoader(deps.prisma),

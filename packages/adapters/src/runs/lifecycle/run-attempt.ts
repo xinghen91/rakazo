@@ -113,7 +113,7 @@ export async function claimRunAttempt(deps: ExecutorDeps, run: ContinuableRun, w
   if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
   const claimed = await claimRun(deps, run, workerId);
   if (!claimed) return;
-  await recordRunTicketEvent(deps.prisma, run, { kind: "run_started" });
+  await recordRunTicketEvent(deps, run, { kind: "run_started" });
   const claim = { run, runId: run.id, workerId, ...claimed, takeover };
   let started: Awaited<ReturnType<typeof startClaimedAttempt>>;
   let setupFailure: { error: unknown } | undefined;

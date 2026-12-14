@@ -702,7 +702,14 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
       ),
       summon: boardEnabled.tickets.summon.handler(async ({ context, input }) => {
         const value = await runSummonTicket(
-          { prisma: deps.prisma, jobs: deps.jobs },
+          {
+            prisma: deps.prisma,
+            jobs: deps.jobs,
+            email: deps.email,
+            inboundEmailDomain: deps.env?.inboundEmailDomain,
+            events: deps.events,
+            publicUrl: deps.env?.webOrigin,
+          },
           {
             spaceId: context.actor.spaceId,
             userId: context.actor.userId,

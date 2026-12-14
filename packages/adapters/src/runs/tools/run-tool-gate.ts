@@ -27,7 +27,7 @@ import {
 import { normalizedHttpUrl, urlSite } from "@rakazo/core/egress";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma } from "@rakazo/db";
-import { readJsonColumn, runSecretKind } from "@rakazo/db";
+import { readJsonColumn, runSecretKind, ticketForRunThread } from "@rakazo/db";
 import { z } from "zod";
 import type { ApprovalCardOptions } from "../../approvals/approval-ask.js";
 import {
@@ -81,6 +81,7 @@ import {
 } from "../lifecycle/run-effects.js";
 import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lifecycle.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
+import { notifyTicketLifecycleEmail } from "../../tasks/ticket-email-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { refusal } from "../turn/tool-refusal.js";
 import { auditToolCall } from "./run-tool-audit.js";
@@ -969,5 +970,18 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
     botId: bot.id,
     threadId: thread.id,
   });
+  const ticket = await ticketForRunThread(deps.prisma, thread.id, run.spaceId).catch(() => null);
+  if (ticket) {
+    const actionLabel = approvalActionName(name, args, card.batch, ctx.secrets);
+    await notifyTicketLifecycleEmail(deps, {
+      spaceId: ticket.spaceId,
+      ticketId: ticket.ticketId,
+      kind: "issue",
+      eventId: `approval:${applied!.effect.id}`,
+      actorBotId: bot.id,
+      summary: "任务执行已暂停，需要人工审批工具权限后继续",
+      detail: `待审批操作：${actionLabel}`,
+    });
+  }
   return pauseForApproval(ctx);
 }

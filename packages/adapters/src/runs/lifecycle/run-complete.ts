@@ -204,7 +204,10 @@ export async function completeRun(ctx: RunContext) {
   });
   if (!completed) return;
   ctx.stopHeartbeatAfterCompletion();
-  await recordRunTicketEvent(deps.prisma, run, { kind: "run_completed" });
+  await recordRunTicketEvent(deps, run, {
+    kind: "run_completed",
+    summary: text ? text.trim().slice(0, 600) : undefined,
+  });
   if (run.trigger === "routine" && run.routineId) {
     await clearRoutineBackoff(deps, { routineId: run.routineId, userId: run.userId });
     await deleteSpentRoutine(deps, {

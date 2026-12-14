@@ -173,7 +173,7 @@ export async function failRun(
     ...(partialReply.length > 0 ? { partialReply } : {}),
   });
   if (!failed) return;
-  await recordRunTicketEvent(deps.prisma, run, { kind: "run_failed", error: message });
+  await recordRunTicketEvent(deps, run, { kind: "run_failed", error: message });
   const active = model.active;
   const fallback = parseModelFallbackFailure(message);
   const activeFailure = fallback?.backups.findLast(

@@ -761,6 +761,10 @@ export function createRouterContext(deps: RouterDeps) {
   const ticketDeps = {
     prisma: deps.prisma,
     onTicketChange: deps.ticketChanges,
+    email: deps.email,
+    inboundEmailDomain: deps.env?.inboundEmailDomain,
+    events: deps.events,
+    publicUrl: deps.env?.webOrigin,
   };
 
   return {
