@@ -183,12 +183,12 @@ function CrewEditor({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="max-h-[90dvh] w-[min(96vw,44rem)] max-w-none overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] w-[min(96vw,44rem)] max-w-none overflow-y-auto sm:max-w-none">
         <DialogHeader>
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-            <DialogTitle className="flex items-center gap-2">
-              <Users className="size-4 text-primary" />
-              <span>{t`小队设置：${group.name}`}</span>
+            <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2">
+              <Users className="size-4 shrink-0 text-primary" />
+              <span className="min-w-0 break-words">{t`小队设置：${group.name}`}</span>
             </DialogTitle>
             {!busy ? (
               <Link

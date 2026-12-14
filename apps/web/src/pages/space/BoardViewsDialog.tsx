@@ -62,7 +62,7 @@ export function BoardViewsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             <Trans>Saved views</Trans>
@@ -71,7 +71,7 @@ export function BoardViewsDialog({
         {views.isPending ? <Spinner /> : null}
         {views.error ? <Notice tone="error">{errorText(views.error)}</Notice> : null}
         {views.data?.length ? (
-          <div>
+          <div className="min-w-0">
             {shared.data?.views.length ? (
               <SectionHeading className="mb-1">
                 <Trans>Personal views</Trans>
@@ -86,7 +86,7 @@ export function BoardViewsDialog({
           </div>
         ) : null}
         {shared.data?.views.length ? (
-          <div>
+          <div className="min-w-0">
             <SectionHeading className="mb-1">
               <Trans>Shared views</Trans>
             </SectionHeading>
@@ -99,7 +99,7 @@ export function BoardViewsDialog({
           </div>
         ) : null}
         <form
-          className="space-y-4"
+          className="min-w-0 space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (name.trim() && !busy && candidates) {
@@ -160,19 +160,21 @@ function ViewList({
 }) {
   const { t } = useLingui();
   return (
-    <ul className="max-h-48 space-y-1 overflow-y-auto">
+    <ul className="max-h-48 min-w-0 space-y-1 overflow-y-auto">
       {views.map((view) => (
-        <li className="flex items-center justify-between gap-2" key={view.id}>
+        <li className="flex min-w-0 items-center justify-between gap-2" key={view.id}>
           <Button
-            className="min-w-0 truncate"
+            className="min-w-0 flex-1 justify-start text-left"
             variant="link"
             disabled={busy}
             onClick={() => onApply(view.filters)}
+            title={view.name}
           >
-            {view.name}
+            <span className="truncate">{view.name}</span>
           </Button>
           {onRemove ? (
             <Button
+              className="shrink-0"
               variant="ghost"
               disabled={busy}
               aria-label={t`Remove view ${view.name}`}

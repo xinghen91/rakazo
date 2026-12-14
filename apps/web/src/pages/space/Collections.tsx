@@ -362,7 +362,7 @@ export function CollectionsPage() {
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="mx-auto grid max-w-4xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {collections.map((collection) => (
                 <Link
                   key={collection.id}
@@ -370,7 +370,7 @@ export function CollectionsPage() {
                   className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/50"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="truncate text-body font-medium text-foreground">
+                    <span className="line-clamp-2 min-w-0 text-body font-medium leading-snug text-foreground">
                       {collection.name}
                     </span>
                     {collection.pinned ? (

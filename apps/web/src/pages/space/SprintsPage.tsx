@@ -250,7 +250,7 @@ function SpaceSprints({
       ) : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 divide-y lg:grid-cols-[340px_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-        <aside className="min-h-0 overflow-y-auto p-3">
+        <aside className="max-h-52 min-h-0 overflow-y-auto p-3 lg:max-h-none">
           {plansQuery.isPending ? (
             <div className="flex justify-center py-8">
               <Spinner />
@@ -438,7 +438,7 @@ function SpaceSprints({
 
       {canWrite && draft ? (
         <Dialog open onOpenChange={(open) => !open && !save.pending && setDraft(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>
                 {draft.id ? <Trans>编辑迭代</Trans> : <Trans>新建迭代</Trans>}

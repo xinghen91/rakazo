@@ -88,8 +88,32 @@ export function BoardPage() {
   const stageKey = workflowId ? (params.get("stage") ?? undefined) : undefined;
   const rawField = workflowId ? params.get("field") : null;
   const field = parseFieldFilter(rawField);
+  const groupParam = params.get("group") || undefined;
   const query = (params.get("q") ?? "").slice(0, 200);
   const [searchDraft, setSearchDraft] = useState<string | null>(null);
+  const workflowSettings = useQuery(queries.boards.workflows.queryOptions());
+  const workflows = workflowSettings.data?.workflows ?? [];
+  const chosen = workflows.find((item) => item.id === workflowId);
+  const groupWorkflow =
+    chosen ??
+    (groupParam
+      ? workflows.find((wf) =>
+          wf.fields.some((item) => item.key === groupParam && item.kind === "select" && item.options?.length),
+        )
+      : undefined) ??
+    workflows.find((wf) => wf.isDefault) ??
+    workflows[0];
+  const groupableFields =
+    groupWorkflow?.fields.filter((item) => item.kind === "select" && item.options?.length) ?? [];
+  const groupByField = !table && groupParam
+    ? groupableFields.find((item) => item.key === groupParam)
+    : undefined;
+  const effectiveWorkflowId = workflowId ?? (groupByField ? groupWorkflow?.id : undefined);
+  const queryColumns: BoardTableColumn[] | undefined = (() => {
+    if (table && customColumns) return columns;
+    if (groupByField) return [`field:${groupByField.key}` as BoardTableColumn];
+    return undefined;
+  })();
   const listInput: ListTicketsInput = {
     ...(scope === "board" ? {} : { scope }),
     ...(mine || unassigned ? { assignee: ownerFilter } : {}),
@@ -97,10 +121,10 @@ export function BoardPage() {
     ...(query ? { q: query } : {}),
     ...(projectId ? { projectId } : {}),
     ...(sprintId ? { sprintId } : {}),
-    ...(workflowId ? { workflowId } : {}),
+    ...(effectiveWorkflowId ? { workflowId: effectiveWorkflowId } : {}),
     ...(stageKey ? { stageKey } : {}),
     ...(field ? { field } : {}),
-    ...(table && customColumns ? { columns } : {}),
+    ...(queryColumns ? { columns: queryColumns } : {}),
   };
   const ticketsOptions = queries.tickets.list.queryOptions({ input: listInput });
   const ticketsQuery = useQuery({ ...ticketsOptions, refetchOnWindowFocus: "always" });
@@ -119,9 +143,6 @@ export function BoardPage() {
   const [showPlanning, setShowPlanning] = useState(false);
   const [showViews, setShowViews] = useState(false);
   const [showWorkflowSettings, setShowWorkflowSettings] = useState(false);
-  const workflowSettings = useQuery(queries.boards.workflows.queryOptions());
-  const workflows = workflowSettings.data?.workflows ?? [];
-  const chosen = workflows.find((item) => item.id === workflowId);
   const [fieldKey, setFieldKey] = useState<string | null>(null);
   const [fieldDraft, setFieldDraft] = useState<TicketFieldValue | undefined>();
   const chosenField = chosen?.fields.find(({ key }) => key === (fieldKey ?? field?.key));
@@ -421,6 +442,31 @@ export function BoardPage() {
             }}
           />
         ) : null}
+        {!table && groupableFields.length > 0 ? (
+          <OptionSelect
+            aria-label={t`看板分组方式`}
+            className="app-no-drag w-auto max-w-full"
+            value={groupByField?.key ?? ""}
+            options={[
+              { value: "", label: t`按状态 / 阶段分列` },
+              ...groupableFields.map(({ key, name }) => ({
+                value: key,
+                label: t`按 ${name} 分列`,
+              })),
+            ]}
+            onValueChange={(key) => {
+              const next = new URLSearchParams(params);
+              if (key) {
+                next.set("group", key);
+                if (!next.get("type") && groupWorkflow) next.set("type", groupWorkflow.id);
+              } else {
+                next.delete("group");
+              }
+              setSelectedId(null);
+              setParams(next, { replace: true });
+            }}
+          />
+        ) : null}
         {workflowSettings.data?.workflows.length ? (
           <>
             <OptionSelect
@@ -440,6 +486,7 @@ export function BoardPage() {
                 else next.delete("type");
                 next.delete("stage");
                 next.delete("field");
+                if (!id) next.delete("group");
                 if (customColumns)
                   replaceColumns(
                     next,
@@ -544,6 +591,7 @@ export function BoardPage() {
             groups={groups}
             workflow={chosen}
             workflows={workflows}
+            groupByField={groupByField}
             onOpen={setSelectedId}
             openOnly={scope === "open"}
             changing={change.pending}
@@ -592,7 +640,12 @@ export function BoardPage() {
       {showImport ? <ImportTicketsDialog onClose={() => setShowImport(false)} /> : null}
       {showViews ? (
         <BoardViewsDialog
-          filters={{ ...listInput, layout: view, ...(customColumns ? { columns } : {}) }}
+          filters={{
+            ...listInput,
+            layout: view,
+            ...(table && customColumns ? { columns } : {}),
+            ...(groupByField ? { groupByField: groupByField.key } : {}),
+          }}
           onClose={() => setShowViews(false)}
           onApply={({
             layout,
@@ -606,6 +659,7 @@ export function BoardPage() {
             stageKey,
             field,
             columns,
+            groupByField: nextGroupByField,
           }) => {
             const next = new URLSearchParams();
             if (scope && scope !== "board") next.set("tickets", scope);
@@ -615,6 +669,7 @@ export function BoardPage() {
             if (workflowId) next.set("type", workflowId);
             if (stageKey) next.set("stage", stageKey);
             if (field) next.set("field", JSON.stringify(field));
+            if (nextGroupByField && layout !== "table") next.set("group", nextGroupByField);
             replaceColumns(next, columns);
             setFieldKey(null);
             setFieldDraft(undefined);

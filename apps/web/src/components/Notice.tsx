@@ -39,7 +39,7 @@ export function Notice({
       className={`flex gap-2.5 rounded-lg border px-3 py-2.5 text-body-sm ${box} ${className}`}
     >
       <Icon aria-hidden className={`mt-px size-4 shrink-0 ${icon}`} strokeWidth={1.75} />
-      <p className="min-w-0 break-words">{children}</p>
+      <div className="min-w-0 break-words">{children}</div>
     </div>
   );
 }

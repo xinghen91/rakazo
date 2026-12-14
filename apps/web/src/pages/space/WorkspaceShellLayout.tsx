@@ -11,15 +11,17 @@ import {
   Inbox,
   Layers,
   LayoutGrid,
+  Menu,
   Plus,
   Settings2,
   Sliders,
   Store,
   Users,
   Wrench,
+  X,
   Zap,
 } from "lucide-react";
-import { useReducer, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
@@ -55,6 +57,10 @@ export function WorkspaceShellLayout() {
   const activeSpace =
     spaces.find((space) => space.id === activeSpaceId) ?? spacesQuery.data?.current;
   const unreadCount = inboxStats.data?.unread ?? 0;
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname, activeSpaceId]);
   const [outletSpace, setOutletSpace] = useState(() => ({
     spaceId: activeSpaceId,
     epoch: 0,
@@ -107,8 +113,21 @@ export function WorkspaceShellLayout() {
 
   return (
     <div className="rk-workspace-shell" data-testid="workspace-shell">
-      <aside className="rk-workspace-sidebar app-drag">
+      <aside
+        className="rk-workspace-sidebar app-drag"
+        data-mobile-open={mobileMenuOpen || undefined}
+      >
         <div className="rk-workspace-sidebar-head">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="rk-workspace-mobile-toggle app-no-drag shrink-0"
+            aria-label={mobileMenuOpen ? t`收起工作空间导航` : t`展开工作空间导航`}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+          </Button>
           <div className="rk-workspace-brand">
             <span className="rk-workspace-brand-mark">R</span>
             <span className="truncate text-body-sm font-semibold">

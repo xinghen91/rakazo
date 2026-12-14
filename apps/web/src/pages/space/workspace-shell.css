@@ -35,8 +35,13 @@
 .rk-workspace-brand {
   display: flex;
   min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 8px;
+}
+
+.rk-workspace-mobile-toggle {
+  display: none;
 }
 
 .rk-workspace-brand-mark {
@@ -353,6 +358,24 @@
 
   .rk-workspace-sidebar {
     width: 100%;
-    max-height: 36vh;
+    max-height: none;
+  }
+
+  .rk-workspace-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .rk-workspace-sidebar:not([data-mobile-open="true"]) .rk-workspace-sidebar-head {
+    border-bottom: none;
+    padding: 8px 10px;
+  }
+
+  .rk-workspace-sidebar:not([data-mobile-open="true"]) .rk-workspace-nav,
+  .rk-workspace-sidebar:not([data-mobile-open="true"]) .rk-workspace-sidebar-footer {
+    display: none;
+  }
+
+  .rk-workspace-sidebar[data-mobile-open="true"] .rk-workspace-nav {
+    max-height: 45vh;
   }
 }

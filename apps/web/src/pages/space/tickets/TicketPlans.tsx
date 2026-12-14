@@ -107,7 +107,7 @@ function SpacePlanning({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !save.pending && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             <Trans>Projects and sprints</Trans>
@@ -398,7 +398,7 @@ export function TicketPlanFields({ ticket }: { ticket: Ticket }) {
   if (plans.error) return <Notice tone="error">{errorText(plans.error)}</Notice>;
   const selection = sprintSelection(availability, plans.data, ticket.sprintId, ticket.sprintId);
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-3">
       <Field>
         <FieldLabel htmlFor={`${formId}-project`}>
           <Trans>Project</Trans>

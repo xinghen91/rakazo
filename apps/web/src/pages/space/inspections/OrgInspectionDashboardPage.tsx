@@ -418,9 +418,10 @@ function InspectionBoard({
   };
 
   return (
-    <div className="rk-scroll flex h-full min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
-      <header className="flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-2">
+    <div className="rk-scroll flex h-full min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-6">
+      <header className="flex flex-col gap-3 border-b border-border pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <SectionHeading as="h1" variant="heading">
               <Trans>组织巡检与经营看板</Trans>
@@ -456,11 +457,26 @@ function InspectionBoard({
               空间：{activeSpace.name}，覆盖口径校验、核心经营指标快照、明细穿透证据与风险闭环复核
             </Trans>
           </p>
+          </div>
+          <Button
+            size="sm"
+            className="shrink-0"
+            disabled={runInspection.pending}
+            onClick={() =>
+              runInspection.run({
+                useSyntheticDemo: true,
+                source: preset.source,
+              })
+            }
+          >
+            <Play className="size-3.5" />
+            {runInspection.pending ? <Trans>巡检运行中…</Trans> : <Trans>一键运行巡检</Trans>}
+          </Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {canSwitchSpace ? (
-            <div className="w-40">
+            <div className="w-48 max-w-full">
               <OptionSelect
                 aria-label={t`切换空间`}
                 value={activeSpace.id}
@@ -470,7 +486,7 @@ function InspectionBoard({
               />
             </div>
           ) : null}
-          <div className="w-36">
+          <div className="w-32 max-w-full">
             <OptionSelect
               aria-label={t`选择行业视角`}
               value={industryKey}
@@ -480,7 +496,7 @@ function InspectionBoard({
             />
           </div>
           {snapshots.length > 0 ? (
-            <div className="w-64">
+            <div className="w-72 max-w-full">
               <OptionSelect
                 aria-label={t`选择历史快照版本`}
                 value={activeSnapshot?.id ?? null}
@@ -494,19 +510,6 @@ function InspectionBoard({
               />
             </div>
           ) : null}
-          <Button
-            size="sm"
-            disabled={runInspection.pending}
-            onClick={() =>
-              runInspection.run({
-                useSyntheticDemo: true,
-                source: preset.source,
-              })
-            }
-          >
-            <Play className="size-3.5" />
-            {runInspection.pending ? <Trans>巡检运行中…</Trans> : <Trans>一键运行巡检</Trans>}
-          </Button>
         </div>
       </header>
 

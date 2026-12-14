@@ -641,13 +641,20 @@ function SessionApp() {
                         <Route path="/app/documents" element={<DocumentLibraryPage />} />
                       </Route>
                     </Route>
-                  ) : null}
+                  ) : (
+                    <Route path="/app/inbox" element={<PageLoading />} />
+                  )}
                   {collectionsEnabled ? (
                     <Route element={<CallLayout />}>
                       <Route path="/app/collections" element={<CollectionsPage />} />
                       <Route path="/app/collections/:collectionId" element={<CollectionsPage />} />
                     </Route>
-                  ) : null}
+                  ) : (
+                    <>
+                      <Route path="/app/collections" element={<PageLoading />} />
+                      <Route path="/app/collections/:collectionId" element={<PageLoading />} />
+                    </>
+                  )}
                 </Route>
                 <Route element={<CallLayout />}>
                   <Route path="/onboarding/:step?" element={<OnboardingPage />} />

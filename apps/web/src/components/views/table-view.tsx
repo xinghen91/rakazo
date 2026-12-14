@@ -50,20 +50,23 @@ export function CollectionTableView({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <Table className="text-start">
+    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <Table className="min-w-max text-start">
         <TableHeader>
           <TableRow className="border-border text-label text-muted-foreground hover:bg-transparent">
-            <TableHead className="px-4 py-2.5 text-start text-muted-foreground">
+            <TableHead className="min-w-28 px-4 py-2.5 text-start whitespace-nowrap text-muted-foreground">
               {primaryField?.name ?? t`Title`}
             </TableHead>
             {secondaryFields.map((field) => (
-              <TableHead key={field.id} className="px-4 py-2.5 text-start text-muted-foreground">
+              <TableHead
+                key={field.id}
+                className="min-w-28 px-4 py-2.5 text-start whitespace-nowrap text-muted-foreground"
+              >
                 {field.name}
               </TableHead>
             ))}
             {hasDatedRecords ? (
-              <TableHead className="px-4 py-2.5 text-start text-muted-foreground">
+              <TableHead className="min-w-24 px-4 py-2.5 text-start whitespace-nowrap text-muted-foreground">
                 <Trans>Date</Trans>
               </TableHead>
             ) : null}
@@ -78,17 +81,24 @@ export function CollectionTableView({
                 onClick={() => onSelectRecord(record)}
                 className="cursor-pointer border-border hover:bg-accent/50"
               >
-                <TableCell className="max-w-xs truncate px-4 py-2.5 font-medium text-foreground">
+                <TableCell
+                  title={title}
+                  className="max-w-64 truncate px-4 py-2.5 font-medium text-foreground"
+                >
                   {title}
                 </TableCell>
-                {secondaryFields.map((field) => (
-                  <TableCell
-                    key={field.id}
-                    className="max-w-xs truncate px-4 py-2.5 text-muted-foreground"
-                  >
-                    {formatFieldValue(field, record.values[field.id])}
-                  </TableCell>
-                ))}
+                {secondaryFields.map((field) => {
+                  const text = formatFieldValue(field, record.values[field.id]);
+                  return (
+                    <TableCell
+                      key={field.id}
+                      title={text}
+                      className="max-w-64 truncate px-4 py-2.5 text-muted-foreground"
+                    >
+                      {text}
+                    </TableCell>
+                  );
+                })}
                 {hasDatedRecords ? (
                   <TableCell className="px-4 py-2.5 text-body-sm tabular-nums text-muted-foreground">
                     {record.startsAt

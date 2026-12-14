@@ -380,7 +380,16 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
                       <Route path="fields" element={<OrgTaskFieldTab />} />
                       <Route path="links" element={<OrgTaskLinkTab />} />
                     </>
-                  ) : null}
+                  ) : (
+                    <>
+                      <Route path="coordination" element={<Spinner />} />
+                      <Route path="labels" element={<Spinner />} />
+                      <Route path="types" element={<Spinner />} />
+                      <Route path="statuses" element={<Spinner />} />
+                      <Route path="fields" element={<Spinner />} />
+                      <Route path="links" element={<Spinner />} />
+                    </>
+                  )}
                   <Route path="*" element={<Navigate to={`${SETTINGS_ROOT}/general`} replace />} />
                 </Routes>
               </SpaceRpcProvider>
@@ -405,7 +414,10 @@ function SpaceDirectory() {
   const open = (spaceId: string) =>
     navigate(`${SETTINGS_ROOT}/spaces/${encodeURIComponent(spaceId)}/general`);
   return (
-    <div className="max-w-2xl">
+    <div className="mx-auto max-w-3xl space-y-4">
+      <SectionHeading as="h2" variant="heading">
+        <Trans>空间</Trans>
+      </SectionHeading>
       <SpacesSettingsPanel
         spaces={navigation.data.spaces}
         onOpenSpace={open}
@@ -483,14 +495,17 @@ function PeopleSettingsSection() {
   const { organizations, activeOrganizationId } = useOrganizations();
   const organization = organizations.find((candidate) => candidate.id === activeOrganizationId);
   if (!organization) return null;
-  return <OrganizationMembersSettings organization={organization} onBack={() => undefined} />;
+  return (
+    <div className="mx-auto max-w-3xl">
+      <OrganizationMembersSettings organization={organization} />
+    </div>
+  );
 }
 
 function ModelsSettingsSection() {
-  const navigate = useNavigate();
   return (
     <div className="mx-auto max-w-3xl">
-      <OrganizationModelsSettings onBack={() => navigate(`${SETTINGS_ROOT}/general`)} />
+      <OrganizationModelsSettings />
     </div>
   );
 }

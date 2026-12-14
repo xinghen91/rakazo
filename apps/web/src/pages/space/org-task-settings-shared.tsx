@@ -1,5 +1,4 @@
-import type { useLingui } from "@lingui/react/macro";
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { CustomField, OrgTaskStatus } from "@rakazo/contracts";
 import {
   AlertDialog,
@@ -18,6 +17,7 @@ import {
   TableRow,
 } from "@rakazo/ui-web";
 import type { ReactNode } from "react";
+import { useMemo } from "react";
 import { Notice } from "../../components/Notice";
 import { errorText } from "../../lib/query/user-error";
 
@@ -52,48 +52,38 @@ export type LinkDraft = {
 export const ROW_ACTION_CLASS =
   "lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100";
 
-type Translate = ReturnType<typeof useLingui>["t"];
-
-export function categoryLabel(t: Translate, category: Category) {
-  switch (category) {
-    case "triage":
-      return t`Triage`;
-    case "backlog":
-      return t`Backlog`;
-    case "unstarted":
-      return t`Unstarted`;
-    case "started":
-      return t`In progress`;
-    case "completed":
-      return t`Completed`;
-    case "canceled":
-      return t`Canceled`;
-    case "duplicate":
-      return t`Duplicate`;
-  }
+export function useCategoryLabels(): Record<Category, string> {
+  const { t } = useLingui();
+  return useMemo(
+    () => ({
+      triage: t`Triage`,
+      backlog: t`Backlog`,
+      unstarted: t`Unstarted`,
+      started: t`In progress`,
+      completed: t`Completed`,
+      canceled: t`Canceled`,
+      duplicate: t`Duplicate`,
+    }),
+    [t],
+  );
 }
 
-export function fieldKindLabel(t: Translate, kind: FieldKind) {
-  switch (kind) {
-    case "text":
-      return t`Text`;
-    case "number":
-      return t`Number`;
-    case "select":
-      return t`Single select`;
-    case "multiSelect":
-      return t`Multiple select`;
-    case "boolean":
-      return t`Boolean`;
-    case "date":
-      return t`Date`;
-    case "member":
-      return t`Member`;
-    case "url":
-      return t`URL`;
-    case "richText":
-      return t`Rich text`;
-  }
+export function useFieldKindLabels(): Record<FieldKind, string> {
+  const { t } = useLingui();
+  return useMemo(
+    () => ({
+      text: t`Text`,
+      number: t`Number`,
+      select: t`Single select`,
+      multiSelect: t`Multiple select`,
+      boolean: t`Boolean`,
+      date: t`Date`,
+      member: t`Member`,
+      url: t`URL`,
+      richText: t`Rich text`,
+    }),
+    [t],
+  );
 }
 
 export function SettingsTable({

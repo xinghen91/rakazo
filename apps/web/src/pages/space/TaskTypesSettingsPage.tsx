@@ -30,7 +30,7 @@ import { Notice } from "../../components/Notice";
 import { SettingsCard, SettingsGroup } from "../../components/settings/SettingsRows";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
-import { categoryLabel, fieldKindLabel } from "./org-task-settings-shared";
+import { useCategoryLabels, useFieldKindLabels } from "./org-task-settings-shared";
 
 /**
  * Recommended task types, as HiFox's page offers them. Each template names the statuses and
@@ -326,6 +326,8 @@ function TaskTypeDialog({
   onClose: () => void;
 }) {
   const { t } = useLingui();
+  const categoryLabels = useCategoryLabels();
+  const fieldKindLabels = useFieldKindLabels();
   const id = useId();
   const bound = row?.stages.map((stage) => taskStatusIdForStage(stage, statuses));
   const conflicts =
@@ -479,7 +481,7 @@ function TaskTypeDialog({
                   >
                     <span className="font-medium">{field.name}</span>
                     <span className="text-label text-muted-foreground">
-                      {fieldKindLabel(t, field.kind)}
+                      {fieldKindLabels[field.kind]}
                     </span>
                   </div>
                 ))
@@ -529,7 +531,7 @@ function TaskTypeDialog({
                     >
                       <span className="min-w-0 flex-1 truncate">{status.name}</span>
                       <span className="text-label text-muted-foreground">
-                        {categoryLabel(t, status.category)}
+                        {categoryLabels[status.category]}
                       </span>
                     </FieldLabel>
                   </Field>

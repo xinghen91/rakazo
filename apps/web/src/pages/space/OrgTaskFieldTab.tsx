@@ -28,11 +28,11 @@ import { errorText } from "../../lib/query/user-error";
 import type { FieldDraft, FieldKind } from "./org-task-settings-shared";
 import {
   EmptyRow,
-  fieldKindLabel,
   ROW_ACTION_CLASS,
   SettingsTable,
   SimpleArchiveDialog,
   TabHeader,
+  useFieldKindLabels,
 } from "./org-task-settings-shared";
 
 function emptyFieldDraft(): FieldDraft {
@@ -52,6 +52,7 @@ function fieldDraft(row: CustomField): FieldDraft {
 
 export function OrgTaskFieldTab() {
   const { t } = useLingui();
+  const fieldKindLabels = useFieldKindLabels();
   const queries = useSpaceQueries();
   const query = useQuery(queries.boards.customFields.queryOptions());
   const [editor, setEditor] = useState<{ row?: CustomField; draft: FieldDraft }>();
@@ -131,7 +132,7 @@ export function OrgTaskFieldTab() {
                 ) : null}
               </td>
               <td className="px-3 py-2.5">
-                <Badge variant="outline">{fieldKindLabel(t, row.kind)}</Badge>
+                <Badge variant="outline">{fieldKindLabels[row.kind]}</Badge>
               </td>
               <td className="px-3 py-2.5 font-mono text-label text-muted-foreground">{row.key}</td>
               <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
@@ -206,6 +207,7 @@ function FieldDialog({
   onClose: () => void;
 }) {
   const { t } = useLingui();
+  const fieldKindLabels = useFieldKindLabels();
   const id = useId();
   const usesOptions = draft.kind === "select" || draft.kind === "multiSelect";
   const parsed = SaveCustomFieldInput.safeParse({
@@ -270,7 +272,7 @@ function FieldDialog({
                 value={draft.kind}
                 options={TicketFieldKind.options.map((value) => ({
                   value,
-                  label: fieldKindLabel(t, value),
+                  label: fieldKindLabels[value],
                 }))}
                 onValueChange={(kind) => onChange({ ...draft, kind })}
               />

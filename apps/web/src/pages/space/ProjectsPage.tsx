@@ -221,7 +221,7 @@ export function ProjectsPage() {
       ) : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 divide-y lg:grid-cols-[340px_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-        <aside className="min-h-0 overflow-y-auto p-3">
+        <aside className="max-h-52 min-h-0 overflow-y-auto p-3 lg:max-h-none">
           {plansQuery.isPending ? (
             <div className="flex justify-center py-8">
               <Spinner />
@@ -488,7 +488,7 @@ export function ProjectsPage() {
 
       {draft ? (
         <Dialog open onOpenChange={(open) => !open && !save.pending && setDraft(null)}>
-          <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>
                 {draft.id ? <Trans>编辑专项</Trans> : <Trans>新建专项</Trans>}
@@ -635,9 +635,9 @@ export function ProjectsPage() {
 
       {linkingExisting && activeProject ? (
         <Dialog open onOpenChange={(open) => !open && setLinkingExisting(false)}>
-          <DialogContent className="max-h-[80vh] overflow-y-auto">
+          <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-xl">
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle className="pr-8">
                 <Trans>关联已有任务到「{activeProject.name}」</Trans>
               </DialogTitle>
             </DialogHeader>
@@ -661,6 +661,7 @@ export function ProjectsPage() {
                       <span className="text-body-sm font-medium">{ticket.title}</span>
                     </div>
                     <Button
+                      className="shrink-0"
                       size="sm"
                       variant="secondary"
                       disabled={bindTicket.pending}

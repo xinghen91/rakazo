@@ -36,6 +36,11 @@ function buildBoardUrl(filters: BoardViewFilters): string {
   if (filters.workflowId) next.set("type", filters.workflowId);
   if (filters.stageKey) next.set("stage", filters.stageKey);
   if (filters.field) next.set("field", JSON.stringify(filters.field));
+  if (filters.groupByField && filters.layout !== "table") next.set("group", filters.groupByField);
+  if (filters.columns) {
+    if (filters.columns.length === 0) next.set("columns", "title");
+    else for (const column of filters.columns) next.append("column", column);
+  }
   if (filters.q) next.set("q", filters.q);
   if (filters.projectId) next.set("project", filters.projectId);
   if (filters.sprintId) next.set("sprint", filters.sprintId);
@@ -57,9 +62,19 @@ export function ViewsPage() {
   const [scope, setScope] = useState<TicketListScope>("board");
   const [assignee, setAssignee] = useState<"" | "me" | "unassigned">("");
   const [keyword, setKeyword] = useState("");
+  const [workflowId, setWorkflowId] = useState<string>("");
+  const [groupByField, setGroupByField] = useState<string>("");
 
   const personalQuery = useQuery(queries.boards.views.queryOptions());
   const sharedQuery = useQuery(queries.boards.sharedViews.queryOptions());
+  const workflowsQuery = useQuery(queries.boards.workflows.queryOptions());
+  const workflows = workflowsQuery.data?.workflows ?? [];
+  const selectedWorkflow =
+    workflows.find((wf) => wf.id === workflowId) ??
+    workflows.find((wf) => wf.isDefault) ??
+    workflows[0];
+  const groupableFields =
+    selectedWorkflow?.fields.filter((f) => f.kind === "select" && f.options?.length) ?? [];
   const canManageShared = sharedQuery.data?.canManage ?? false;
 
   const stale = [queries.boards.views.key(), queries.boards.sharedViews.key()];
@@ -75,6 +90,7 @@ export function ViewsPage() {
       setCreating(false);
       setName("");
       setKeyword("");
+      setGroupByField("");
       toast.success(t`已保存视图`);
     },
   });
@@ -105,12 +121,22 @@ export function ViewsPage() {
   function describeFilters(filters: BoardViewFilters): string[] {
     const tags: string[] = [];
     tags.push(filters.layout === "table" ? t`表格视图` : t`看板视图`);
+    const wf = filters.workflowId
+      ? workflows.find((item) => item.id === filters.workflowId)
+      : undefined;
+    if (filters.groupByField) {
+      const fieldName =
+        wf?.fields.find((f) => f.key === filters.groupByField)?.name ?? filters.groupByField;
+      tags.push(t`按 ${fieldName} 分列`);
+    }
+    if (wf) tags.push(wf.name);
     if (filters.scope === "open") tags.push(t`未完成`);
     else if (filters.scope === "archived") tags.push(t`已归档`);
     if (filters.assignee === "me") tags.push(t`指派给我`);
     else if (filters.assignee === "unassigned") tags.push(t`未指派`);
     if (filters.triage === "ready") tags.push(t`待分拣`);
     else if (filters.triage === "snoozed") tags.push(t`稍后分拣`);
+    if (filters.columns?.length) tags.push(t`${filters.columns.length} 列`);
     if (filters.q) tags.push(`${t`关键词`}: ${filters.q}`);
     return tags;
   }
@@ -119,10 +145,14 @@ export function ViewsPage() {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
+    const resolvedWorkflowId =
+      workflowId || (groupByField ? selectedWorkflow?.id : undefined);
     const filters: BoardViewFilters = {
       layout,
       ...(scope !== "board" ? { scope } : {}),
       ...(assignee ? { assignee } : {}),
+      ...(resolvedWorkflowId ? { workflowId: resolvedWorkflowId } : {}),
+      ...(layout === "kanban" && groupByField ? { groupByField } : {}),
       ...(keyword.trim() ? { q: keyword.trim() } : {}),
     };
     save.run({
@@ -214,7 +244,7 @@ export function ViewsPage() {
                       <SectionHeading
                         as="h2"
                         variant="label"
-                        className="truncate text-body-sm font-semibold text-foreground"
+                        className="line-clamp-2 min-w-0 text-body-sm font-semibold leading-snug text-foreground"
                       >
                         {view.name}
                       </SectionHeading>
@@ -273,7 +303,7 @@ export function ViewsPage() {
 
       {creating ? (
         <Dialog open onOpenChange={(open) => !open && !save.pending && setCreating(false)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>
                 <Trans>新建自定义视图</Trans>
@@ -305,7 +335,10 @@ export function ViewsPage() {
                       { value: "kanban", label: t`看板` },
                       { value: "table", label: t`表格` },
                     ]}
-                    onValueChange={setLayout}
+                    onValueChange={(next) => {
+                      setLayout(next);
+                      if (next === "table") setGroupByField("");
+                    }}
                   />
                 </Field>
                 <Field>
@@ -324,6 +357,46 @@ export function ViewsPage() {
                   />
                 </Field>
               </div>
+              {workflows.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-workflow`}>
+                      <Trans>任务类型 / 流程</Trans>
+                    </FieldLabel>
+                    <OptionSelect
+                      id={`${formId}-workflow`}
+                      value={workflowId}
+                      options={[
+                        { value: "", label: t`任意类型` },
+                        ...workflows.map((wf) => ({ value: wf.id, label: wf.name })),
+                      ]}
+                      onValueChange={(next) => {
+                        setWorkflowId(next);
+                        setGroupByField("");
+                      }}
+                    />
+                  </Field>
+                  {layout === "kanban" && groupableFields.length > 0 ? (
+                    <Field>
+                      <FieldLabel htmlFor={`${formId}-group`}>
+                        <Trans>分列维度</Trans>
+                      </FieldLabel>
+                      <OptionSelect
+                        id={`${formId}-group`}
+                        value={groupByField}
+                        options={[
+                          { value: "", label: t`按状态 / 阶段分列` },
+                          ...groupableFields.map((field) => ({
+                            value: field.key,
+                            label: t`按 ${field.name} 分列`,
+                          })),
+                        ]}
+                        onValueChange={setGroupByField}
+                      />
+                    </Field>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="grid grid-cols-2 gap-3">
                 <Field>
                   <FieldLabel htmlFor={`${formId}-owner`}>

@@ -294,7 +294,7 @@ export function AutomationsPage() {
           open
           onOpenChange={(open) => !open && !createAutomation.pending && setCreating(false)}
         >
-          <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>
                 <Trans>新建自动化规则</Trans>

@@ -183,13 +183,14 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-48">
+          <div className="relative w-56 max-w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t`Search skills and connectors`}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={t`Search by name or description`}
+              size="sm"
               className="pl-9"
             />
           </div>
@@ -197,6 +198,8 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
             <>
               <OptionSelect<SourceFilter>
                 aria-label={t`Filter by source`}
+                size="sm"
+                className="w-auto min-w-32"
                 value={sourceFilter}
                 onValueChange={setSourceFilter}
                 options={[
@@ -208,6 +211,8 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
               />
               <OptionSelect<SortKey>
                 aria-label={t`Sort skills`}
+                size="sm"
+                className="w-auto min-w-36"
                 value={sortBy}
                 onValueChange={setSortBy}
                 options={[
@@ -215,13 +220,13 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
                   { value: "source", label: t`Sort by source` },
                 ]}
               />
-              <Button onClick={() => setAddingSkill((open) => !open)}>
+              <Button size="sm" onClick={() => setAddingSkill((open) => !open)}>
                 <Plus className="size-4" />
                 <Trans>Add skill</Trans>
               </Button>
             </>
           ) : (
-            <Button onClick={() => setAddingMcp((open) => !open)}>
+            <Button size="sm" onClick={() => setAddingMcp((open) => !open)}>
               <Plus className="size-4" />
               <Trans>Add connector</Trans>
             </Button>

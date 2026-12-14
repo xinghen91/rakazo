@@ -35,10 +35,16 @@ import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import { STATUS_PALETTE } from "./org-task-settings-palette";
 import type { Category, StatusDraft } from "./org-task-settings-shared";
-import { categoryLabel, EmptyRow, ROW_ACTION_CLASS, TabHeader } from "./org-task-settings-shared";
+import {
+  EmptyRow,
+  ROW_ACTION_CLASS,
+  TabHeader,
+  useCategoryLabels,
+} from "./org-task-settings-shared";
 
 export function OrgTaskStatusTab() {
   const { t } = useLingui();
+  const categoryLabels = useCategoryLabels();
   const queries = useSpaceQueries();
   const query = useQuery(queries.boards.taskStatuses.queryOptions());
   const [editor, setEditor] = useState<{ row?: OrgTaskStatus; draft: StatusDraft }>();
@@ -120,7 +126,7 @@ export function OrgTaskStatusTab() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <SectionHeading as="h3" variant="heading" className="text-body font-semibold">
-                      {categoryLabel(t, category)}
+                      {categoryLabels[category]}
                     </SectionHeading>
                     <CategoryDescription category={category} />
                   </div>
@@ -323,6 +329,7 @@ function StatusDialog({
   onClose: () => void;
 }) {
   const { t } = useLingui();
+  const categoryLabels = useCategoryLabels();
   const id = useId();
   const parsed = SaveTaskStatusInput.safeParse({ id: row?.id, ...draft });
   return (
@@ -354,52 +361,50 @@ function StatusDialog({
                 onChange={(event) => onChange({ ...draft, name: event.target.value })}
               />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor={`${id}-category`}>
-                  <Trans>Category</Trans>
-                </FieldLabel>
-                <OptionSelect<Category>
-                  id={`${id}-category`}
-                  value={draft.category}
-                  options={TASK_STATUS_CATEGORIES.map((value) => ({
-                    value,
-                    label: categoryLabel(t, value),
-                  }))}
-                  onValueChange={(category) => onChange({ ...draft, category })}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${id}-color`}>
-                  <Trans>Color</Trans>
-                </FieldLabel>
-                <div className="flex h-9 items-center gap-1.5">
-                  {STATUS_PALETTE.slice(0, 8).map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      aria-label={t`Use color ${color}`}
-                      aria-pressed={draft.color === color}
-                      className="org-settings-swatch"
-                      style={{ background: color }}
-                      onClick={() => onChange({ ...draft, color })}
-                    />
-                  ))}
-                  <Field orientation="horizontal" className="org-settings-color w-auto gap-2">
-                    <input
-                      id={`${id}-custom-color`}
-                      type="color"
-                      aria-label={t`Custom color`}
-                      value={draft.color}
-                      onChange={(event) => onChange({ ...draft, color: event.target.value })}
-                    />
-                    <FieldLabel htmlFor={`${id}-custom-color`} className="font-normal">
-                      {draft.color}
-                    </FieldLabel>
-                  </Field>
-                </div>
-              </Field>
-            </div>
+            <Field>
+              <FieldLabel htmlFor={`${id}-category`}>
+                <Trans>Category</Trans>
+              </FieldLabel>
+              <OptionSelect<Category>
+                id={`${id}-category`}
+                value={draft.category}
+                options={TASK_STATUS_CATEGORIES.map((value) => ({
+                  value,
+                  label: categoryLabels[value],
+                }))}
+                onValueChange={(category) => onChange({ ...draft, category })}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-color`}>
+                <Trans>Color</Trans>
+              </FieldLabel>
+              <div className="flex min-h-9 flex-wrap items-center gap-1.5">
+                {STATUS_PALETTE.slice(0, 8).map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={t`Use color ${color}`}
+                    aria-pressed={draft.color === color}
+                    className="org-settings-swatch"
+                    style={{ background: color }}
+                    onClick={() => onChange({ ...draft, color })}
+                  />
+                ))}
+                <Field orientation="horizontal" className="org-settings-color w-auto gap-2">
+                  <input
+                    id={`${id}-custom-color`}
+                    type="color"
+                    aria-label={t`Custom color`}
+                    value={draft.color}
+                    onChange={(event) => onChange({ ...draft, color: event.target.value })}
+                  />
+                  <FieldLabel htmlFor={`${id}-custom-color`} className="font-normal">
+                    {draft.color}
+                  </FieldLabel>
+                </Field>
+              </div>
+            </Field>
             <Field>
               <FieldLabel htmlFor={`${id}-description`}>
                 <Trans>Description</Trans>

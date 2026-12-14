@@ -33,7 +33,7 @@ type Change =
   | { kind: "create"; input: OrganizationModelConnectInput };
 
 /** The organization's shared model keys, which its members can pick as a Space's main model. */
-export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
+export function OrganizationModelsSettings({ onBack }: { onBack?: () => void }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const procedures = queries.models.organizationConnections;

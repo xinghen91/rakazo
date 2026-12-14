@@ -622,18 +622,20 @@ function Catalog({
               ))}
             </TabsList>
           </Tabs>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               type="search"
+              size="sm"
               aria-label={t`搜索市场`}
               placeholder={t`搜索名称、描述或来源`}
-              className="min-w-32 flex-1"
+              className="min-w-52 flex-1"
               value={query}
               maxLength={100}
               onChange={(event) => change("q", event.target.value)}
             />
             {type !== "agents" ? (
               <Button
+                size="sm"
                 variant="secondary"
                 disabled={!canSearch || searching}
                 onClick={() => {
@@ -645,10 +647,9 @@ function Catalog({
                 {type === "skills" ? t`搜索外部技能目录` : t`搜索公共 MCP 目录`}
               </Button>
             ) : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
             <OptionSelect
               size="sm"
+              className="w-auto min-w-28"
               aria-label={t`来源`}
               value={source}
               options={choices(
@@ -661,6 +662,7 @@ function Catalog({
             {type === "skills" && (category || rows.some((row) => row.category)) ? (
               <OptionSelect
                 size="sm"
+                className="w-auto min-w-28"
                 aria-label={t`分类`}
                 value={category}
                 options={choices(
@@ -673,6 +675,7 @@ function Catalog({
             ) : null}
             <OptionSelect
               size="sm"
+              className="w-auto min-w-28"
               aria-label={t`安装状态`}
               value={status}
               options={[
@@ -684,6 +687,7 @@ function Catalog({
             />
             <OptionSelect
               size="sm"
+              className="w-auto min-w-28"
               aria-label={t`排序`}
               value={sort}
               options={[

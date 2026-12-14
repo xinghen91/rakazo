@@ -58,6 +58,16 @@ const statusDotColor: Record<TicketStatus, string> = {
   closed: "bg-muted-foreground",
 };
 
+const groupDotPalette = [
+  "bg-primary",
+  "bg-info",
+  "bg-success",
+  "bg-warning",
+  "bg-destructive",
+  "bg-primary/70",
+  "bg-info/70",
+];
+
 const priorityTones: Partial<Record<TicketPriority, keyof typeof badgeColors>> = {
   lowest: "muted",
   high: "warning",
@@ -139,16 +149,21 @@ export function BoardColumns({
   onMove,
   workflow,
   workflows,
+  groupByField,
   onCreate,
 }: TicketViewProps & {
   openOnly: boolean;
   workflow?: TicketWorkflow;
+  groupByField?: TicketField;
   onMove: (id: string, status: TicketStatus, stageKey?: string) => void;
   onCreate?: () => void;
 }) {
   const statuses = useTicketStatusLabels();
   const priorities = useTicketPriorityLabels();
   const { t } = useLingui();
+  const isFieldGrouped = Boolean(groupByField && groupByField.options?.length);
+  const UNASSIGNED_GROUP_KEY = "__unassigned__";
+
   const columns =
     workflow?.stages ??
     TICKET_STATUSES.map((category) => ({
@@ -156,7 +171,44 @@ export function BoardColumns({
       name: statuses[category],
       category,
     }));
-  const columnOf = (ticket: Ticket) => (workflow ? ticket.stageKey : ticket.status) ?? "";
+
+  const visibleTickets = openOnly
+    ? tickets.filter((ticket) => !isTicketCompletedStatus(ticket.status))
+    : tickets;
+
+  const fieldColumns = isFieldGrouped
+    ? (() => {
+        const opts = (groupByField?.options ?? []).map((opt, index) => ({
+          key: opt.key,
+          name: opt.name,
+          dotClass: groupDotPalette[index % groupDotPalette.length] ?? "bg-primary",
+        }));
+        const validKeys = new Set(opts.map((opt) => opt.key));
+        const hasUnassigned = visibleTickets.some((ticket) => {
+          const val = ticket.fieldValues?.[groupByField!.key];
+          return typeof val !== "string" || !validKeys.has(val);
+        });
+        if (hasUnassigned) {
+          opts.push({
+            key: UNASSIGNED_GROUP_KEY,
+            name: t`未归类`,
+            dotClass: "bg-muted-foreground",
+          });
+        }
+        return opts;
+      })()
+    : [];
+
+  const columnOf = (ticket: Ticket) => {
+    if (isFieldGrouped && groupByField) {
+      const val = ticket.fieldValues?.[groupByField.key];
+      if (typeof val === "string" && fieldColumns.some((col) => col.key === val)) {
+        return val;
+      }
+      return UNASSIGNED_GROUP_KEY;
+    }
+    return (workflow ? ticket.stageKey : ticket.status) ?? "";
+  };
   function allowed(ticket: Ticket, category: TicketStatus) {
     const type = workflows?.find(({ id }) => id === ticket.workflowId);
     return !type || type.stages.some((stage) => stage.category === category);
@@ -164,12 +216,13 @@ export function BoardColumns({
 
   const drag = useColumnDrag<string, string>({
     dragType: TICKET_DRAG_TYPE,
-    disabled: changing,
+    disabled: changing || isFieldGrouped,
     getItemColumn: (id) => {
       const ticket = tickets.find((item) => item.id === id);
       return ticket ? columnOf(ticket) : undefined;
     },
     onMove: (id, columnId) => {
+      if (isFieldGrouped) return;
       const ticket = tickets.find((item) => item.id === id);
       const column = columns.find(({ key }) => key === columnId);
       if (!ticket || !column || !allowed(ticket, column.category)) return;
@@ -177,34 +230,47 @@ export function BoardColumns({
     },
   });
 
+  const renderColumns = isFieldGrouped
+    ? fieldColumns.map((col) => ({
+        key: col.key,
+        name: col.name,
+        dotClass: col.dotClass,
+        columnTickets: visibleTickets.filter((ticket) => columnOf(ticket) === col.key),
+      }))
+    : columns
+        .filter(({ category }) => !openOnly || !isTicketCompletedStatus(category))
+        .map(({ key, name, category }) => ({
+          key,
+          name,
+          dotClass: statusDotColor[category],
+          columnTickets: tickets.filter((ticket) => columnOf(ticket) === key),
+        }));
+
   return (
     <div data-testid="board-columns" className="flex min-h-full items-start gap-3 pb-2">
-      {columns
-        .filter(({ category }) => !openOnly || !isTicketCompletedStatus(category))
-        .map(({ key, name, category }) => {
-          const columnTickets = tickets.filter((ticket) => columnOf(ticket) === key);
+      {renderColumns.map(({ key, name, dotClass, columnTickets }) => {
           return (
             <section
               key={key}
               aria-labelledby={`board-column-${key}`}
               className="rk-kanban-column"
-              data-drop={drag.isDropTarget(key) || undefined}
-              {...drag.columnProps(key)}
+              data-drop={!isFieldGrouped && drag.isDropTarget(key) ? true : undefined}
+              {...(isFieldGrouped ? {} : drag.columnProps(key))}
             >
-              <div className="flex items-center gap-2 px-1 py-0.5">
+              <div className="flex items-start gap-2 px-1 py-0.5">
                 <span
                   aria-hidden
-                  className={`size-2 shrink-0 rounded-full ${statusDotColor[category]}`}
+                  className={`mt-1.5 size-2 shrink-0 rounded-full ${dotClass}`}
                 />
                 <SectionHeading
                   as="h2"
                   variant="label"
                   id={`board-column-${key}`}
-                  className="text-body-sm font-semibold text-foreground"
+                  className="min-w-0 flex-1 leading-snug text-body-sm font-semibold text-foreground"
                 >
                   {name}
                 </SectionHeading>
-                <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-background/80 px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
                   {columnTickets.length}
                 </span>
                 {onCreate ? (
@@ -212,7 +278,7 @@ export function BoardColumns({
                     type="button"
                     size="icon-xs"
                     variant="ghost"
-                    className="ml-auto text-muted-foreground hover:text-foreground"
+                    className="shrink-0 text-muted-foreground hover:text-foreground"
                     aria-label={t`在 ${name} 新建任务`}
                     onClick={onCreate}
                   >
@@ -228,14 +294,18 @@ export function BoardColumns({
                   const assignedGroup = ticket.assigneeGroupId
                     ? groups?.find((group) => group.id === ticket.assigneeGroupId)
                     : undefined;
+                  const ticketWorkflow = workflows?.find(({ id }) => id === ticket.workflowId);
+                  const ticketStage = ticketWorkflow?.stages.find(
+                    ({ key: stageKey }) => stageKey === ticket.stageKey,
+                  );
                   return (
                     <div key={ticket.id} className="relative">
                       <button
                         type="button"
                         data-testid={`board-card-${ticket.id}`}
                         data-priority={ticket.priority}
-                        className="rk-kanban-card text-body enabled:cursor-grab focus-visible:outline-2 focus-visible:outline-ring"
-                        {...drag.cardProps(ticket.id)}
+                        className={`rk-kanban-card text-body focus-visible:outline-2 focus-visible:outline-ring ${isFieldGrouped ? "cursor-pointer" : "enabled:cursor-grab"}`}
+                        {...(isFieldGrouped ? {} : drag.cardProps(ticket.id))}
                         onClick={() => onOpen(ticket.id)}
                       >
                         <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-6">
@@ -251,8 +321,13 @@ export function BoardColumns({
                         <span className="line-clamp-2 w-full wrap-break-word text-body-sm font-medium leading-snug">
                           {ticket.title}
                         </span>
-                        {assignedBot || assignedGroup || ticket.triagePending ? (
+                        {isFieldGrouped || assignedBot || assignedGroup || ticket.triagePending ? (
                           <span className="mt-0.5 flex w-full flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
+                            {isFieldGrouped ? (
+                              <TicketBadge tone={statusTones[ticket.status]}>
+                                {ticketStage?.name ?? statuses[ticket.status]}
+                              </TicketBadge>
+                            ) : null}
                             {assignedBot ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5">
                                 <BotIcon className="size-3 text-primary" />

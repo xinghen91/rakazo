@@ -42,7 +42,7 @@ export function OrganizationMembersSettings({
   onBack,
 }: {
   organization: Organization;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   const { t } = useLingui();
   const userId = useQueryUserId();

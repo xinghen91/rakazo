@@ -228,16 +228,18 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
 
   return (
     <Dialog open onOpenChange={(open) => !open && !save.pending && onClose()}>
-      <DialogContent className="max-h-[90dvh] w-[min(96vw,52rem)] max-w-none overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] w-[min(96vw,52rem)] max-w-none overflow-y-auto sm:max-w-none">
         <DialogHeader>
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-            <DialogTitle className="flex items-center gap-2">
-              <Bot className="size-4 text-primary" />
-              <span>{bot ? t`Agent 设置：${bot.name}` : <Trans>Agent 设置</Trans>}</span>
+            <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2">
+              <Bot className="size-4 shrink-0 text-primary" />
+              <span className="min-w-0 break-words">
+                {bot ? t`Agent 设置：${bot.name}` : <Trans>Agent 设置</Trans>}
+              </span>
               {isBusinessPlanner && planningBusinessLabel.trim() ? (
-                <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary">
-                  <Compass className="size-3" />
-                  <span>
+                <Badge variant="secondary" className="max-w-full gap-1 bg-primary/10 text-primary">
+                  <Compass className="size-3 shrink-0" />
+                  <span className="truncate">
                     {planningRoleLabel.trim() || DEFAULT_PLANNING_ROLE_LABEL} /{" "}
                     {planningBusinessLabel.trim()}
                   </span>
@@ -267,41 +269,41 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
           </Notice>
         ) : (
           <form onSubmit={handleSave} className="space-y-4">
-            <div className="rk-pill-group">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border bg-muted/60 p-1">
               <button
                 type="button"
-                className="rk-pill"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-body-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs"
                 data-active={tab === "general" || undefined}
                 onClick={() => setTab("general")}
               >
-                <Settings2 className="mr-1 inline size-3.5" />
+                <Settings2 className="size-3.5 shrink-0" />
                 <Trans>基本信息与模型</Trans>
               </button>
               <button
                 type="button"
-                className="rk-pill"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-body-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs"
                 data-active={tab === "instructions" || undefined}
                 onClick={() => setTab("instructions")}
               >
-                <Sparkles className="mr-1 inline size-3.5" />
+                <Sparkles className="size-3.5 shrink-0" />
                 <Trans>系统指令</Trans>
               </button>
               <button
                 type="button"
-                className="rk-pill"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-body-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs"
                 data-active={tab === "runtime" || undefined}
                 onClick={() => setTab("runtime")}
               >
-                <Cpu className="mr-1 inline size-3.5" />
+                <Cpu className="size-3.5 shrink-0" />
                 <Trans>运行与协作</Trans>
               </button>
               <button
                 type="button"
-                className="rk-pill"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-body-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs"
                 data-active={tab === "capabilities" || undefined}
                 onClick={() => setTab("capabilities")}
               >
-                <Wrench className="mr-1 inline size-3.5" />
+                <Wrench className="size-3.5 shrink-0" />
                 <Trans>技能 / 自动化 / 归档</Trans>
               </button>
             </div>

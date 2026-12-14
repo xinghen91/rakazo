@@ -631,10 +631,10 @@ function AgentRoster({
             {entries.map(
               ({ bot, visibility, status, owner, model, modelSource, computer, editable }) => (
                 <TableRow key={bot.id}>
-                  <TableCell>
+                  <TableCell className="min-w-0 overflow-hidden">
                     <button
                       type="button"
-                      className="flex w-full items-center gap-2.5 rounded-lg text-start focus-visible:ring-3 focus-visible:ring-ring/50"
+                      className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg text-start focus-visible:ring-3 focus-visible:ring-ring/50"
                       aria-label={t`Profile of ${bot.name}`}
                       onClick={() => show(bot, "profile")}
                     >
@@ -644,17 +644,18 @@ function AgentRoster({
                         avatarSet={bot.avatarSet}
                         size={32}
                       />
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate font-medium">{bot.name}</span>
+                      <span className="min-w-0 flex-1 overflow-hidden">
+                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="max-w-full truncate font-medium">{bot.name}</span>
                           {bot.planningRole ? (
                             <Badge
                               variant="secondary"
                               data-testid="agent-planning-badge"
-                              className="shrink-0 gap-1 border border-primary/30 bg-primary/10 text-primary"
+                              title={`${bot.planningRole.roleLabel} / ${bot.planningRole.businessLabel}`}
+                              className="max-w-full min-w-0 gap-1 overflow-hidden border border-primary/30 bg-primary/10 text-primary"
                             >
-                              <Compass className="size-3" />
-                              <span>
+                              <Compass className="size-3 shrink-0" />
+                              <span className="min-w-0 truncate">
                                 {bot.planningRole.roleLabel} / {bot.planningRole.businessLabel}
                               </span>
                             </Badge>

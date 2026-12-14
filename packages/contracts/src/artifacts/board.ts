@@ -286,6 +286,7 @@ export const BoardViewFilters = ListTicketsInput.pick({
   columns: true,
 }).extend({
   layout: z.enum(["kanban", "table"]),
+  groupByField: TicketSettingKey.optional(),
 });
 export type BoardViewFilters = z.infer<typeof BoardViewFilters>;
 
