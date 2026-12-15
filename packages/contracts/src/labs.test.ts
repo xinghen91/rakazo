@@ -23,13 +23,18 @@ describe("labs helpers", () => {
     expect(enabledWorkspaceApps(["brief_updates"])).toEqual([]);
     expect(enabledWorkspaceApps(["board"])).toEqual([WORKSPACE_APPS[2]]);
     expect(enabledWorkspaceApps(["collections", "calendar", "board", "mail"])).toEqual(
-      WORKSPACE_APPS,
+      WORKSPACE_APPS.filter((app) => app.id !== "memory"),
     );
+    expect(enabledWorkspaceApps(["memory", "mail"])).toEqual([
+      WORKSPACE_APPS[0],
+      WORKSPACE_APPS[4],
+    ]);
     expect(WORKSPACE_APPS.map((app) => app.id)).toEqual([
       "mail",
       "calendar",
       "board",
       "collections",
+      "memory",
     ]);
   });
 });

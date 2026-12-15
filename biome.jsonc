@@ -197,6 +197,48 @@
           }
         }
       }
+    },
+    // The Hindsight control plane's UI, ported from upstream. Its own conventions (untyped
+    // API payloads, bare `<button>`s, `<label>`s without `htmlFor`) are kept so the pages stay
+    // close to the source they were rebuilt from; formatting still applies.
+    {
+      "includes": ["packages/hindsight-ui/src/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off",
+            "useIterableCallbackReturn": "off",
+            "noGlobalIsNan": "off",
+            "noShadowRestrictedNames": "off",
+            "noControlCharactersInRegex": "off",
+            "noAssignInExpressions": "off"
+          },
+          "a11y": {
+            "useButtonType": "off",
+            "noLabelWithoutControl": "off",
+            "noStaticElementInteractions": "off",
+            "useKeyWithClickEvents": "off",
+            "useSemanticElements": "off",
+            "useMediaCaption": "off",
+            "noAutofocus": "off",
+            "useAriaPropsSupportedByRole": "off"
+          },
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off",
+            "noUnusedFunctionParameters": "off",
+            "useParseIntRadix": "off"
+          },
+          "style": {
+            "useTemplate": "off"
+          },
+          "complexity": {
+            "useOptionalChain": "off",
+            "noUselessFragments": "off",
+            "noImportantStyles": "off"
+          }
+        }
+      }
     }
   ]
 }

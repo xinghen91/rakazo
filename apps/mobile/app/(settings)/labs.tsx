@@ -28,6 +28,10 @@ export default function Labs() {
       title: t`CRM`,
       detail: t`Track contacts, deals, projects, and custom lists your bots keep up to date`,
     },
+    memory: {
+      title: t`Memory`,
+      detail: t`Browse and manage the long-term memory your bots recall from`,
+    },
     brief_updates: {
       title: t`Short texts`,
       detail: t`A bot setting to reply in a few short messages, like texting, with its working kept out of the chat`,

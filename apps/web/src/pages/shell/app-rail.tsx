@@ -3,6 +3,7 @@ import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
 import { Button, buttonVariants, cn, TooltipProvider } from "@rakazo/ui-web";
 import {
+  Brain,
   Calendar,
   Home,
   Mail,
@@ -219,6 +220,7 @@ function AppRail({
     calendar: { label: workspaceAppLabel("calendar"), icon: <Calendar strokeWidth={1.75} /> },
     board: { label: workspaceAppLabel("board"), icon: <SquareKanban strokeWidth={1.75} /> },
     collections: { label: workspaceAppLabel("collections"), icon: <Table2 strokeWidth={1.75} /> },
+    memory: { label: workspaceAppLabel("memory"), icon: <Brain strokeWidth={1.75} /> },
   };
   const isSettingsPath =
     matchPath({ path: "/app/board/settings/*", end: false }, pathname) !== null;

@@ -55,6 +55,12 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     define: { "import.meta.env.RAKAZO_BUILD": JSON.stringify(buildId) },
+    resolve: {
+      alias: {
+        // The ported Hindsight control plane imports its own modules with Next's `@/` prefix.
+        "@": path.resolve(import.meta.dirname, "../../packages/hindsight-ui/src"),
+      },
+    },
     plugins: [
       // Rolldown pastes tldts's suffix trie into every charCodeAt call.
       dedupeTldtsTrie(),

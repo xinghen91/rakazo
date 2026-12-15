@@ -76,6 +76,27 @@ their notes. In **Settings → Memory**, choose **Connect memory provider**:
 To change a connected provider's settings, choose **Edit**. You only need to enter the key again
 when you change where it connects or what it can read.
 
+### Hindsight memory console
+
+With the **Memory** lab enabled, the workspace rail has a **Memory** app (`/app/memory`): Hindsight's
+own control-plane pages, running inside Rakazo. It is not an embedded site: the pages are the
+control plane's components rebuilt as a workspace package (`@rakazo/hindsight-ui`), so they follow
+Rakazo's language, theme and toasts, and every link stays on the `/app/memory` route.
+
+Use it to see what a memory bank holds and to work with it directly:
+
+- **Memory banks**: every bank on the connected Hindsight, with its memory count and last activity.
+  Create a bank, or open one to work inside it.
+- Inside a bank: **Home**, **Memories** (world facts, experiences, observations), **Pages**,
+  **Recall**, **Reflect**, **Documents**, **Entities** and the bank's configuration.
+- **Knowledge banks**: documents split into passages and retrieved by meaning, which a memory bank
+  can be linked to.
+
+Rakazo proxies the control plane under `/api/hindsight`, so the console reaches the server the
+deployment configured (`HINDSIGHT_CP_BASE_URL`, default `http://127.0.0.1:9999`) and only for a
+signed-in member. It shares the Hindsight that bots write to, so banks named `rakazo-…` are the ones
+Rakazo keeps per bot and per Space.
+
 Once connected, **Default scope** decides what bots share in the provider:
 
 - **Isolated**: each bot recalls only what it saved. This is the default.

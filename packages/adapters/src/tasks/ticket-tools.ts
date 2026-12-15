@@ -28,16 +28,16 @@ import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { TOOL_RESULT_TEXT_LIMIT } from "../runtime/pi/pi-runtime-limits.js";
 import type { TicketChangeNotifier } from "./ticket-changes.js";
 import {
-  classifyTicketStatusEmailKind,
-  notifyTicketLifecycleEmail,
-} from "./ticket-email-notifications.js";
-import {
   cancelPendingTicketRuns,
   canDispatchTicket,
   lockTicket,
   ticketCrewLeader,
   ticketStatusInclude,
 } from "./ticket-dispatch.js";
+import {
+  classifyTicketStatusEmailKind,
+  notifyTicketLifecycleEmail,
+} from "./ticket-email-notifications.js";
 import { wakeTicketCrewLeader } from "./ticket-wake.js";
 
 type TicketToolDeps = {
@@ -54,6 +54,8 @@ type TicketToolDeps = {
     ticket: ReturnType<typeof toTicketDto>;
     kind: "status_changed" | "assignee_changed";
     eventId: string;
+    /** The person who made the change, when a person did; null when an agent did. */
+    actorUserId: string | null;
   }) => Promise<void>;
 };
 
@@ -592,7 +594,11 @@ export async function updateTicket(
     const actor = input.botId
       ? { type: "bot" as const, id: input.botId }
       : { type: "user" as const, id: input.userId };
-    const events: Array<{ kind: "status_changed" | "assignee_changed"; eventId: string }> = [];
+    const events: Array<{
+      kind: "status_changed" | "assignee_changed";
+      eventId: string;
+      actorUserId: string | null;
+    }> = [];
     // Resolving a previously missing status ID leaves the business stage unchanged.
     if (
       row.status !== current.status ||
@@ -613,7 +619,11 @@ export async function updateTicket(
           ...(row.statusId ? { toStatusId: row.statusId } : {}),
         },
       });
-      events.push({ kind: "status_changed", eventId: statusEvent.id });
+      events.push({
+        kind: "status_changed",
+        eventId: statusEvent.id,
+        actorUserId: input.botId ? null : input.userId,
+      });
       await notifyTicketInbox(tx, {
         spaceId: input.spaceId,
         ticketId: row.id,
@@ -636,7 +646,11 @@ export async function updateTicket(
           assigneeUserId: row.assigneeUserId,
         },
       });
-      events.push({ kind: "assignee_changed", eventId: assignmentEvent.id });
+      events.push({
+        kind: "assignee_changed",
+        eventId: assignmentEvent.id,
+        actorUserId: input.botId ? null : input.userId,
+      });
     }
     const wake = ready && (reassigned || !wasReady);
     const prepared = await prepareCrewWake(

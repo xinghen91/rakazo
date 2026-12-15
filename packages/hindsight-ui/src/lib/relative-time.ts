@@ -1,0 +1,127 @@
+import { activeIntlLocale } from "@/shims/next-intl";
+
+/** `Intl` locales: the message catalogs' tags are all valid BCP-47, so pass them through. */
+function intlLocale(): string {
+  return activeIntlLocale();
+}
+
+/** A calendar date in the active UI language, for table cells and list rows. */
+export function formatDate(dateStr: string | number | Date): string {
+  return new Date(dateStr).toLocaleDateString(intlLocale());
+}
+
+/** A date and time in the active UI language, like `Intl` would give the host app. */
+export function formatDateTime(dateStr: string | number | Date): string {
+  return new Date(dateStr).toLocaleString(intlLocale());
+}
+
+export function formatRelativeTime(dateStr: string): string {
+  const then = new Date(dateStr).getTime();
+  const diffSec = Math.round((Date.now() - then) / 1000);
+  const abs = Math.abs(diffSec);
+  if (abs < 60) {
+    return new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(0, "second");
+  }
+  // value starts in seconds; each step divides by `factor` to reach `nextUnit`.
+  // (Previously the first pair was mislabeled [60, "second"], which left every
+  // unit one step too low — e.g. 8 minutes rendered as "in 8 seconds".)
+  const units: [number, Intl.RelativeTimeFormatUnit][] = [
+    [60, "minute"],
+    [60, "hour"],
+    [24, "day"],
+    [7, "week"],
+    [4.345, "month"],
+    [12, "year"],
+  ];
+  let value = diffSec;
+  let unit: Intl.RelativeTimeFormatUnit = "second";
+  for (const [factor, nextUnit] of units) {
+    if (Math.abs(value) < factor) break;
+    value = value / factor;
+    unit = nextUnit;
+  }
+  return new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(
+    -Math.round(value),
+    unit,
+  );
+}
+
+/**
+ * `YYYY-MM-DD` for the viewer's own calendar day.
+ *
+ * `toISOString().slice(0, 10)` gives the UTC day instead, so east or west of UTC
+ * a timestamp near midnight lands on a different date than every other view shows.
+ */
+export function formatLocalDate(t: number | Date): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function formatAbsoluteDateTime(dateStr: string): string {
+  const date = new Date(dateStr);
+  return `${date.toLocaleDateString(intlLocale(), {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })} ${date.toLocaleTimeString(intlLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })}`;
+}
+
+/**
+ * A timestamp that is a *position* rather than an age — a read watermark, say.
+ *
+ * Relative rendering ("4 hours ago") is wrong for these: shown next to a relative
+ * age it collapses to the same string even when the two moments are hours apart,
+ * which reads as the same fact printed twice. So this is always absolute, and only
+ * as long as it needs to be:
+ *
+ * - today        -> `14:38`
+ * - this year    -> `19 Aug 14:38`
+ * - earlier year -> `19 Aug 2025`
+ *
+ * The full date and time is expected to be on the element's `title`, so the label
+ * can stay short without losing anything.
+ */
+export function formatWatermark(dateStr: string): string {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const time = date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  if (date.toDateString() === now.toDateString()) return time;
+  const dayMonth = date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (date.getFullYear() === now.getFullYear()) return `${dayMonth} ${time}`;
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/** A duration for a table cell: `850ms`, `12.4s`, `3m 05s`, `2h 07m`. */
+export function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const secs = Math.floor(ms / 1000);
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
+  return `${Math.floor(secs / 3600)}h ${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+/**
+ * How long an operation has run: start to end, or start to `nowMs` while it still runs, so
+ * a running operation counts up. Null before a worker has picked it up.
+ */
+export function operationDurationMs(
+  startedAt: string | null | undefined,
+  endedAt: string | null | undefined,
+  nowMs: number,
+): number | null {
+  if (!startedAt) return null;
+  const end = endedAt ? Date.parse(endedAt) : nowMs;
+  return Math.max(0, end - Date.parse(startedAt));
+}

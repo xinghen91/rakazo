@@ -6,7 +6,15 @@
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
-    "moduleResolution": "bundler"
+    "moduleResolution": "bundler",
+    "paths": {
+      "@/*": ["../../packages/hindsight-ui/src/*"]
+    }
   },
-  "include": ["src", "server"]
+  "include": ["src", "server"],
+  "references": [
+    {
+      "path": "../../packages/hindsight-ui"
+    }
+  ]
 }

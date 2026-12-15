@@ -7,13 +7,16 @@ import {
   Check,
   CheckCheck,
   Clock,
+  ExternalLink,
   InboxIcon,
   MailOpen,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { MarkdownContent } from "../../components/MarkdownContent";
 import { Notice } from "../../components/Notice";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
@@ -46,6 +49,7 @@ export function InboxPage() {
   const filter: Filter = FILTERS.includes(raw as Filter) ? (raw as Filter) : "all";
   const [importanceFilter, setImportanceFilter] = useState<"all" | "important" | "other">("all");
   const [search, setSearch] = useState("");
+  const selectedId = params.get("item");
 
   const items = useQuery({
     ...queries.inbox.list.queryOptions({ input: { filter } }),
@@ -86,12 +90,25 @@ export function InboxPage() {
     save.run({ action, ...(id ? { id } : {}) });
   }
 
-  function openSubject(item: InboxItem) {
+  function openTicket(item: InboxItem) {
     if (item.subjectType !== "ticket" || !item.subjectId) return;
     const destination = `/app/board?detail=${encodeURIComponent(item.subjectId)}`;
     if (selectedSpaceId() === item.spaceId) navigate(destination);
     else if (selectSpace(item.spaceId)) window.location.assign(destination);
     else toast.error(t`Could not switch spaces`);
+  }
+
+  function selectItem(item: InboxItem) {
+    const next = new URLSearchParams(params);
+    next.set("item", item.id);
+    setParams(next, { replace: true });
+    if (!item.read) act("read", item.id);
+  }
+
+  function closeDetail() {
+    const next = new URLSearchParams(params);
+    next.delete("item");
+    setParams(next, { replace: true });
   }
 
   const setFilter = (value: Filter) => {
@@ -116,6 +133,11 @@ export function InboxPage() {
       item.title.toLowerCase().includes(needle) || (item.body ?? "").toLowerCase().includes(needle)
     );
   });
+  const selected = selectedId ? (allRows.find((item) => item.id === selectedId) ?? null) : null;
+  useEffect(() => {
+    if (!selectedId || !items.isSuccess) return;
+    if (!allRows.some((item) => item.id === selectedId)) closeDetail();
+  }, [selectedId, items.isSuccess, allRows]);
 
   const unreadCount = stats.data?.unread ?? 0;
   const snoozedCount = stats.data?.snoozed ?? 0;
@@ -242,118 +264,177 @@ export function InboxPage() {
         </div>
       </div>
 
-      <main className="min-h-0 flex-1 overflow-auto">
-        {items.error ? (
-          <Notice tone="error" className="m-4">
-            {errorText(items.error)}
-          </Notice>
-        ) : null}
-        {items.isPending ? (
-          <div className="flex justify-center py-12">
-            <Spinner />
-          </div>
-        ) : null}
-        {!items.error && !items.isPending && !rows.length ? (
-          <p className="py-12 text-center text-body-sm text-muted-foreground">
-            <Trans>No notifications</Trans>
-          </p>
-        ) : null}
-        <div className="divide-y">
-          {rows.map((item) => (
-            <div key={item.id} className="rk-list-row group" data-unread={!item.read || undefined}>
-              <span
-                aria-hidden
-                className={`size-2 shrink-0 rounded-full ${item.read ? "bg-transparent" : "bg-primary"}`}
-              />
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-left"
-                onClick={() => openSubject(item)}
+      <main className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(320px,38%)]">
+        <section className="min-h-0 overflow-auto border-r border-border/60">
+          {items.error ? (
+            <Notice tone="error" className="m-4">
+              {errorText(items.error)}
+            </Notice>
+          ) : null}
+          {items.isPending ? (
+            <div className="flex justify-center py-12">
+              <Spinner />
+            </div>
+          ) : null}
+          {!items.error && !items.isPending && !rows.length ? (
+            <p className="py-12 text-center text-body-sm text-muted-foreground">
+              <Trans>No notifications</Trans>
+            </p>
+          ) : null}
+          <div className="divide-y">
+            {rows.map((item) => (
+              <div
+                key={item.id}
+                className="rk-list-row group"
+                data-unread={!item.read || undefined}
+                data-selected={item.id === selectedId || undefined}
               >
                 <span
-                  className={`truncate text-body-sm ${item.read ? "font-normal text-muted-foreground" : "font-semibold text-foreground"}`}
+                  aria-hidden
+                  className={`size-2 shrink-0 rounded-full ${item.read ? "bg-transparent" : "bg-primary"}`}
+                />
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-left"
+                  onClick={() => selectItem(item)}
                 >
-                  {item.title}
+                  <span
+                    className={`truncate text-body-sm ${item.read ? "font-normal text-muted-foreground" : "font-semibold text-foreground"}`}
+                  >
+                    {item.title}
+                  </span>
+                  {item.importance === "error" ? (
+                    <Badge variant="destructive">{t`执行异常`}</Badge>
+                  ) : item.importance === "warning" ? (
+                    <Badge variant="secondary">{label(item.type)}</Badge>
+                  ) : (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground">
+                      {label(item.type)}
+                    </span>
+                  )}
+                  {item.body ? (
+                    <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
+                      {item.body}
+                    </span>
+                  ) : null}
+                </button>
+                <span className="shrink-0 text-caption text-muted-foreground">
+                  {formatRelativeTime(item.createdAt)}
                 </span>
-                {item.importance === "error" ? (
-                  <Badge variant="destructive">{t`执行异常`}</Badge>
-                ) : item.importance === "warning" ? (
-                  <Badge variant="secondary">{label(item.type)}</Badge>
-                ) : (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground">
-                    {label(item.type)}
-                  </span>
-                )}
-                {item.body ? (
-                  <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
-                    {item.body}
-                  </span>
-                ) : null}
-              </button>
-              <span className="shrink-0 text-caption text-muted-foreground">
-                {formatRelativeTime(item.createdAt)}
-              </span>
-              <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100">
-                {item.read ? (
+                <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100">
+                  {item.read ? (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title={t`标为未读`}
+                      aria-label={t`Mark unread`}
+                      disabled={save.pending}
+                      onClick={() => act("unread", item.id)}
+                    >
+                      <MailOpen className="size-3.5" />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title={t`标为已读`}
+                      aria-label={t`Mark read`}
+                      disabled={save.pending}
+                      onClick={() => act("read", item.id)}
+                    >
+                      <Check className="size-3.5" />
+                    </Button>
+                  )}
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    title={t`标为未读`}
-                    aria-label={t`Mark unread`}
+                    title={t`稍后处理（1 小时）`}
+                    aria-label={t`Snooze 1 hour`}
                     disabled={save.pending}
-                    onClick={() => act("unread", item.id)}
+                    onClick={() => act("snooze", item.id)}
                   >
-                    <MailOpen className="size-3.5" />
+                    <Clock className="size-3.5" />
                   </Button>
-                ) : (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    title={t`标为已读`}
-                    aria-label={t`Mark read`}
-                    disabled={save.pending}
-                    onClick={() => act("read", item.id)}
-                  >
-                    <Check className="size-3.5" />
-                  </Button>
-                )}
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  title={t`稍后处理（1 小时）`}
-                  aria-label={t`Snooze 1 hour`}
-                  disabled={save.pending}
-                  onClick={() => act("snooze", item.id)}
-                >
-                  <Clock className="size-3.5" />
-                </Button>
-                {item.archived ? (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    title={t`恢复`}
-                    aria-label={t`Restore`}
-                    disabled={save.pending}
-                    onClick={() => act("restore", item.id)}
-                  >
-                    <ArchiveRestore className="size-3.5" />
-                  </Button>
-                ) : (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    title={t`清理`}
-                    aria-label={t`Clear`}
-                    disabled={save.pending}
-                    onClick={() => act("clear", item.id)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                )}
+                  {item.archived ? (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title={t`恢复`}
+                      aria-label={t`Restore`}
+                      disabled={save.pending}
+                      onClick={() => act("restore", item.id)}
+                    >
+                      <ArchiveRestore className="size-3.5" />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title={t`清理`}
+                      aria-label={t`Clear`}
+                      disabled={save.pending}
+                      onClick={() => act("clear", item.id)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
               </div>
+            ))}
+          </div>
+        </section>
+
+        {selected ? (
+          <aside
+            className="hidden min-h-0 flex-col overflow-hidden bg-card lg:flex"
+            data-testid="inbox-detail"
+            aria-label={t`通知详情`}
+          >
+            <header className="flex items-start gap-3 border-b border-border/60 px-5 py-4">
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground">
+                    {label(selected.type)}
+                  </span>
+                  {selected.importance === "error" ? (
+                    <Badge variant="destructive">{t`执行异常`}</Badge>
+                  ) : selected.importance === "warning" ? (
+                    <Badge variant="secondary">{t`需关注`}</Badge>
+                  ) : null}
+                  <time
+                    dateTime={selected.createdAt}
+                    className="text-caption text-muted-foreground"
+                  >
+                    {formatRelativeTime(selected.createdAt)}
+                  </time>
+                </div>
+                <h2 className="text-body font-semibold break-words text-foreground">
+                  {selected.title}
+                </h2>
+              </div>
+              <Button size="icon-sm" variant="ghost" aria-label={t`关闭详情`} onClick={closeDetail}>
+                <X className="size-4" />
+              </Button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+              {selected.body.trim() ? (
+                <MarkdownContent text={selected.body} className="text-body-sm" />
+              ) : (
+                <p className="text-body-sm text-muted-foreground">
+                  <Trans>此通知没有更多内容。</Trans>
+                </p>
+              )}
             </div>
-          ))}
-        </div>
+            {selected.subjectType === "ticket" && selected.subjectId ? (
+              <footer className="flex flex-wrap items-center gap-2 border-t border-border/60 px-5 py-3">
+                <Button size="sm" onClick={() => openTicket(selected)}>
+                  <ExternalLink className="size-3.5" />
+                  <Trans>打开关联任务</Trans>
+                </Button>
+              </footer>
+            ) : null}
+          </aside>
+        ) : null}
       </main>
     </div>
   );

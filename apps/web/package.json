@@ -28,6 +28,7 @@
     "@rakazo/contracts": "workspace:*",
     "@rakazo/core": "workspace:*",
     "@rakazo/db": "workspace:*",
+    "@rakazo/hindsight-ui": "workspace:*",
     "@rakazo/i18n": "workspace:*",
     "@rakazo/logging": "workspace:*",
     "@rakazo/page-kit": "workspace:*",

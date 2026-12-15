@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { SpaceBot, SpaceGroup } from "@rakazo/contracts";
-import { enabledWorkspaceApps } from "@rakazo/contracts";
 import { accountDisplay, chatSnoozed } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import type { Href } from "expo-router";
@@ -108,6 +107,7 @@ import { useSplitView } from "../lib/layout/split-view";
 import { hapticImpact, hapticSelection } from "../lib/native/haptics";
 import { native, useThemedStyles } from "../lib/native/native";
 import { iosAtLeast } from "../lib/native/native-controls";
+import { mobileWorkspaceApps } from "../lib/navigation/workspace-apps";
 import { forgetAppBadge, syncInboxAppBadge, unreadChatCount } from "../lib/notifications/app-badge";
 import { registerPushToken } from "../lib/notifications/push";
 import { askForReviewIfDue } from "../lib/platform/store-review";
@@ -672,7 +672,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
     [newBot, openCreate, promptCreateSection, spaces.length],
   );
 
-  const workspaceApps = useMemo(() => enabledWorkspaceApps(me?.labs), [me?.labs]);
+  const workspaceApps = useMemo(() => mobileWorkspaceApps(me?.labs), [me?.labs]);
   useInboxHeader({
     nativeHeader,
     ready,

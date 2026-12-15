@@ -142,6 +142,7 @@ import { mountApiRequestBodyLimits } from "./http/request-body-limit.js";
 import { mountRpcRoute } from "./http/rpc-route.js";
 import { mountScriptAssets } from "./http/script-assets.js";
 import { SYSTEM_CONTEXT_PATHS } from "./http/system-context-routes.js";
+import { mountHindsightControlPlane } from "./integrations/hindsight-control-plane.js";
 import { moveMcpArgsIntoSecrets } from "./integrations/mcp-args-migration.js";
 import {
   isPublicPluginSubmissionPath,
@@ -741,6 +742,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     messagingDelivery,
     messaging: messagingRouterStatus(messaging, env.messagingOpenSignup, env.teamChatBotId),
     env: routerEnv(env),
+    runtime,
   };
   const router = createRouter(routerDeps);
   const app = new Hono();
@@ -781,6 +783,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   });
   mountApiRequestBodyLimits(app);
   mountScreenTarget(app, prisma, env.screenProxySecret);
+  mountHindsightControlPlane(app, {
+    baseUrl: env.hindsightControlPlaneUrl,
+    sessionActor: (request) => sessionActor(request),
+  });
   mountScriptAssets(app);
   mountBotAvatarFiles(app, prisma, async (request) => (await readSession(request, true))?.user.id);
   mountSharedPages(app, { prisma, artifacts }, requestClientIp);

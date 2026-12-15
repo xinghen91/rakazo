@@ -139,6 +139,8 @@ export interface AppEnv extends MessagingEnvironmentValues {
   /** Shared bearer token for the updater sidecar (RAKAZO_UPDATER_TOKEN). */
   updaterToken: string | undefined;
   screenProxySecret: string;
+  /** Origin of the Hindsight control plane the memory UI is proxied to. */
+  hindsightControlPlaneUrl: string;
   sandboxProvider: string;
   cloudAgentProvider: string;
   cloudAgentSpaceId: string | undefined;
@@ -403,6 +405,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     updaterUrl: updaterUrlFromEnv(source.RAKAZO_UPDATER_URL),
     updaterToken: optional(source.RAKAZO_UPDATER_TOKEN),
     screenProxySecret: resolveScreenProxySecret(source),
+    hindsightControlPlaneUrl: hindsightControlPlaneUrlFromEnv(source),
     sandboxProvider,
     cloudAgentProvider,
     cloudAgentSpaceId: optional(source.CLOUD_AGENT_SPACE_ID),
@@ -566,6 +569,16 @@ function updaterUrlFromEnv(raw: string | undefined): string | undefined {
     throw new Error("RAKAZO_UPDATER_URL must be an http:// or https:// URL.");
   }
   return value.replace(/\/+$/, "");
+}
+
+/** The Hindsight control plane's origin; the bundled one listens on 9999. */
+function hindsightControlPlaneUrlFromEnv(source: NodeJS.ProcessEnv): string {
+  const raw = source.HINDSIGHT_CP_BASE_URL ?? "http://127.0.0.1:9999";
+  const url = new URL(raw);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("HINDSIGHT_CP_BASE_URL must be an HTTP(S) origin");
+  }
+  return url.origin;
 }
 
 function optional(value: string | undefined): string | undefined {

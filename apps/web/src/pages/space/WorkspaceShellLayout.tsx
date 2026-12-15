@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Bot,
+  Brain,
   Calendar,
   CheckSquare,
   ChevronDown,
@@ -91,6 +92,7 @@ export function WorkspaceShellLayout() {
   const mailEnabled = workspaceApps.some((app) => app.id === "mail");
   const calendarEnabled = workspaceApps.some((app) => app.id === "calendar");
   const collectionsEnabled = workspaceApps.some((app) => app.id === "collections");
+  const memoryEnabled = workspaceApps.some((app) => app.id === "memory");
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(true);
@@ -148,6 +150,7 @@ export function WorkspaceShellLayout() {
     ...(mailEnabled ? [{ to: "/app/mail", label: t`邮件`, icon: Mail }] : []),
     ...(calendarEnabled ? [{ to: "/app/calendar", label: t`日历`, icon: Calendar }] : []),
     ...(collectionsEnabled ? [{ to: "/app/collections", label: t`CRM`, icon: Table2 }] : []),
+    ...(memoryEnabled ? [{ to: "/app/memory", label: t`记忆库`, icon: Brain }] : []),
     { to: "/app/artifacts", label: t`产物`, icon: FileArchive },
   ];
 

@@ -6,6 +6,7 @@ import {
   summonTicket,
   ticketCrewLeader,
   updateTicket,
+  writeTicketAssignMessage,
 } from "@rakazo/adapters";
 import {
   parseTicketRef,
@@ -30,6 +31,7 @@ import {
   toTicketDto,
   workflowDto,
 } from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
 import { listCrewEvaluations, saveCrewEvaluation } from "../content/crew-evaluations.js";
 import { listMyTickets, myTicketSpaces } from "../content/my-tickets.js";
 import {
@@ -80,7 +82,9 @@ import {
   sprintBurnup,
 } from "../content/ticket-plans.js";
 import { getTicketFields, listTicketWorkflows } from "../content/ticket-workflows.js";
+import type { RouterDeps } from "../router.js";
 import { wakeTaskEventRoutines } from "../tasks/task-event-routines.js";
+import { sendAsUser } from "../threads/thread-send.js";
 import type { RouterContext } from "./context.js";
 import { HEARTBEAT, mergeStreams, withHeartbeats } from "./shared.js";
 
@@ -105,6 +109,100 @@ interface BoardsRouteOverrides {
   wakeTaskEventRoutines?: typeof wakeTaskEventRoutines;
 }
 
+/**
+ * The handover the assigner sends the assignee in the assignee's own chat: the task's information
+ * worded by the model as a message, posted as the assigner's own message so the chat shows the
+ * handover and the assignee's answer to it. A failure here never fails the assignment itself.
+ */
+async function handOverTicketInChat(
+  deps: RouterDeps,
+  who: { userId: string; spaceId: string },
+  input: { ticketId: string; botId: string; message?: string; mentionBotId?: string },
+) {
+  if (!deps.runtime) return;
+  try {
+    const [ticket, bot, assigner] = await Promise.all([
+      deps.prisma.ticket.findFirst({
+        where: { id: input.ticketId, spaceId: who.spaceId },
+        select: {
+          title: true,
+          description: true,
+          priority: true,
+          dueDate: true,
+          number: true,
+          status: true,
+          assigneeGroupId: true,
+          assigneeGroup: { select: { name: true } },
+          board: { select: { ticketPrefix: true } },
+        },
+      }),
+      deps.prisma.bot.findFirst({
+        where: { id: input.botId, spaceId: who.spaceId, archivedAt: null },
+        select: {
+          id: true,
+          name: true,
+          userId: true,
+          spaceId: true,
+          modelProvider: true,
+          modelId: true,
+          modelCredentialId: true,
+        },
+      }),
+      deps.prisma.user.findFirst({
+        where: { id: who.userId },
+        select: { name: true, email: true },
+      }),
+    ]);
+    if (!ticket || !bot || !assigner) return;
+    const text = await writeTicketAssignMessage(
+      {
+        prisma: deps.prisma,
+        runtime: deps.runtime,
+        secrets: deps.secrets,
+        deploymentProvider: deps.env.defaultProvider,
+        deploymentModel: deps.env.defaultModel,
+        ...(deps.env.mcpAllowPrivateEndpoint ? { allowPrivateEndpoint: true } : {}),
+      },
+      bot,
+      {
+        ref: `${ticket.board.ticketPrefix}-${ticket.number}`,
+        title: ticket.title,
+        status: ticket.status,
+        priority: ticket.priority,
+        dueAt: ticket.dueDate,
+        description: ticket.description,
+        note: input.message,
+        assigneeName: ticket.assigneeGroup?.name ?? bot.name,
+        assignerName: assigner?.name ?? null,
+      },
+    );
+    await sendAsUser(
+      deps,
+      {
+        userId: who.userId,
+        spaceId: who.spaceId,
+        email: assigner.email,
+        isDeploymentOwner: false,
+      },
+      input.mentionBotId && ticket.assigneeGroupId
+        ? {
+            groupId: ticket.assigneeGroupId,
+            text,
+            mentions: [{ kind: "bot" as const, id: input.mentionBotId }],
+            clientNonce: `ticket-handover:${input.ticketId}:${Date.now()}`,
+          }
+        : {
+            botId: bot.id,
+            text,
+            clientNonce: `ticket-handover:${input.ticketId}:${Date.now()}`,
+          },
+    );
+  } catch (error) {
+    // The handover is a courtesy message; the assignment and its run already stand.
+    getLogger().error("ticket handover message", error);
+  }
+}
+
 export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides = {}) {
   const { deps, repos, boardEnabled, ticketDeps } = ctx;
   const runCreateTicket = overrides.createTicket ?? createTicket;
@@ -120,8 +218,8 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
   };
   const ticketUpdateDeps: Parameters<typeof updateTicket>[0] = {
     ...assignmentDeps,
-    onTicketEvent: ({ ticket, ...event }) =>
-      runWakeTaskEventRoutines(deps, {
+    onTicketEvent: async ({ ticket, ...event }) => {
+      await runWakeTaskEventRoutines(deps, {
         ...event,
         spaceId: ticket.spaceId,
         ticketId: ticket.id,
@@ -131,7 +229,31 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
         priority: ticket.priority,
         assignee: ticket.assigneeBotId ?? ticket.assigneeGroupId,
         detail: event.kind === "status_changed" ? `moved to ${ticket.status}` : "changed assignee",
-      }),
+      });
+      // Handing a task to an agent or a crew also sends the assignee the handover in its own
+      // chat: the assigner's message, worded from the task by the model.
+      // A person handing the task over is the assigner; an agent reassigning it sends no message.
+      if (event.kind === "assignee_changed" && event.actorUserId) {
+        const assigneeBotId = ticket.assigneeBotId
+          ? ticket.assigneeBotId
+          : ticket.assigneeGroupId
+            ? await ticketCrewLeader(deps.prisma, ticket.spaceId, ticket.assigneeGroupId)
+            : null;
+        if (assigneeBotId) {
+          await handOverTicketInChat(
+            deps,
+            { userId: event.actorUserId, spaceId: ticket.spaceId },
+            {
+              ticketId: ticket.id,
+              botId: assigneeBotId,
+              ...(ticket.assigneeGroupId
+                ? { mentionBotId: ticket.assigneeBotId ?? assigneeBotId }
+                : {}),
+            },
+          );
+        }
+      }
+    },
   };
   return {
     boards: {
@@ -794,6 +916,11 @@ export function boardsRoutes(ctx: RouterContext, overrides: BoardsRouteOverrides
             ...input,
           },
         );
+        await handOverTicketInChat(deps, context.actor, {
+          ...input,
+          botId: value.botId,
+          ...(input.groupId ? { mentionBotId: value.botId } : {}),
+        });
         await deps.boardEvents.notify(context.actor.spaceId);
         return value;
       }),

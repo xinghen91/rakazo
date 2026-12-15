@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type {
   AgentHomeStore,
+  AgentRuntime,
   ArtifactStore,
   JobPublisher,
   MediaGenerationProvider,
@@ -110,6 +111,8 @@ export { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./routes/shared.js";
 export { callMarkerClientNonce } from "./routes/threads.js";
 
 export interface RouterDeps {
+  /** The model runtime, for the one-shot calls routes make outside a run (a handover brief). */
+  runtime?: AgentRuntime;
   meetings?: MeetingService;
   /** Calls bots place to phone numbers; absent where telephony is not configured. */
   phoneCalls?: PhoneCallService;

@@ -37,6 +37,10 @@ export function LabsSettingsPanel({
       title: t`CRM`,
       description: t`Track contacts, deals, projects, and custom lists your bots keep up to date`,
     },
+    memory: {
+      title: t`Memory`,
+      description: t`Browse and manage the long-term memory your bots recall from`,
+    },
     brief_updates: {
       title: t`Short texts`,
       description: t`A bot setting to reply in a few short messages, like texting, with its working kept out of the chat`,

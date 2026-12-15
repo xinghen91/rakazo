@@ -1,0 +1,411 @@
+/*
+ * Hindsight control-plane theme, bridged onto Rakazo's design tokens.
+ *
+ * The ported components speak the shadcn token names (--background, --card, --primary,
+ * --border, …) and a handful of Hindsight-specific ones (chips, charts, the brand
+ * gradient). Rakazo already defines the shadcn set, so only the Hindsight extras are
+ * declared here, each derived from a Rakazo token so light/dark and future rebrands
+ * flow through without touching the ported components.
+ */
+
+/* Hindsight's brand gradient, rebuilt from Rakazo's primary. */
+:root {
+  --primary-gradient: linear-gradient(
+    135deg,
+    var(--primary) 0%,
+    color-mix(in oklab, var(--primary) 55%, var(--success)) 100%
+  );
+  --chip-tag: color-mix(in oklab, var(--muted) 85%, var(--primary));
+  --chip-tag-border: color-mix(in oklab, var(--border) 80%, var(--primary) 20%);
+  --chip-entity: color-mix(in oklab, var(--muted) 80%, var(--primary) 20%);
+  --chip-entity-border: color-mix(in oklab, var(--border) 70%, var(--primary) 30%);
+  --chip-meta: color-mix(in oklab, var(--muted) 60%, var(--background));
+  --chip-meta-border: color-mix(in oklab, var(--border) 70%, var(--background));
+  --chip-fg: var(--muted-foreground);
+  --chip-accent: var(--primary);
+  --chart-1: var(--primary);
+  --chart-2: var(--success);
+  --chart-3: color-mix(in oklab, var(--primary) 55%, var(--destructive));
+  --chart-4: var(--warning);
+  --chart-5: color-mix(in oklab, var(--destructive) 70%, var(--primary));
+  --hs-success: var(--success);
+  --hs-warning: var(--warning);
+  --hs-danger: var(--destructive);
+  --hs-info: var(--status-working, var(--primary));
+  --hs-neutral: var(--muted-foreground);
+  --hs-brand-blue: var(--primary);
+  --hs-brand-teal: color-mix(in oklab, var(--primary) 55%, var(--success));
+  --hs-chart-world: var(--chart-1);
+  --hs-chart-experience: var(--chart-2);
+  --hs-chart-observations: var(--chart-3);
+  --hs-chart-temporal: var(--chart-4);
+  --hs-chart-semantic: var(--hs-brand-teal);
+  --hs-chart-entity: var(--chart-5);
+}
+
+/* Chip and chart utilities used by facet-chip.tsx and the stats views. */
+@theme inline {
+  --color-chip-tag: var(--chip-tag);
+  --color-chip-tag-border: var(--chip-tag-border);
+  --color-chip-entity: var(--chip-entity);
+  --color-chip-entity-border: var(--chip-entity-border);
+  --color-chip-meta: var(--chip-meta);
+  --color-chip-meta-border: var(--chip-meta-border);
+  --color-chip-fg: var(--chip-fg);
+  --color-chip-accent: var(--chip-accent);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-fg-on-accent: var(--primary-foreground);
+}
+
+/* Gradient utilities */
+.bg-primary-gradient {
+  background: var(--primary-gradient);
+}
+
+/* Switch primitive states. Tailwind `data-[state=...]` variants don't reach
+   the custom `.bg-primary-gradient` class (it's not a generated utility), so
+   we wire the visible track colors here. Targets Radix's `data-state` on
+   the Switch root rendered by `src/components/ui/switch.tsx`. */
+[data-slot="hs-switch"][data-state="checked"] {
+  background: var(--primary-gradient) !important;
+}
+[data-slot="hs-switch"][data-state="unchecked"] {
+  background-color: #c3cad6; /* between slate-300 and slate-400 — visible on white without feeling heavy */
+}
+.dark [data-slot="hs-switch"][data-state="unchecked"] {
+  background-color: #475569; /* slate-600 — visible on navy card without being loud */
+}
+
+.border-primary-gradient {
+  border-image: var(--primary-gradient) 1;
+}
+
+.text-primary-gradient {
+  background: var(--primary-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Fix datetime-local calendar icon visibility in both light and dark modes */
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.5);
+}
+
+.dark input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+
+/* Keep long answers readable while tables and code can use the card width.
+   The typography plugin owns table spacing, borders and dark-mode colors. */
+.reflect-answer {
+  /* Wrap long prose without shrinking tables' intrinsic column widths. */
+  overflow-wrap: break-word;
+}
+
+.reflect-answer > :where(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: 70ch;
+}
+
+/* Branded loading spinner — the Hindsight mark doing a looping "tumble": a
+   crouch, a hop with an in-plane 360° flip, then a squash on landing. It's pure
+   2D squash-and-stretch (scale x/y + in-plane rotate, no 3D transforms) so the
+   flat logo reads as a bouncy little character. The hop distance is a % of the
+   element's own height, so one keyframe scales across every LogoSpinner size.
+   Ported from the "full tumble" motion-lab experiment. */
+@keyframes logo-tumble {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  10% {
+    transform: translateY(6%) scale(1.1, 0.84); /* crouch / anticipation */
+  }
+  34% {
+    transform: translateY(-72%) rotate(200deg) scale(0.92, 1.08); /* rise + flip, stretched */
+  }
+  60% {
+    transform: translateY(-46%) rotate(360deg) scale(1, 1); /* flip done, falling */
+  }
+  80% {
+    transform: translateY(0) rotate(360deg) scale(1.14, 0.82); /* land squash */
+  }
+  90%,
+  100% {
+    transform: translateY(0) rotate(360deg) scale(1, 1); /* settle + brief rest */
+  }
+}
+
+.animate-logo-tumble {
+  /* Overshoot easing (negative/over-1 control points) gives the hop its spring. */
+  animation: logo-tumble 1400ms cubic-bezier(0.4, -0.15, 0.3, 1.3) infinite;
+  transform-origin: 50% 54%;
+  will-change: transform;
+}
+
+/* One-shot logo wiggle — subtle nav feedback fired on sidebar navigation.
+   Applied to the mark ALONE (the header logo is split into an animatable mark +
+   a static wordmark). A small tilt that springs back — far less impactful than a
+   full spin, but still a bit of life. */
+@keyframes logo-wiggle {
+  0% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-9deg);
+  }
+  65% {
+    transform: rotate(5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+.animate-logo-wiggle {
+  animation: logo-wiggle 450ms ease-in-out;
+  transform-origin: 50% 54%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-logo-wiggle {
+    animation: none;
+  }
+}
+
+/* In-place flip variant: same 360° tumble + squash, but only a tiny vertical
+   bob (±8%) so it stays on the text baseline inside buttons and inline labels.
+   This is the default spinner motion; the big hop above is reserved for roomy
+   centered loaders. */
+@keyframes logo-flip {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  15% {
+    transform: translateY(4%) scale(1.08, 0.9); /* squash */
+  }
+  50% {
+    transform: translateY(-8%) rotate(200deg) scale(0.94, 1.06); /* flip, slight lift + stretch */
+  }
+  85% {
+    transform: translateY(0) rotate(360deg) scale(1.08, 0.9); /* land squash */
+  }
+  100% {
+    transform: translateY(0) rotate(360deg) scale(1, 1);
+  }
+}
+
+.animate-logo-flip {
+  animation: logo-flip 1200ms cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  transform-origin: 50% 54%;
+  will-change: transform;
+}
+
+/* Respect reduced-motion: drop the bounce for a calm opacity pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-logo-tumble,
+  .animate-logo-flip {
+    animation: logo-tumble-pulse 1200ms ease-in-out infinite;
+  }
+}
+@keyframes logo-tumble-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* List rows that stream in a page at a time (the bank selector pages as it is
+   scrolled). Defined here rather than reached for from tailwindcss-animate:
+   this app is on Tailwind v4 with the CSS-first config, so the v3 plugin in
+   tailwind.config.ts is never loaded and its `animate-in` / `fade-in-0`
+   utilities emit nothing. Callers stagger rows with an inline animation-delay,
+   so `both` matters — without it a delayed row would sit fully drawn until its
+   turn came, which is the pop the stagger exists to avoid. */
+@keyframes list-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-list-row-enter {
+  animation: list-row-enter 200ms ease-out both;
+}
+
+@keyframes soft-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-soft-fade-in {
+  animation: soft-fade-in 200ms ease-out both;
+}
+
+/* The phone navigation drawer (components/sidebar.tsx) slides in from the left. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.animate-drawer-in {
+  animation: drawer-in 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-list-row-enter,
+  .animate-soft-fade-in,
+  .animate-drawer-in {
+    animation: none;
+  }
+}
+
+/* Themed scrollbars — match the app surface instead of the default white track.
+   Scoped so Rakazo's own scrollbars elsewhere are untouched. */
+.rk-hindsight {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+}
+.rk-hindsight *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.rk-hindsight *::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rk-hindsight *::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.rk-hindsight *::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+}
+.rk-hindsight *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Rakazo shell fit: the ported pages use `h-dvh` because they were the whole document;
+   inside the workspace they must fill only the outlet they are rendered into. */
+.rk-hindsight .h-dvh,
+.rk-hindsight .min-h-dvh,
+.rk-hindsight .min-h-screen {
+  height: 100%;
+  min-height: 0;
+}
+
+/* Hindsight Wrapped: each story slide's lines rise in one after another. */
+@keyframes wrapped-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.wrapped-rise {
+  animation: wrapped-rise 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* The constellations: stars pop in and twinkle, lines draw in, rings turn. */
+@keyframes wrapped-pop {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wrapped-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes wrapped-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wrapped-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes wrapped-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.wrapped-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    wrapped-pop 700ms cubic-bezier(0.2, 0.8, 0.2, 1.4) both,
+    wrapped-twinkle 3s ease-in-out infinite;
+}
+.wrapped-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: wrapped-draw 1100ms ease-out forwards;
+}
+.wrapped-fade {
+  animation: wrapped-fade 800ms ease-out both;
+}
+.wrapped-spin {
+  animation: wrapped-turn 90s linear infinite;
+}
+.wrapped-spin-reverse {
+  animation: wrapped-turn 140s linear infinite reverse;
+}
+.wrapped-spin-slow {
+  animation: wrapped-turn 240s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-rise,
+  .wrapped-star,
+  .wrapped-fade,
+  .wrapped-spin,
+  .wrapped-spin-reverse,
+  .wrapped-spin-slow {
+    animation: none;
+  }
+  .wrapped-line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wrapped-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}

@@ -170,6 +170,9 @@ const CollectionsPage = lazyComponent(() =>
 const MailPage = lazyComponent(() =>
   import("./pages/space/Mail").then((module) => module.MailPage),
 );
+const MemoryPage = lazyComponent(() =>
+  import("./pages/space/Memory").then((module) => module.MemoryPage),
+);
 const AdminDefaultsPage = lazyComponent(() =>
   import("./pages/auth/AdminDefaultsPage").then((module) => module.AdminDefaultsPage),
 );
@@ -259,6 +262,7 @@ function SessionApp() {
   const calendarEnabled = workspaceApps.some((app) => app.id === "calendar");
   const boardEnabled = workspaceApps.some((app) => app.id === "board");
   const collectionsEnabled = workspaceApps.some((app) => app.id === "collections");
+  const memoryEnabled = workspaceApps.some((app) => app.id === "memory");
   const isDesktop = Boolean(desktopBridge());
   const [desktopHydratedUserId, setDesktopHydratedUserId] = useState<string | null>(null);
   const session = authClient.useSession();
@@ -650,6 +654,9 @@ function SessionApp() {
                         <Route path="/app/artifacts" element={<ArtifactsPage />} />
                         <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
                         {mailEnabled ? <Route path="/app/mail" element={<MailPage />} /> : null}
+                        {memoryEnabled ? (
+                          <Route path="/app/memory" element={<MemoryPage />} />
+                        ) : null}
                         {calendarEnabled ? (
                           <Route path="/app/calendar" element={<CalendarPage />} />
                         ) : null}
@@ -676,6 +683,9 @@ function SessionApp() {
                         <Route path={marketplacePath} element={<MarketplacePage />} />
                         <Route path="/app/inbox" element={<PageLoading />} />
                         {mailEnabled ? <Route path="/app/mail" element={<MailPage />} /> : null}
+                        {memoryEnabled ? (
+                          <Route path="/app/memory" element={<MemoryPage />} />
+                        ) : null}
                         {calendarEnabled ? (
                           <Route path="/app/calendar" element={<CalendarPage />} />
                         ) : null}

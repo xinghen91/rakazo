@@ -516,6 +516,11 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
+.rk-list-row[data-selected="true"] {
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
 .rk-inbox-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

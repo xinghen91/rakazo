@@ -9,7 +9,6 @@ import type {
 } from "@rakazo/contracts";
 import {
   CHANGELOG_URL,
-  enabledWorkspaceApps,
   FEEDBACK_ISSUE_URL,
   modelCreditsUsd,
   parseLabs,
@@ -66,7 +65,7 @@ import { appUsageSupported } from "../../lib/devices/app-usage";
 import { dateLocaleForUi, useUiLocale } from "../../lib/i18n/i18n";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { native, useMobileTokens, useThemedStyles } from "../../lib/native/native";
-import { WORKSPACE_APP_META } from "../../lib/navigation/workspace-apps";
+import { mobileWorkspaceApps, WORKSPACE_APP_META } from "../../lib/navigation/workspace-apps";
 import { formatUpdateLabel, getAppVersionInfo } from "../../lib/platform/app-version";
 import { openExternalUrl, openMailto } from "../../lib/platform/open-url";
 import { openWriteReview, writeReviewUrl } from "../../lib/platform/store-review";
@@ -372,7 +371,7 @@ export default function Account() {
       href: "/shared-pages",
       icon: { ios: "doc.on.doc", android: "documents-outline" },
     },
-    ...enabledWorkspaceApps(me?.labs).map((app: WorkspaceAppDescriptor) => {
+    ...mobileWorkspaceApps(me?.labs).map((app: WorkspaceAppDescriptor) => {
       const meta = WORKSPACE_APP_META[app.id as WorkspaceAppId];
       return {
         title: meta.label(),
