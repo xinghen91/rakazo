@@ -1,10 +1,8 @@
 import { lookup } from "node:dns/promises";
 import type { LookupFunction } from "node:net";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import {
-  StreamableHTTPClientTransport,
-  StreamableHTTPError,
-} from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { RequestOptions } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
@@ -42,10 +40,13 @@ import {
   callMcpToolAsking,
   MCP_ANSWER_ALLOWANCE_MS,
   McpElicitationRouter,
-  mcpRequestMeta,
-  newRemoteMcpClient,
+  mcpClientCapabilities,
 } from "./mcp-elicitation.js";
-import { mcpAuthorizationFailure } from "./mcp-oauth-errors.js";
+import { createMcpClient } from "./mcp-output-schema.js";
+import type { SafeRedirectOptions } from "./mcp-redirects.js";
+import { ConnectorRedirectError, sendWithSafeRedirects } from "./mcp-redirects.js";
+import { createMcpHttpConnection, DEFAULT_MCP_CLIENT_INFO } from "./mcp-request-mode.js";
+import { mcpRequestDecoration } from "./mcp-request-protocol.js";
 import { limitMcpResponseBody } from "./mcp-response-limit.js";
 import { limitRemoteMcpPayload } from "./mcp-result-limit.js";
 import { withoutDuplicatedStructuredText } from "./mcp-structured-text.js";
@@ -69,11 +70,16 @@ export const MCP_HTTP_TIMEOUTS = {
 } as const;
 
 export type { ResolveHostname } from "../network/network-address.js";
-export { limitRemoteMcpPayload };
+export { ConnectorRedirectError, limitRemoteMcpPayload };
 
 export interface RemoteUrlPolicy {
   /** Deployment-owner escape for loopback / LAN / Docker-network endpoints. Default off. */
   allowPrivateEndpoint?: boolean;
+}
+
+interface SafeRemoteFetchPolicy extends RemoteUrlPolicy {
+  /** Follow safe redirects (same-origin and HTTPS apex <-> www). Default off. */
+  allowSafeRedirects?: boolean | SafeRedirectOptions;
 }
 
 export interface RemoteTransportDependencies {
@@ -101,6 +107,7 @@ export interface RemoteMcpOptions extends RemoteTransportDependencies, RemoteUrl
   elicitation?: boolean;
   /** Who a call's questions go to; without an `ask` they are declined. */
   asker?: McpCallAsker;
+  /** Re-check the server's advertised tools before a call or resource read (tool poisoning guard). */
   checkTools?: (tools: Tool[], target: { name: string } | { uri: string }) => Promise<void>;
 }
 
@@ -120,13 +127,6 @@ export class RemoteRequestSentError extends Error {
   constructor(message: string, options: { cause?: unknown } = {}) {
     super(message, options);
     this.name = "RemoteRequestSentError";
-  }
-}
-
-export class ConnectorRedirectError extends Error {
-  constructor() {
-    super("Connector redirects are not allowed");
-    this.name = "ConnectorRedirectError";
   }
 }
 
@@ -169,7 +169,7 @@ export async function listMcpTools(
   options: RequestOptions,
   elicitation = false,
 ): Promise<{ tools: Tool[]; ttlMs?: number }> {
-  const meta = mcpRequestMeta(elicitation);
+  const { meta } = mcpRequestDecoration(elicitation ? mcpClientCapabilities(true) : undefined);
   const maxTools = positiveIntegerOrDefault(process.env.MCP_MAX_TOOLS, DEFAULT_MAX_MCP_TOOLS);
   const maxPages = positiveIntegerOrDefault(process.env.MCP_MAX_PAGES, DEFAULT_MAX_MCP_PAGES);
   const tools: Tool[] = [];
@@ -225,14 +225,21 @@ export async function readRemoteMcpResource(
   options: RemoteMcpOptions,
   uri: string,
 ): Promise<{ contents?: unknown }> {
-  return withScopedMcpClient(options, async (client, signal, router) => {
-    if (options.checkTools) {
-      const request = { signal, timeout: MCP_APP_READ_TIMEOUT_MS };
-      const { tools } = await listMcpTools(client, request, !!router);
-      await options.checkTools(tools, { uri });
-    }
-    return client.readResource({ uri }, { signal, timeout: MCP_APP_READ_TIMEOUT_MS });
-  });
+  return withScopedMcpClient(
+    options,
+    // The call already answered; its app gets a shorter wait than a call.
+    async (client, signal, router) => {
+      if (options.checkTools) {
+        const request = { signal, timeout: MCP_APP_READ_TIMEOUT_MS };
+        const { tools } = await listMcpTools(client, request, !!router);
+        await options.checkTools(tools, { uri });
+      }
+      return client.readResource({ uri }, { signal, timeout: MCP_APP_READ_TIMEOUT_MS });
+    },
+    MCP_TIMEOUT_MS,
+    // Not a tool request, so it carries the session id in either mode.
+    { sendsSessionId: true },
+  );
 }
 
 async function callMcpTool(
@@ -276,12 +283,14 @@ function withScopedMcpClient<T>(
   options: RemoteMcpOptions,
   run: McpRun<T>,
   deadlineMs: number | null = MCP_TIMEOUT_MS,
+  request: { sendsSessionId?: boolean } = {},
 ): Promise<T> {
   if (options.sessionPool && options.sessionScope !== undefined) {
     return options.sessionPool.withSession(
       options as RemoteMcpOptions & { sessionScope: string },
       run,
       deadlineMs,
+      request,
     );
   }
   return withRemoteMcpClient(options, run, deadlineMs);
@@ -292,40 +301,63 @@ async function withRemoteMcpClient<T>(
   run: McpRun<T>,
   deadlineMs: number | null,
 ): Promise<T> {
-  const policy = { allowPrivateEndpoint: options.allowPrivateEndpoint };
-  const endpoint = await assertSafeRemoteUrl(
-    options.endpoint,
-    options.resolveHostname ?? resolveHostname,
-    policy,
-  );
   const signal = combineSignals(
     options.signal,
     deadlineMs === null ? undefined : AbortSignal.timeout(deadlineMs),
   );
-  const safeFetch = createSafeRemoteFetch(
-    options.fetch,
-    options.resolveHostname ?? resolveHostname,
-    policy,
-    undefined,
-    MCP_HTTP_TIMEOUTS,
-  );
-  const transport = new StreamableHTTPClientTransport(endpoint, {
-    requestInit: { headers: options.headers, redirect: "manual", signal },
-    // StreamableHTTPClientTransport overrides requestInit.signal with its own abort controller.
-    fetch: async (input, init) => {
-      const merged = { ...init, signal: combineSignals(signal, init?.signal ?? undefined) };
-      return limitMcpResponseBody(await safeFetch(input, merged), init?.headers);
-    },
-  });
-  const router = options.elicitation ? new McpElicitationRouter() : undefined;
-  const client = newRemoteMcpClient(router);
+  const {
+    client,
+    safeFetch,
+    elicitation,
+    connection: { transport, discover },
+  } = await remoteMcpConnection(options);
   try {
     await client.connect(transport, { signal, timeout: MCP_TIMEOUT_MS });
-    return await run(client, signal, router);
+    await discover(options.signal, signal);
+    return await run(client, signal, elicitation);
   } finally {
     await client.close().catch(() => undefined);
     await safeFetch.close().catch(() => undefined);
   }
+}
+
+async function remoteMcpConnection(options: RemoteMcpOptions, reusable = false) {
+  const policy: SafeRemoteFetchPolicy = {
+    allowPrivateEndpoint: options.allowPrivateEndpoint,
+    allowSafeRedirects: true,
+  };
+  const resolve = options.resolveHostname ?? resolveHostname;
+  const endpoint = await assertSafeRemoteUrl(options.endpoint, resolve, policy);
+  const safeFetch = createSafeRemoteFetch(
+    options.fetch,
+    resolve,
+    policy,
+    undefined,
+    MCP_HTTP_TIMEOUTS,
+  );
+  const capabilities = mcpClientCapabilities(options.elicitation === true);
+  const elicitation = options.elicitation ? new McpElicitationRouter() : undefined;
+  const client = createMcpClient(DEFAULT_MCP_CLIENT_INFO, { capabilities });
+  elicitation?.install(client);
+  const connection = createMcpHttpConnection(
+    endpoint,
+    async (input, init) => {
+      let response: Response;
+      try {
+        response = await safeFetch(input, init);
+      } catch (error) {
+        if (!reusable || error instanceof ConnectorRedirectError) throw error;
+        throw new RemoteMcpTransportError(error instanceof Error ? error.message : String(error), {
+          cause: error,
+        });
+      }
+      return limitMcpResponseBody(response, init?.headers);
+    },
+    { headers: options.headers, redirect: "manual" },
+    DEFAULT_MCP_CLIENT_INFO,
+    capabilities,
+  );
+  return { client, safeFetch, elicitation, connection };
 }
 
 /** How long a run-scoped session survives its last call. Also the bound for a
@@ -342,6 +374,8 @@ type ScopedMcpSession = {
   lastUsedAt: number;
   inFlight: number;
   closed: boolean;
+  /** False in request mode, where tool requests carry no session id a server could expire. */
+  sendsToolSessionId: () => boolean;
   /** The client's own transport closed, unlike a server's JSON-RPC error response. */
   connectionClosed: boolean;
   /** The run this session belongs to, matched by `endRun`. */
@@ -373,6 +407,7 @@ export class RemoteMcpSessionCache {
     options: RemoteMcpOptions & { sessionScope: string },
     run: McpRun<T>,
     deadlineMs: number | null = MCP_TIMEOUT_MS,
+    request: { sendsSessionId?: boolean } = {},
   ): Promise<T> {
     const key = remoteMcpSessionKey(options);
     for (let attempt = 0; ; attempt += 1) {
@@ -395,7 +430,8 @@ export class RemoteMcpSessionCache {
         // fresh session can replay it once without doubling a write. Closing the
         // dead session (a bounded DELETE, then teardown) must not delay the
         // replay or the error, so it runs in the background.
-        if (attempt === 0 && isMcpSessionGoneError(error)) {
+        const hadSession = request.sendsSessionId === true || session.sendsToolSessionId();
+        if (attempt === 0 && hadSession && isMcpSessionGoneError(error)) {
           void this.drop(session);
           continue;
         }
@@ -405,8 +441,7 @@ export class RemoteMcpSessionCache {
         // combined signal keeps the reason of whichever signal fired first.
         const timedOut =
           (signal.aborted && signal.reason === deadlineReason) || isMcpWaitTimeout(error);
-        if (brokeMcpSession(session, error) || timedOut || mcpAuthorizationFailure(error))
-          void this.drop(session);
+        if (brokeMcpSession(session, error) || timedOut) void this.drop(session);
         throw error;
       } finally {
         clearTimeout(deadline);
@@ -491,41 +526,10 @@ export class RemoteMcpSessionCache {
   }
 
   private async connectSession(key: string, options: RemoteMcpOptions): Promise<ScopedMcpSession> {
-    const policy = { allowPrivateEndpoint: options.allowPrivateEndpoint };
-    const endpoint = await assertSafeRemoteUrl(
-      options.endpoint,
-      options.resolveHostname ?? resolveHostname,
-      policy,
-    );
-    const safeFetch = createSafeRemoteFetch(
-      options.fetch,
-      options.resolveHostname ?? resolveHostname,
-      policy,
-      undefined,
-      MCP_HTTP_TIMEOUTS,
-    );
-    const transport = new StreamableHTTPClientTransport(endpoint, {
-      requestInit: {
-        headers: options.headers,
-        redirect: "manual",
-      },
-      fetch: async (input, init) => {
-        let response: Response;
-        try {
-          response = await safeFetch(input, init);
-        } catch (error) {
-          if (error instanceof ConnectorRedirectError) throw error;
-          throw new RemoteMcpTransportError(
-            error instanceof Error ? error.message : String(error),
-            { cause: error },
-          );
-        }
-        return limitMcpResponseBody(response, init?.headers);
-      },
-    });
-    const elicitation = options.elicitation ? new McpElicitationRouter() : undefined;
-    const client = newRemoteMcpClient(elicitation);
+    const { client, safeFetch, elicitation, connection } = await remoteMcpConnection(options, true);
+    const { transport, discover } = connection;
     const session: ScopedMcpSession = {
+      sendsToolSessionId: () => !connection.requestMode,
       elicitation,
       key,
       client,
@@ -546,6 +550,7 @@ export class RemoteMcpSessionCache {
     };
     try {
       await client.connect(transport, { signal: options.signal, timeout: MCP_TIMEOUT_MS });
+      await discover(options.signal);
     } catch (error) {
       await closeMcpSession(session).catch(() => undefined);
       throw error;
@@ -691,7 +696,7 @@ function literalAddresses(hostname: string): ResolvedAddress[] | undefined {
 export function createSafeRemoteFetch(
   baseFetch?: typeof globalThis.fetch,
   resolve: ResolveHostname = resolveHostname,
-  policy: RemoteUrlPolicy = {},
+  policy: SafeRemoteFetchPolicy = {},
   /** Called once the destination is checked, just before the request is sent; a throw stops it. */
   beforeSend?: () => void,
   /** The HTTP client's waits for headers and between body chunks; its defaults otherwise. */
@@ -706,31 +711,33 @@ export function createSafeRemoteFetch(
   // Injected fetches are not given this Agent; they keep the original hostname
   // for TLS/SNI and pin TCP to the already-validated address through dns.lookup.
   const usePackageFetch = fetchPairedWithDispatcher(baseFetch) === dispatcherFetch;
+  const redirectPolicy: SafeRedirectOptions | undefined =
+    policy.allowSafeRedirects === true ? {} : policy.allowSafeRedirects || undefined;
   const safeFetch = async (input: string | URL | Request, init?: RequestInit) => {
     if (typeof input !== "string" && !(input instanceof URL)) {
       throw new Error("Connector fetch requires a URL, not a Request");
     }
-    const { url, addresses } = await inspectSafeRemoteUrl(String(input), resolve, policy);
-    beforeSend?.();
-    let response: Response;
-    try {
-      const requestInit = { ...init, redirect: "manual" as const };
-      response = usePackageFetch
-        ? await dispatcherFetch(url, {
-            ...requestInit,
-            dispatcher,
-          } as RequestInit & { dispatcher: Agent })
-        : await withPinnedDnsLookup(url.hostname, addresses, () =>
-            baseFetch!(url, requestInitWithHost(url, requestInit)),
-          );
-    } catch (error) {
-      throw transportFailure(url, error);
-    }
-    if (response.status >= 300 && response.status < 400) {
-      cancelResponseBody(response);
-      throw new ConnectorRedirectError();
-    }
-    return response;
+    return sendWithSafeRedirects(
+      String(input),
+      init,
+      redirectPolicy,
+      async (target, hopInit, firstHop) => {
+        const { url, addresses } = await inspectSafeRemoteUrl(target, resolve, policy);
+        if (firstHop) beforeSend?.();
+        try {
+          const response = usePackageFetch
+            ? await dispatcherFetch(url, { ...hopInit, dispatcher } as RequestInit & {
+                dispatcher: Agent;
+              })
+            : await withPinnedDnsLookup(url.hostname, addresses, () =>
+                baseFetch!(url, requestInitWithHost(url, hopInit)),
+              );
+          return { url, response };
+        } catch (error) {
+          throw transportFailure(url, error);
+        }
+      },
+    );
   };
   const result = safeFetch as SafeRemoteFetch;
   result.close = () => dispatcher.close();

@@ -117,7 +117,7 @@ function TicketMoveRow({
     : TICKET_STATUSES.filter((status) => status !== ticket.status);
   const archive =
     ticket.archivedAt !== undefined
-      ? [{ id: "archive", title: ticket.archivedAt ? t`Restore ticket` : t`Archive ticket` }]
+      ? [{ id: "archive", title: ticket.archivedAt ? t`Restore task` : t`Archive task` }]
       : [];
   if (moving) return <SettingsRow title={ticket.title} detail={ticket.ref} disabled dimmed />;
   return (
@@ -137,7 +137,7 @@ function TicketMoveRow({
           if (status.success) onMove(ticket, status.data);
         }
       }}
-      title={t`Ticket actions`}
+      title={t`Task actions`}
     >
       <SettingsRow
         accessibilityRole="button"

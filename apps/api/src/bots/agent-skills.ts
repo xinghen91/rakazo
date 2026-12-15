@@ -40,7 +40,11 @@ import {
 } from "@rakazo/db";
 import { z } from "zod";
 import { userAddedAvailability } from "../spaces/name-claims.js";
-import { signalOrganizationCapabilities } from "../spaces/organization-capabilities.js";
+import {
+  signalCapabilitiesChange,
+  signalOrganizationCapabilities,
+  signalSpaceCapabilities,
+} from "../spaces/organization-capabilities.js";
 import { skillAssignments } from "./skill-assignments.js";
 
 type AgentSkillRow = {
@@ -278,7 +282,7 @@ export function createAgentSkillsService(
         };
       }),
     );
-    await signalOrganizationCapabilities(prisma, events, organizationId);
+    signalCapabilitiesChange(prisma, events, actor.spaceId, organizationId);
     return skill;
   }
 
@@ -377,7 +381,7 @@ export function createAgentSkillsService(
             },
           });
         });
-        await signalOrganizationCapabilities(prisma, events, row.organizationId);
+        signalCapabilitiesChange(prisma, events, actor.spaceId, row.organizationId);
         return mapAgentSkill(row, row.organizationId);
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -474,7 +478,7 @@ export function createAgentSkillsService(
         throw error;
       }
       await signalRenamedRoutines(events, renamedRoutineSpaces);
-      await signalOrganizationCapabilities(prisma, events, existing.organizationId);
+      signalCapabilitiesChange(prisma, events, actor.spaceId, existing.organizationId);
       return view(actor, await visible(actor, existing.id));
     },
 
@@ -483,7 +487,7 @@ export function createAgentSkillsService(
         const builtin = builtinCatalog().find((skill) => skill.id === skillId);
         if (!builtin) throw new IsolationError();
         const key = builtin.name.toLowerCase();
-        await prisma.$transaction(async (tx) => {
+        const hidden = await prisma.$transaction(async (tx) => {
           await lockOwner(tx, actor.userId, "hidden-builtin-skills");
           const user = await tx.user.findUnique({
             where: { id: actor.userId },
@@ -491,12 +495,14 @@ export function createAgentSkillsService(
           });
           if (!user) throw new IsolationError();
           const next = new Set(user.hiddenBuiltinSkills.map((name) => name.toLowerCase()));
-          if (next.has(key)) return;
+          if (next.has(key)) return false;
           await tx.user.update({
             where: { id: actor.userId },
             data: { hiddenBuiltinSkills: [...user.hiddenBuiltinSkills, key] },
           });
+          return true;
         });
+        if (hidden) signalSpaceCapabilities(events, actor.spaceId);
         return { ok: true };
       }
       const existing = await visible(actor, skillId);
@@ -516,7 +522,7 @@ export function createAgentSkillsService(
         });
       });
       if (deleted.count !== 1) throw new IsolationError();
-      await signalOrganizationCapabilities(prisma, events, existing.organizationId);
+      signalCapabilitiesChange(prisma, events, actor.spaceId, existing.organizationId);
       return { ok: true };
     },
   };

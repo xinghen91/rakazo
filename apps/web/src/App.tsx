@@ -24,6 +24,7 @@ import { MarkdownLinkPrompt } from "./components/messages/markdown-link-prompt";
 import { PageLoading } from "./components/PageLoading";
 import { isAddingAccount } from "./lib/auth/account-switching";
 import { authClient } from "./lib/auth/auth";
+import { fetchAuthCapabilities } from "./lib/auth/auth-capabilities";
 import { hasSignedInBefore, rememberSignedIn } from "./lib/auth/returning-user";
 import {
   holdAnonymousGate,
@@ -345,19 +346,10 @@ function SessionApp() {
                 element={
                   waitingForDesktopApps ? (
                     <PageLoading data-rakazo-app-state="session-pending" />
+                  ) : user ? (
+                    <Navigate to={boardEnabled ? "/app/inbox" : "/app"} replace />
                   ) : (
-                    <Navigate
-                      to={
-                        user
-                          ? boardEnabled
-                            ? "/app/inbox"
-                            : "/app"
-                          : hasSignedInBefore()
-                            ? "/sign-in"
-                            : "/sign-up"
-                      }
-                      replace
-                    />
+                    <DefaultAuthRedirect next={next} />
                   )
                 }
               />
@@ -582,10 +574,7 @@ function SessionApp() {
                   user ? (
                     <RedeemPage key={pathname} />
                   ) : (
-                    <Navigate
-                      to={`${hasSignedInBefore() ? "/sign-in" : "/sign-up"}?next=${encodeURIComponent(pathname)}`}
-                      replace
-                    />
+                    <DefaultAuthRedirect next={pathname} keepNextWhenOpen />
                   )
                 }
               />
@@ -731,6 +720,39 @@ function SessionApp() {
       </MarkdownLinkPrompt>
     </QueryUserProvider>
   );
+}
+
+function DefaultAuthRedirect({
+  next,
+  keepNextWhenOpen = false,
+}: {
+  next: string | null;
+  keepNextWhenOpen?: boolean;
+}) {
+  const returning = hasSignedInBefore();
+  const [registrationClosed, setRegistrationClosed] = useState<boolean>();
+  useEffect(() => {
+    if (returning) return;
+    let active = true;
+    void fetchAuthCapabilities().then(
+      (capabilities) => {
+        if (active) setRegistrationClosed(capabilities.registrationOpen === false);
+      },
+      () => {
+        // Keep the usual destination so the auth page can retry its capabilities lookup.
+        if (active) setRegistrationClosed(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [returning]);
+
+  if (!returning && registrationClosed === undefined) return <PageLoading />;
+  const path = returning || registrationClosed ? "/sign-in" : "/sign-up";
+  const query =
+    next && (keepNextWhenOpen || registrationClosed) ? `?next=${encodeURIComponent(next)}` : "";
+  return <Navigate to={path + query} replace />;
 }
 
 /**

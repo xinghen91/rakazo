@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
   Empty,
-  EmptyDescription,
+  EmptyContent,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -44,9 +44,11 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { IconTooltip } from "../../components/IconTooltip";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import { Notice } from "../../components/Notice";
+import { AskBotButton } from "../../components/spaces/AskBotButton";
 import {
   addDaysLocal,
   entryDayKeys,
+  entryLastDay,
   localDateKey,
   monthGridDays,
   startOfDayLocal,
@@ -81,6 +83,12 @@ function parseLocalInputToIso(value: string, allDay: boolean): string | null {
   if (!value) return null;
   const date = allDay ? new Date(`${value}T00:00:00`) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** The end field names the last day of an all-day entry; the saved end is the midnight after it. */
+function parseEndInputToIso(value: string, allDay: boolean): string | null {
+  const iso = parseLocalInputToIso(value, allDay);
+  return iso && allDay ? addDaysLocal(new Date(iso), 1).toISOString() : iso;
 }
 
 function formatEntryTime(entry: CalendarEntry): string {
@@ -152,6 +160,8 @@ export function CalendarPage() {
     }),
     refetchOnWindowFocus: "always",
   });
+  const botsQuery = useQuery(queries.bots.list.queryOptions());
+  const bots = botsQuery.data ?? [];
 
   useEffect(
     () =>
@@ -203,7 +213,7 @@ export function CalendarPage() {
       className={`flex h-full min-w-0 flex-col overflow-hidden text-foreground ${rail ? "bg-card" : "bg-background"}`}
     >
       <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
-        {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
+        {desktopBridge() ? <WindowChrome besideRail={rail} /> : null}
         <div className="flex min-w-fit flex-1 items-center gap-1">
           <IconTooltip label={t`Back`}>
             <Link
@@ -269,10 +279,17 @@ export function CalendarPage() {
             </ToggleGroupItem>
           </ToggleGroup>
 
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            <Trans>New</Trans>
-          </Button>
+          {!(
+            mode === "agenda" &&
+            !rangeQuery.error &&
+            !rangeQuery.isPending &&
+            entries.length === 0
+          ) ? (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus data-icon="inline-start" aria-hidden="true" />
+              <Trans>New</Trans>
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -353,12 +370,14 @@ export function CalendarPage() {
               <EmptyTitle>
                 <Trans>Nothing scheduled</Trans>
               </EmptyTitle>
-              <EmptyDescription>
-                <Trans>
-                  Entries, daily routines, and meetings for these two weeks appear here.
-                </Trans>
-              </EmptyDescription>
             </EmptyHeader>
+            <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+              <Button onClick={() => setCreating(true)}>
+                <Plus data-icon="inline-start" aria-hidden="true" />
+                <Trans>New event</Trans>
+              </Button>
+              <AskBotButton bots={bots} prompt={t`Schedule an event on my calendar for `} />
+            </EmptyContent>
           </Empty>
         ) : (
           <div className="mx-auto flex max-w-2xl flex-col gap-6">
@@ -458,11 +477,20 @@ function CreateCalendarEntryDialog({
   const [endsAt, setEndsAt] = useState("");
   const [notes, setNotes] = useState("");
 
+  useEffect(() => {
+    if (!open) return;
+    setTitle("");
+    setAllDay(false);
+    setStartsAt(toLocalDateTimeInput(new Date().toISOString()));
+    setEndsAt("");
+    setNotes("");
+  }, [open]);
+
   const create = useSave({
     save: async (_: undefined, client) => {
       const startIso = parseLocalInputToIso(startsAt, allDay);
       if (!startIso) throw new ClientError("BAD_REQUEST", t`Choose a valid start date`);
-      const endIso = endsAt ? parseLocalInputToIso(endsAt, allDay) : null;
+      const endIso = endsAt ? parseEndInputToIso(endsAt, allDay) : null;
       if (endsAt && !endIso) throw new ClientError("BAD_REQUEST", t`Choose a valid end date`);
       await client.calendar.createEntry({
         title: title.trim(),
@@ -476,8 +504,6 @@ function CreateCalendarEntryDialog({
     failed: t`Could not create entry`,
     onSaved: () => {
       toast.success(t`Saved`);
-      setTitle("");
-      setNotes("");
       onOpenChange(false);
       onSaved();
     },
@@ -548,6 +574,7 @@ function CreateCalendarEntryDialog({
               <Input
                 id="cal-new-end"
                 type={allDay ? "date" : "datetime-local"}
+                min={startsAt}
                 value={endsAt}
                 onChange={(e) => setEndsAt(e.target.value)}
               />
@@ -600,7 +627,7 @@ function CalendarEntryDetailDialog({
   const [endsAt, setEndsAt] = useState(() =>
     entry.endsAt
       ? entry.allDay
-        ? toLocalDateInput(entry.endsAt)
+        ? localDateKey(entryLastDay(entry.startsAt, entry.endsAt))
         : toLocalDateTimeInput(entry.endsAt)
       : "",
   );
@@ -612,7 +639,7 @@ function CalendarEntryDetailDialog({
       if (!entry.recordId) return;
       const startIso = parseLocalInputToIso(startsAt, allDay);
       if (!startIso) throw new ClientError("BAD_REQUEST", t`Choose a valid start date`);
-      const endIso = endsAt ? parseLocalInputToIso(endsAt, allDay) : null;
+      const endIso = endsAt ? parseEndInputToIso(endsAt, allDay) : null;
       if (endsAt && !endIso) throw new ClientError("BAD_REQUEST", t`Choose a valid end date`);
       await client.calendar.updateEntry({
         recordId: entry.recordId,
@@ -773,6 +800,7 @@ function CalendarEntryDetailDialog({
                   <Input
                     id="cal-edit-end"
                     type={allDay ? "date" : "datetime-local"}
+                    min={startsAt}
                     value={endsAt}
                     onChange={(e) => setEndsAt(e.target.value)}
                   />

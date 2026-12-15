@@ -1,5 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { BoardTableColumn, ListTicketsInput, TicketFieldValue } from "@rakazo/contracts";
+import type {
+  BoardTableColumn,
+  ListTicketsInput,
+  Ticket,
+  TicketFieldValue,
+} from "@rakazo/contracts";
 import {
   BOARD_TABLE_COLUMNS,
   BoardTableColumns,
@@ -9,10 +14,22 @@ import { accountDisplay, followStream } from "@rakazo/core";
 import {
   Button,
   buttonVariants,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Field,
+  FieldGroup,
+  FieldLabel,
   Input,
   OptionSelect,
   Spinner,
@@ -24,17 +41,20 @@ import {
   Columns3,
   FolderKanban,
   LayoutGrid,
+  MessageCircle,
   MoreHorizontal,
   Plus,
   Search,
   SlidersHorizontal,
+  SquareKanban,
   Table2,
   Upload,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
+import { AskBotButton } from "../../components/spaces/AskBotButton";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
@@ -145,6 +165,8 @@ export function BoardPage() {
   const [showWorkflowSettings, setShowWorkflowSettings] = useState(false);
   const [fieldKey, setFieldKey] = useState<string | null>(null);
   const [fieldDraft, setFieldDraft] = useState<TicketFieldValue | undefined>();
+  // A change can take the open ticket out of the filtered list; its dialog keeps showing it.
+  const [leftScope, setLeftScope] = useState<Ticket | null>(null);
   const chosenField = chosen?.fields.find(({ key }) => key === (fieldKey ?? field?.key));
   const showMembers =
     chosenField?.kind === "member" ||
@@ -165,7 +187,7 @@ export function BoardPage() {
       accountDisplay(member, t`Member`).label,
     ]),
   );
-  const change = useTicketChange(scope, listInput);
+  const change = useTicketChange(scope, listInput, setLeftScope);
   const pending = change.pending ? change.input : undefined;
   const shownTickets = pending
     ? tickets.map((ticket) => (ticket.id === pending.id ? { ...ticket, ...pending } : ticket))
@@ -175,17 +197,18 @@ export function BoardPage() {
     ...queries.tickets.get.queryOptions({
       input: selectedId && !creating ? { id: selectedId } : skipToken,
     }),
-    enabled: Boolean(selectedId && !creating && !inView),
+    enabled: Boolean(selectedId && !creating && !inView && leftScope?.id !== selectedId),
   });
-  const selected = inView ?? selectedRead.data;
+  const selected = inView ?? (leftScope?.id === selectedId ? leftScope : undefined) ?? selectedRead.data;
   const loadFailed =
     ticketsQuery.error ?? botsQuery.error ?? groupsQuery.error ?? selectedRead.error;
   const [liveUnavailable, setLiveUnavailable] = useState(false);
   const error = loadFailed
     ? errorText(loadFailed)
     : liveUnavailable
-      ? t`Live board updates are unavailable.`
+      ? t`Live task updates are unavailable.`
       : "";
+  const showEmpty = !error && ticketsQuery.isSuccess && tickets.length === 0;
   useEffect(
     () =>
       followStream(
@@ -203,7 +226,7 @@ export function BoardPage() {
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-card text-foreground">
       <header className="rk-page-header app-drag">
-        {desktopBridge() ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
+        {desktopBridge() ? <WindowChrome besideRail={rail} /> : null}
         <div className="flex min-w-fit items-center gap-1.5">
           <IconTooltip label={t`Back`}>
             <Link
@@ -220,7 +243,7 @@ export function BoardPage() {
           </IconTooltip>
           <LayoutGrid className="size-4 text-primary" />
           <h1 className="text-body font-semibold">
-            <Trans>Board</Trans>
+            <Trans>任务</Trans>
           </h1>
         </div>
         <div className="rk-pill-group app-no-drag">
@@ -602,22 +625,81 @@ export function BoardPage() {
             onCreate={() => setSelectedId("new")}
           />
         )}
-        {!error && (ticketsQuery.isPending || (ticketsQuery.isSuccess && tickets.length === 0)) ? (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-body text-muted-foreground">
-            {ticketsQuery.isPending ? (
-              <Spinner />
-            ) : scope === "board" &&
-              !unassigned &&
-              !mine &&
-              !triage &&
-              !query &&
-              !planningFilter &&
-              !workflowId ? (
-              <Trans>No tickets yet</Trans>
-            ) : (
-              <Trans>No matching tickets</Trans>
-            )}
-          </p>
+        {!error && ticketsQuery.isPending ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <Spinner />
+          </div>
+        ) : showEmpty ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+            <Empty className="pointer-events-auto max-w-md flex-none bg-background/90 backdrop-blur-xs">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SquareKanban aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {scope === "board" &&
+                  !unassigned &&
+                  !mine &&
+                  !triage &&
+                  !query &&
+                  !planningFilter &&
+                  !workflowId ? (
+                    <Trans>还没有任务</Trans>
+                  ) : (
+                    <Trans>没有匹配的任务</Trans>
+                  )}
+                </EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+                {scope === "board" &&
+                !unassigned &&
+                !mine &&
+                !triage &&
+                !query &&
+                !planningFilter &&
+                !workflowId ? (
+                  bots.length > 0 ? (
+                    <>
+                      <Button onClick={() => setSelectedId("new")}>
+                        <Plus data-icon="inline-start" aria-hidden="true" />
+                        <Trans>新建任务</Trans>
+                      </Button>
+                      <AskBotButton
+                        bots={bots.filter((bot) => bot.conversationMode !== "private")}
+                        prompt={t`Create a task on the Tasks board for `}
+                      />
+                    </>
+                  ) : botsQuery.isSuccess ? (
+                    <Link to="/app/new" className={buttonVariants()}>
+                      <Trans>创建智能体</Trans>
+                    </Link>
+                  ) : null
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      const next = new URLSearchParams(params);
+                      next.delete("tickets");
+                      next.delete("owner");
+                      next.delete("unassigned");
+                      next.delete("triage");
+                      next.delete("q");
+                      next.delete("project");
+                      next.delete("sprint");
+                      next.delete("workflow");
+                      next.delete("stage");
+                      next.delete("field");
+                      next.delete("type");
+                      setSelectedId(null);
+                      setParams(next, { replace: true });
+                    }}
+                  >
+                    <Trans>显示全部任务</Trans>
+                  </Button>
+                )}
+              </EmptyContent>
+            </Empty>
+          </div>
         ) : null}
       </main>
       {showWorkflowSettings ? (

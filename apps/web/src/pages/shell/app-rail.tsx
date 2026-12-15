@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
-import { Button, buttonVariants, cn } from "@rakazo/ui-web";
+import { Button, buttonVariants, cn, TooltipProvider } from "@rakazo/ui-web";
 import {
   Calendar,
   Home,
@@ -179,10 +179,18 @@ export function AppRailLayout({
   );
 }
 
+/** Shorter than the app-wide delay so icon-only navigation reveals its labels promptly. */
+export const SIDEBAR_TOOLTIP_DELAY_MS = 100;
+
 /** Matches the sidebar header's 36px icon controls so the top row aligns across rail and sidebar. */
 const RAIL_TILE = "app-no-drag size-9 rounded-lg focus-visible:ring-inset";
 
-/** As wide as the macOS window controls, which sit at its top on desktop. */
+/** Only frameless DOM window controls widen the rail to 72px; macOS and web share the 52px rail. */
+export function isWideAppRail(desktop = desktopBridge()) {
+  return windowChromeKind(desktop) === "controls";
+}
+
+/** Narrow icon rail; on macOS the native traffic lights span past its border, while frameless controls widen it to fit. */
 function AppRail({
   apps,
   topBar,
@@ -201,7 +209,8 @@ function AppRail({
   const { t } = useLingui();
   const userId = useQueryUserId();
   const { pathname } = useLocation();
-  const hasWindowChrome = windowChromeKind(desktopBridge()) !== "none";
+  const desktop = desktopBridge();
+  const hasWindowChrome = windowChromeKind(desktop) !== "none";
   const railOwnsChrome = hasWindowChrome && !topBar;
   const hasApps = apps.length > 0;
   const boardEnabled = apps.some((app) => app.id === "board");
@@ -234,94 +243,99 @@ function AppRail({
       : (apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ??
         (isBoardAuxiliaryPath ? "board" : null));
   const isChatsActive = activeAppId === null && !isSettingsPath && !isHomePath && !isPeoplePath;
+  const railSizing = topBar
+    ? standalone
+      ? "w-13 rounded-xl border border-border bg-card pt-2.5 shadow-2xs"
+      : "w-13 rounded-s-xl border-y border-s border-border bg-card pt-2.5 shadow-2xs"
+    : isWideAppRail(desktop)
+      ? "w-18 border-e border-sidebar-border bg-sidebar pt-5"
+      : railOwnsChrome
+        ? "w-13 border-e border-sidebar-border bg-sidebar pt-5"
+        : "w-13 border-e border-sidebar-border bg-sidebar pt-2";
   return (
-    <nav
-      data-testid="app-rail"
-      aria-label={t`Sections`}
-      className={`app-drag hidden shrink-0 flex-col items-center gap-1.5 overflow-y-auto pb-3 md:flex ${
-        topBar
-          ? standalone
-            ? "w-13 rounded-xl border border-border bg-card pt-2.5 shadow-2xs"
-            : "w-13 rounded-s-xl border-y border-s border-border bg-card pt-2.5 shadow-2xs"
-          : `border-e border-sidebar-border bg-sidebar ${railOwnsChrome ? "w-18 pt-5" : "w-13 pt-2"}`
-      }`}
-    >
-      {railOwnsChrome ? <WindowChrome className="mb-2" /> : null}
-      {topBar ? (
-        <IconTooltip label={t`首页`} side="inline-end">
-          <Link
-            to={boardEnabled ? "/app/inbox" : "/app"}
-            aria-label={t`Rakazo 首页`}
-            className="app-no-drag mb-2 flex size-8 items-center justify-center rounded-lg bg-primary text-body-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
-          >
-            R
-          </Link>
-        </IconTooltip>
-      ) : null}
-      {organizations.map((organization) => (
-        <OrganizationButton
-          key={organization.id}
-          organization={organization}
-          current={organization.id === activeOrganizationId}
-          onSwitch={() => void switchOrganization(userId, organization, openSpaceChat.current)}
-        />
-      ))}
-      {organizations.length > 0 && hasApps ? (
-        <div className="my-1 w-9 border-t border-sidebar-border" />
-      ) : null}
-      {hasApps ? (
-        <>
-          {topBar && boardEnabled ? (
-            <RailLink to="/app/inbox" label={t`首页`} active={isHomePath}>
-              <Home strokeWidth={1.75} />
-            </RailLink>
-          ) : null}
-          <RailLink to="/app" label={t`Chats`} active={isChatsActive}>
-            <MessagesSquare strokeWidth={1.75} />
-          </RailLink>
-          {topBar && boardEnabled ? (
-            <RailLink to="/app/board/people" label={t`成员`} active={isPeoplePath}>
-              <Users strokeWidth={1.75} />
-            </RailLink>
-          ) : null}
-          {topBar ? <div className="my-0.5 w-6 border-t border-sidebar-border" /> : null}
-          {apps.map((app) => {
-            const meta = appMeta[app.id as WorkspaceAppId];
-            return (
-              <RailLink
-                key={app.id}
-                to={app.webPath}
-                label={meta.label}
-                active={activeAppId === app.id}
-              >
-                {meta.icon}
-              </RailLink>
-            );
-          })}
-          <div className="mt-auto flex flex-col items-center gap-1.5 pt-2">
+    <TooltipProvider delay={SIDEBAR_TOOLTIP_DELAY_MS}>
+      <nav
+        data-testid="app-rail"
+        aria-label={t`Sections`}
+        className={`app-drag hidden shrink-0 flex-col items-center gap-1.5 overflow-y-auto pb-3 md:flex ${railSizing}`}
+      >
+        {railOwnsChrome ? <WindowChrome className="mb-2" inRail /> : null}
+        {topBar ? (
+          <IconTooltip label={t`首页`} side="inline-end">
+            <Link
+              to={boardEnabled ? "/app/inbox" : "/app"}
+              aria-label={t`Rakazo 首页`}
+              className="app-no-drag mb-2 flex size-8 items-center justify-center rounded-lg bg-primary text-body-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+            >
+              R
+            </Link>
+          </IconTooltip>
+        ) : null}
+        {organizations.map((organization) => (
+          <OrganizationButton
+            key={organization.id}
+            organization={organization}
+            current={organization.id === activeOrganizationId}
+            onSwitch={() => void switchOrganization(userId, organization, openSpaceChat.current)}
+          />
+        ))}
+        {organizations.length > 0 && hasApps ? (
+          <div className="my-1 w-9 border-t border-sidebar-border" />
+        ) : null}
+        {hasApps ? (
+          <>
             {topBar && boardEnabled ? (
-              <RailLink
-                to="/app/board/settings/computers"
-                label={t`本地机器与服务`}
-                active={isComputersPath}
-              >
-                <span className="relative flex items-center justify-center">
-                  <Monitor strokeWidth={1.75} className="size-4" />
-                  <span className="rk-rail-status-dot" aria-hidden="true" />
-                </span>
+              <RailLink to="/app/inbox" label={t`首页`} active={isHomePath}>
+                <Home strokeWidth={1.75} />
               </RailLink>
             ) : null}
-            <RailLink
-              to="/app/board/settings/general"
-              label={t`设置`}
-              active={isSettingsPath && !isComputersPath}
-            >
-              <Settings2 strokeWidth={1.75} />
+            <RailLink to="/app" label={t`Chats`} active={isChatsActive}>
+              <MessagesSquare strokeWidth={1.75} />
             </RailLink>
-          </div>
-        </>
-      ) : null}
-    </nav>
+            {topBar && boardEnabled ? (
+              <RailLink to="/app/board/people" label={t`成员`} active={isPeoplePath}>
+                <Users strokeWidth={1.75} />
+              </RailLink>
+            ) : null}
+            {topBar ? <div className="my-0.5 w-6 border-t border-sidebar-border" /> : null}
+            {apps.map((app) => {
+              const meta = appMeta[app.id as WorkspaceAppId];
+              return (
+                <RailLink
+                  key={app.id}
+                  to={app.webPath}
+                  label={meta.label}
+                  active={activeAppId === app.id}
+                >
+                  {meta.icon}
+                </RailLink>
+              );
+            })}
+            <div className="mt-auto flex flex-col items-center gap-1.5 pt-2">
+              {topBar && boardEnabled ? (
+                <RailLink
+                  to="/app/board/settings/computers"
+                  label={t`本地机器与服务`}
+                  active={isComputersPath}
+                >
+                  <span className="relative flex items-center justify-center">
+                    <Monitor strokeWidth={1.75} className="size-4" />
+                    <span className="rk-rail-status-dot" aria-hidden="true" />
+                  </span>
+                </RailLink>
+              ) : null}
+              <RailLink
+                to="/app/board/settings/general"
+                label={t`设置`}
+                active={isSettingsPath && !isComputersPath}
+              >
+                <Settings2 strokeWidth={1.75} />
+              </RailLink>
+            </div>
+          </>
+        ) : null}
+      </nav>
+    </TooltipProvider>
   );
 }
 

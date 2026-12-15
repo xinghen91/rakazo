@@ -17,6 +17,7 @@ import { requestClientIp, withClientIp } from "./http/client-ip.js";
 import { pluginSubmissionRoutes } from "./integrations/plugin-submissions.js";
 import { settleWithTimeout } from "./messaging/team-chat-startup.js";
 import { cspReportRoutes } from "./telemetry/csp-report.js";
+import { desktopSsoRoutes } from "./telemetry/desktop-sso.js";
 import { monitoringRoutes } from "./telemetry/monitoring.js";
 
 // A stop that hands runs back is allowed 30 seconds before the process is killed.
@@ -81,6 +82,7 @@ interface MountAuxiliaryRoutesDeps {
   app: Hono;
   env: AppEnv;
   prisma: PrismaClient;
+  analytics: Parameters<typeof desktopSsoRoutes>[0];
   email: Parameters<typeof pluginSubmissionRoutes>[0]["email"];
   onEmailError: Parameters<typeof pluginSubmissionRoutes>[0]["onEmailError"];
   localEmailEmulator: { sent: unknown } | undefined;
@@ -88,7 +90,7 @@ interface MountAuxiliaryRoutesDeps {
 }
 
 export function mountAuxiliaryPublicRoutes(deps: MountAuxiliaryRoutesDeps) {
-  const { app, env, prisma, email, onEmailError, localEmailEmulator, readSession } = deps;
+  const { app, env, prisma, analytics, email, onEmailError, localEmailEmulator, readSession } = deps;
   if (localEmailEmulator && env.nodeEnv === "development") {
     app.get(
       "/api/dev/emails",
@@ -106,7 +108,7 @@ export function mountAuxiliaryPublicRoutes(deps: MountAuxiliaryRoutesDeps) {
       async (request) => (await readSession(request))?.user.id,
     ),
   );
-  app.route("/", cspReportRoutes(requestClientIp));
+  app.route("/", cspReportRoutes(requestClientIp)).route("/", desktopSsoRoutes(analytics));
   app.route(
     "/",
     pluginSubmissionRoutes({

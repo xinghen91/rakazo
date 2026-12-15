@@ -424,6 +424,105 @@ describe("createGroup", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it("keeps the caller's member order instead of the insert order", async () => {
+    const createMany = vi.fn();
+    const groupRow = {
+      id: "group-1",
+      spaceId: "workspace-1",
+      userId: "user-1",
+      name: "Support crew",
+      pinned: false,
+      sectionId: null,
+      archivedAt: null,
+      createdAt: new Date("2026-10-10T00:00:00.000Z"),
+      updatedAt: new Date("2026-10-10T00:00:00.000Z"),
+      thread: { id: "thread-1", reads: [{ unread: false }], messages: [] },
+      members: [
+        {
+          bot: {
+            id: "lead",
+            spaceId: "workspace-1",
+            archivedAt: null,
+            name: "Lead",
+            color: "#111",
+            runs: [],
+          },
+        },
+        {
+          bot: {
+            id: "build",
+            spaceId: "workspace-1",
+            archivedAt: null,
+            name: "Build",
+            color: "#222",
+            runs: [],
+          },
+        },
+      ],
+    };
+    const tx = {
+      $queryRaw: vi.fn(async (sql: unknown, ...params: unknown[]) => {
+        const text = Array.isArray(sql)
+          ? sql.join("")
+          : String((sql as { sql?: string })?.sql ?? "");
+        if (text.includes("FROM bots")) {
+          const ids = (params.find((param) => Array.isArray(param)) as string[]) ?? [];
+          return ids.map((id) => ({ id, access: "space" }));
+        }
+        return [{ id: "group-1" }];
+      }),
+      spaceMember: {
+        findUnique: vi.fn(async () => ({
+          organizationId: "org-1",
+          space: { deletingAt: null },
+        })),
+      },
+      chatGroup: {
+        create: vi.fn(async () => ({ id: "group-1" })),
+        findFirstOrThrow: vi.fn(async () => groupRow),
+      },
+      chatGroupMember: { createMany },
+      thread: { create: vi.fn() },
+      message: { findMany: vi.fn(async () => []) },
+    };
+    // The bots come back in a different order than the caller asked for, so the recorded
+    // order has to come from the input, not from the lookup.
+    const prisma = {
+      $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      bot: {
+        findMany: vi.fn(async () => [
+          { id: "build", name: "Build", color: "#222" },
+          { id: "lead", name: "Lead", color: "#111" },
+        ]),
+      },
+    } as unknown as PrismaClient;
+    const actor = {
+      spaceId: "workspace-1",
+      userId: "user-1",
+      email: "user@example.com",
+      isDeploymentOwner: false,
+    };
+
+    const group = await createGroupRepos(prisma).createGroup(actor, {
+      name: "Support crew",
+      botIds: ["lead", "build"],
+    });
+
+    const rows = createMany.mock.calls[0]![0].data as Array<{ botId: string; createdAt: Date }>;
+    expect(rows.map((row) => row.botId)).toEqual(["lead", "build"]);
+    expect(rows[0]!.createdAt.getTime()).toBeLessThan(rows[1]!.createdAt.getTime());
+    expect(tx.chatGroup.findFirstOrThrow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          members: expect.objectContaining({
+            orderBy: [{ createdAt: "asc" }, { botId: "asc" }],
+          }),
+        }),
+      }),
+    );
+    expect(group.members.map((member) => member.botId)).toEqual(["lead", "build"]);
+  });
+
   it.each([
     { choice: undefined, leaderBotId: "lead", leaderConfirmed: false },
     { choice: "build", leaderBotId: "build", leaderConfirmed: true },
@@ -469,10 +568,16 @@ describe("createGroup", () => {
         ],
       };
       const tx = {
-        $queryRaw: vi
-          .fn()
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([{ id: "build" }, { id: "lead" }]),
+        $queryRaw: vi.fn(async (sql: unknown, ...params: unknown[]) => {
+          const text = Array.isArray(sql)
+            ? sql.join("")
+            : String((sql as { sql?: string })?.sql ?? "");
+          if (text.includes("FROM bots")) {
+            const ids = (params.find((param) => Array.isArray(param)) as string[]) ?? [];
+            return ids.map((id) => ({ id, access: "space" }));
+          }
+          return [{ id: "group-1" }];
+        }),
         spaceMember: {
           findUnique: vi.fn(async () => ({
             organizationId: "org-1",

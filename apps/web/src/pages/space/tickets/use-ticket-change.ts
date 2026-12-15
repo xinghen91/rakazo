@@ -30,7 +30,11 @@ export type TicketChange = Pick<Ticket, "id"> &
     triage?: UpdateTicketInput["triage"];
   };
 
-export function useTicketChange(scope: TicketListScope, input: ListTicketsInput) {
+export function useTicketChange(
+  scope: TicketListScope,
+  input: ListTicketsInput,
+  onLeftScope?: (ticket: Ticket) => void,
+) {
   const queries = useSpaceQueries();
   const userId = useQueryUserId();
   const client = useQueryClient();
@@ -41,6 +45,8 @@ export function useTicketChange(scope: TicketListScope, input: ListTicketsInput)
         .getQueryData(list.queryKey)
         ?.tickets.find((ticket) => ticket.id === change.id);
       const saved = await rpc.tickets.update(change);
+      // A change can take the open ticket out of the filtered list; its dialog keeps showing it.
+      if (saved && onLeftScope && !ticketInScope(saved, scope)) onLeftScope(saved);
       // Publish the response only if the cached ticket still matches the one we edited.
       // A live read may have delivered a newer revision with the same timestamp.
       if (!before || !saved || input.triage || change.triage || input.field || input.columns)

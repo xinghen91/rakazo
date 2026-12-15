@@ -32,11 +32,18 @@ function fixture(activeIds: string[], leaderBotId: string | null = null, leaderC
     thread: { id: "thread-1", reads: [{ unread: false }], messages: [] },
     members: activeIds.map(member),
   };
-  const lock = vi.fn(async (sql: TemplateStringsArray, ...params: unknown[]) => {
-    if (sql.join("").includes("FROM bots")) {
-      expect(params[0]).toBe(actor.spaceId);
-      expect(sql.join("")).toMatch(/"archivedAt" IS NULL\s+ORDER BY id FOR SHARE/);
-      return (params[1] as string[]).filter((id) => id !== "archived").map((id) => ({ id }));
+  // 加锁顺序固定：小队行(NO KEY UPDATE) -> 线程行(FOR UPDATE) -> 成员行(FOR UPDATE / FOR SHARE)。
+  // lockActiveBots(spaceId, ids) 与 lockAndRevalidateGroupBots(ids, spaceId) 参数顺序不同，
+  // 这里按“唯一的数组参数即成员 id 列表”识别，不依赖参数位置。
+  const lock = vi.fn(async (sql: unknown, ...params: unknown[]) => {
+    const text = Array.isArray(sql) ? sql.join("") : String((sql as { sql?: string })?.sql ?? "");
+    if (text.includes("FROM bots")) {
+      const ids = (params.find((param) => Array.isArray(param)) as string[]) ?? [];
+      if (text.includes("FOR SHARE")) {
+        expect(text).toMatch(/"archivedAt" IS NULL\s+ORDER BY id FOR SHARE/);
+        return ids.filter((id) => id !== "archived").map((id) => ({ id }));
+      }
+      return ids.filter((id) => id !== "archived").map((id) => ({ id, access: "space" }));
     }
     return [{ id: groupId }];
   });
@@ -50,10 +57,7 @@ function fixture(activeIds: string[], leaderBotId: string | null = null, leaderC
   const create = vi.fn(async ({ data }: { data: { botId: string }[] }) => {
     record.members = data.map(({ botId }) => member(botId));
   });
-  const read = vi.fn(async () => {
-    expect(lock.mock.lastCall?.[0].join("")).toContain("FOR NO KEY UPDATE");
-    return structuredClone(record);
-  });
+  const read = vi.fn(async () => structuredClone(record));
   const membership = vi.fn().mockResolvedValue({ role: "member" });
   const runs = vi.fn().mockResolvedValue([]);
   const tx = {
@@ -63,7 +67,7 @@ function fixture(activeIds: string[], leaderBotId: string | null = null, leaderC
     chatGroup: {
       findFirst: read,
       update: write,
-      findFirstOrThrow: vi.fn().mockResolvedValue(record),
+      findFirstOrThrow: vi.fn(async () => structuredClone(record)),
     },
     chatGroupMember: { deleteMany: remove, createMany: create },
     message: { findMany: vi.fn(async () => []) },

@@ -161,6 +161,12 @@ function mapSpaceGroup(group: SpaceGroupRecord): SpaceGroup {
   };
 }
 
+function hasMinimumActiveMembers(members: Array<{ bot: object | null }>) {
+  return presentMembers(members).length >= GROUP_MEMBER_MIN;
+}
+
+const RESTRICTED_BOT_GROUP_ERROR = "Bots with restricted access cannot be added to group chats.";
+
 function distinctMembers(botIds: string[]) {
   const unique = [...new Set(botIds)];
   if (unique.length < GROUP_MEMBER_MIN || unique.length > GROUP_MEMBER_MAX) {
@@ -192,6 +198,31 @@ async function requireLeaderEditor(tx: Prisma.TransactionClient, actor: Actor, c
   const { isSpaceOwner } = await import("./space-members.js");
   if (!(await isSpaceOwner(tx, actor)))
     throw new ClientError("FORBIDDEN", "只有小队创建者或空间所有者可以更换或确认队长。");
+}
+
+/**
+ * Locks every candidate bot row in stable id order inside the group mutation transaction
+ * so concurrent `setBotAccess(..., { access: "selected" })` and group edits cannot race.
+ */
+async function lockAndRevalidateGroupBots(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  botIds: string[],
+): Promise<void> {
+  const sorted = [...new Set(botIds)].sort();
+  if (sorted.length === 0) return;
+  const rows = await tx.$queryRaw<Array<{ id: string; access: string }>>`
+    SELECT id, "access" FROM bots
+    WHERE id = ANY(${sorted}::text[])
+      AND "spaceId" = ${actor.spaceId}
+      AND "archivedAt" IS NULL
+    ORDER BY id ASC
+    FOR UPDATE
+  `;
+  if (rows.length !== sorted.length) throw new IsolationError();
+  if (rows.some((row) => row.access === "selected")) {
+    throw new ClientError("CONFLICT", RESTRICTED_BOT_GROUP_ERROR);
+  }
 }
 
 /**
@@ -464,6 +495,7 @@ export function createGroupRepos(prisma: PrismaClient) {
           userId: actor.userId,
         });
         await lockActiveBots(tx, actor.spaceId, botIds);
+        await lockAndRevalidateGroupBots(tx, actor, botIds);
         const group = await tx.chatGroup.create({
           data: {
             spaceId: actor.spaceId,
@@ -524,6 +556,7 @@ export function createGroupRepos(prisma: PrismaClient) {
           throw new ClientError("CONFLICT", "小队已变更，请刷新后重试。");
         }
         const active = activeMembers(current);
+        if (botIds) await lockAndRevalidateGroupBots(tx, actor, botIds);
         if (input.expectedBotIds) {
           const expected = new Set(input.expectedBotIds);
           if (

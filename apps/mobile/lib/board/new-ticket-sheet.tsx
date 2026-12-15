@@ -113,7 +113,7 @@ export function NewTicketSheet({
       onCreated();
       onClose();
     },
-    onFailed: (cause) => Alert.alert(t`Could not create ticket`, errorText(cause, t`Try again.`)),
+    onFailed: (cause) => Alert.alert(t`Could not create task`, errorText(cause, t`Try again.`)),
   });
 
   const canSave = Boolean(title.trim());
@@ -141,7 +141,7 @@ export function NewTicketSheet({
   return (
     <FormModalSheet
       visible={visible}
-      title={t`New ticket`}
+      title={t`New task`}
       confirmLabel={t`Create`}
       canConfirm={canSave}
       busy={create.pending}

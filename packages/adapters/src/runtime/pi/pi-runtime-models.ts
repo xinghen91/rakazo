@@ -273,9 +273,12 @@ export function withOutputBudget(
 const UNSUPPORTED_REASONING_EFFORT =
   /\b(?:unsupported|invalid) reasoning[ _]effort\b|\breasoning[ _]effort\b[^.;:\n]{0,30}?\b(?:not supported|unsupported|invalid)\b|不支持关闭思考|不支持[^。.;；\n]{0,20}?思考/i;
 
-/** "must be" lists choices only when an effort name follows it, unlike "must be omitted". */
+/**
+ * "must be" lists choices only when an effort name follows it, unlike "must be omitted".
+ * llama.cpp chat templates say "supported levels: low, high, xhigh" in a body without `param`.
+ */
 const REASONING_EFFORT_CHOICES =
-  /\breasoning_effort\b[\s\S]{0,120}?\b(?:one of|supported values|must be(?=\s*:?\s*['"[]?(?:none|minimal|low|medium|high|xhigh|max)\b))\b\s*(?:are|:)?\s*([^.}"]*)/i;
+  /\breasoning_effort\b[\s\S]{0,120}?\b(?:one of|supported (?:values|levels)|must be(?=\s*:?\s*['"[]?(?:none|minimal|low|medium|high|xhigh|max)\b))\b\s*(?:are|:)?\s*([^.}"]*)/i;
 
 /** Chinese gateways may reject thinking effort/off and list accepted levels in Chinese prose. */
 const ZH_REASONING_EFFORT_CHOICES =

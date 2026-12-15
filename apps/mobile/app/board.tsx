@@ -4,6 +4,7 @@ import { TICKET_LIST_SCOPES, ticketInScope } from "@rakazo/contracts";
 import { useIsFocused, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
+import { AskBotButton } from "../components/bots/ask-bot-button";
 import {
   HeaderAddButtonFallback,
   HeaderFilterMenuFallback,
@@ -67,10 +68,10 @@ export default function BoardScreen() {
     onFailed: (cause, input) =>
       Alert.alert(
         "status" in input
-          ? t`Could not move the ticket`
+          ? t`Could not move the task`
           : input.archived
-            ? t`Could not archive the ticket`
-            : t`Could not restore the ticket`,
+            ? t`Could not archive the task`
+            : t`Could not restore the task`,
         errorText(cause, t`Try again.`),
       ),
   });
@@ -80,16 +81,16 @@ export default function BoardScreen() {
     useIsFocused(),
   );
   const labels: Record<TicketListScope, string> = {
-    board: t`All tickets`,
-    open: t`Open tickets`,
+    board: t`All tasks`,
+    open: t`Open tasks`,
     archived: t`Archived`,
   };
   useScreenHeader({
-    title: selectedView?.name ?? (scope === "board" ? t`Board` : labels[scope]),
+    title: selectedView?.name ?? (scope === "board" ? t`Tasks` : labels[scope]),
     actions: [
       {
         kind: "menu",
-        label: t`Filter tickets`,
+        label: t`Filter tasks`,
         symbol:
           scope === "board"
             ? "line.3.horizontal.decrease.circle"
@@ -124,7 +125,7 @@ export default function BoardScreen() {
       },
       {
         kind: "icon",
-        label: t`New ticket`,
+        label: t`New task`,
         symbol: "plus",
         onPress: () => setCreating(true),
         Fallback: HeaderAddButtonFallback,
@@ -154,13 +155,13 @@ export default function BoardScreen() {
         ) : (
           <EmptyState
             message={
-              !selectedView && scope === "board" ? t`No tickets yet.` : t`No matching tickets`
+              !selectedView && scope === "board" ? t`No tasks yet.` : t`No matching tasks`
             }
             action={
               !selectedView && scope === "board"
-                ? { label: t`New ticket`, prominence: "primary", onPress: () => setCreating(true) }
+                ? { label: t`New task`, prominence: "primary", onPress: () => setCreating(true) }
                 : {
-                    label: t`Show all tickets`,
+                    label: t`Show all tasks`,
                     onPress: () => {
                       setViewId(undefined);
                       setScope("board");
@@ -168,6 +169,12 @@ export default function BoardScreen() {
                   }
             }
           >
+            {scope === "board" ? (
+              <AskBotButton
+                conversationMode="shared"
+                prompt={t`Create a task on the Tasks board for `}
+              />
+            ) : null}
             <NativeActionButton
               label={t`Refresh`}
               busy={refreshingEmpty}

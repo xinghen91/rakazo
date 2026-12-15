@@ -416,10 +416,12 @@ async function createHarness(options?: {
     delete: vi.fn(async () => undefined),
   } as unknown as SecretStore;
 
-  const removeServer = vi.fn(async (_tx: unknown, server: { id: string }) => {
-    removedServerIds.push(server.id);
-    const idx = servers.findIndex((item) => item.id === server.id);
-    if (idx >= 0) servers.splice(idx, 1);
+  const removeServers = vi.fn(async (_tx: unknown, toRemove: { id: string }[]) => {
+    for (const server of toRemove) {
+      removedServerIds.push(server.id);
+      const idx = servers.findIndex((item) => item.id === server.id);
+      if (idx >= 0) servers.splice(idx, 1);
+    }
   });
   const onOrganizationChange = vi.fn(async () => undefined);
   const onSpaceChange = vi.fn(async () => undefined);
@@ -442,7 +444,7 @@ async function createHarness(options?: {
       secrets,
       fetcher,
       assertEndpoint: vi.fn(async () => undefined),
-      removeServer,
+      removeServers,
       onOrganizationChange,
       onSpaceChange,
     },

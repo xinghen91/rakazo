@@ -128,11 +128,9 @@ function TicketActions({
             {t`Move to ${name}`}
           </DropdownMenuItem>
         ))}
-        {ticket.archivedAt === undefined ? null : (
-          <DropdownMenuItem onClick={() => onArchive(ticket.id, !ticket.archivedAt)}>
-            {ticket.archivedAt ? <Trans>Restore ticket</Trans> : <Trans>Archive ticket</Trans>}
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onClick={() => onArchive(ticket.id, !ticket.archivedAt)}>
+          {ticket.archivedAt ? <Trans>Restore task</Trans> : <Trans>Archive task</Trans>}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -425,7 +423,7 @@ export function TicketTable({
         <TableHeader className="bg-muted/60">
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col" className="min-w-48 px-4 text-label text-muted-foreground">
-              <Trans>Ticket</Trans>
+              <Trans>Task</Trans>
             </TableHead>
             {columnInfo.map(({ key, name }) => (
               <TableHead

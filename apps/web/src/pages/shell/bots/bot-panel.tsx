@@ -37,6 +37,7 @@ import { useLab } from "../../../lib/use-lab";
 import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
 import { PanelHeader } from "../panel-header";
 import { BotProfileHeader } from "./bot-profile-header";
+import { BotAccessSection } from "./bot-access-section";
 import {
   ConversationModeRow,
   DescriptionGroup,
@@ -94,6 +95,7 @@ export function BotSettings({
   onExport,
   onClear,
   onArchive,
+  onConnectProvider,
   focusModel = 0,
 }: {
   bot: Bot;
@@ -131,6 +133,8 @@ export function BotSettings({
   onClear: () => void;
   /** HiFox keeps an archived Agent's history and lets it be restored. */
   onArchive: () => Promise<void>;
+  /** Opens Settings → Models directly on a local CLI provider's setup form. */
+  onConnectProvider?: (provider: string) => void;
 }) {
   const { t } = useLingui();
   const ids = useId();
@@ -326,6 +330,7 @@ export function BotSettings({
     selectedModel,
     shownKey,
     choices: modelChoices,
+    connectableCliProviders,
     thinkingLevels: thinkingOptions,
     defaultThinkingLevel,
     pickedModelKey,
@@ -602,6 +607,8 @@ export function BotSettings({
     </Button>
   );
 
+  const canEdit = bot.canEdit ?? true;
+  const canManageAccess = bot.canManageAccess ?? false;
   return (
     <div data-testid="bot-settings">
       {view !== "settings" ? (
@@ -650,11 +657,14 @@ export function BotSettings({
                   <Trans>Share as template</Trans>
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem variant="destructive" onClick={onClear}>
-                <Trans>Clear conversation</Trans>
-              </DropdownMenuItem>
+              {canEdit || bot.conversationMode === "private" ? (
+                <DropdownMenuItem variant="destructive" onClick={onClear}>
+                  <Trans>Clear conversation</Trans>
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem
                 variant="destructive"
+                disabled={!canEdit}
                 onClick={() => {
                   setError(null);
                   onArchive()
@@ -673,7 +683,8 @@ export function BotSettings({
           name={name}
           color={color}
           avatarSet={avatarSet}
-          canGenerateAvatar={canGenerateAvatar}
+          canGenerateAvatar={canEdit && canGenerateAvatar}
+          disabled={!canEdit}
           onGenerateAvatar={askForPictures}
           onChangeAvatar={(newColor, nextAvatarSet) => {
             setColor(newColor);
@@ -712,7 +723,7 @@ export function BotSettings({
                 )
               }
               action={
-                routineCount > 0 ? (
+                routineCount > 0 && canEdit ? (
                   <Button
                     variant="ghost"
                     size="icon-xs"
@@ -760,6 +771,8 @@ export function BotSettings({
                 containerRef={modelRef}
                 locked={lockedModelLabel}
                 choices={modelChoices}
+                connectProviders={connectableCliProviders}
+                onConnectProvider={onConnectProvider}
                 value={shownKey}
                 onModelChange={(key) => {
                   const picked = pickedModelKey(key);
@@ -772,11 +785,13 @@ export function BotSettings({
                 onThinkingLevelChange={(level) =>
                   setThinkingLevel(savedThinkingLevel(level as ThinkingLevel) ?? "")
                 }
+                disabled={saving || !canEdit}
               />
               <SwitchRow
                 id={`${ids}-notify-finish`}
                 label={<Trans>Notifications</Trans>}
                 checked={notifyOnFinish}
+                disabled={saving || !canEdit}
                 onChange={(checked) => {
                   setNotifyOnFinish(checked);
                   void enqueueSave({ notifyOnFinish: checked });
@@ -786,7 +801,7 @@ export function BotSettings({
                 id={`${ids}-own-computer`}
                 label={<Trans>Own computer</Trans>}
                 checked={computerMode === "dedicated"}
-                disabled={saving}
+                disabled={saving || !canEdit || bot.access === "selected"}
                 onChange={(checked) => setComputerMode(checked ? "dedicated" : "team")}
               />
               {/* Read only once the settings are open: listing versions reads object storage. */}
@@ -797,6 +812,7 @@ export function BotSettings({
                   id={`${ids}-auto-speak`}
                   label={<Trans>Read replies aloud</Trans>}
                   checked={autoSpeak}
+                  disabled={saving || !canEdit}
                   onChange={setAutoSpeak}
                 />
               ) : null}
@@ -805,6 +821,7 @@ export function BotSettings({
                   ids={ids}
                   voices={voices}
                   voiceId={voiceId}
+                  disabled={saving || !canEdit}
                   onVoiceIdChange={setVoiceId}
                 />
               ) : null}
@@ -813,7 +830,7 @@ export function BotSettings({
                   id={`${ids}-daily-check-ins`}
                   label={<Trans>Daily check-ins on unfinished work</Trans>}
                   checked={dailyCheckIns}
-                  disabled={saving}
+                  disabled={saving || !canEdit}
                   onChange={(checked) => {
                     setDailyCheckIns(checked);
                     void enqueueSave({ dailyCheckIns: checked });
@@ -825,7 +842,7 @@ export function BotSettings({
                   id={`${ids}-cross-space`}
                   label={<Trans>Allow cross-space bot communication</Trans>}
                   checked={crossSpaceCommunication}
-                  disabled={saving}
+                  disabled={saving || !canEdit}
                   onChange={(checked) => {
                     setCrossSpaceCommunication(checked);
                     void enqueueSave({ crossSpaceCommunication: checked });
@@ -837,7 +854,7 @@ export function BotSettings({
                   id={`${ids}-fleet-management`}
                   label={<Trans>Manage other bots</Trans>}
                   checked={fleetManagement}
-                  disabled={saving}
+                  disabled={saving || !canEdit}
                   onChange={(checked) => {
                     setFleetManagement(checked);
                     void enqueueSave({ fleetManagement: checked });
@@ -849,7 +866,7 @@ export function BotSettings({
                   id={`${ids}-brief-updates`}
                   label={<Trans>Reply in short texts</Trans>}
                   checked={replyMode === "messages"}
-                  disabled={saving}
+                  disabled={saving || !canEdit}
                   onChange={(checked) => {
                     const next = checked ? "messages" : "chat";
                     setReplyMode(next);
@@ -870,15 +887,20 @@ export function BotSettings({
                 />
               ) : null}
             </SettingsCard>
-            <InstructionSettings key={bot.id} bot={bot} />
+            {canManageAccess && settingsOpen ? (
+              <BotAccessSection
+                botId={bot.id}
+                refreshKey={`${bot.computerMode ?? ""}:${bot.updatedAt}`}
+                privateChats={bot.conversationMode === "private"}
+              />
+            ) : null}
+            <InstructionSettings key={bot.id} bot={bot} canEdit={canEdit} />
             <ErrorBoundary fallback={<SectionLoadFailed />}>
               <Suspense fallback={null}>
                 <KnowledgeSection
                   botId={bot.id}
                   privateChats={bot.conversationMode === "private"}
-                  canEditBotMemory={
-                    Boolean(bot.canChangeConversationMode) || bot.conversationMode !== "private"
-                  }
+                  canEditBotMemory={canEdit}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -887,10 +909,12 @@ export function BotSettings({
               description={description}
               onDescriptionChange={setDescription}
               onCommit={() => void enqueueSave()}
+              disabled={!canEdit}
             />
             <ToolsGroup
               ids={ids}
               disabledBuiltinTools={disabledBuiltinTools}
+              disabled={!canEdit}
               onDisable={disableBuiltinTool}
               onEnable={(toolName) => {
                 const next = disabledBuiltinTools.filter((entry) => entry !== toolName);
@@ -901,7 +925,7 @@ export function BotSettings({
             <RunLimitsGroup
               ids={ids}
               limits={runLimits}
-              disabled={saving}
+              disabled={saving || !canEdit}
               onChange={(limits) => {
                 setRunLimits(limits);
                 void enqueueSave(limits);

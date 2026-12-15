@@ -95,7 +95,7 @@ async function fixture(count = 2) {
     onSkillInstall: vi.fn(async () => {
       order.push("signal");
     }),
-    removeServer: vi.fn(),
+    removeServers: vi.fn(),
   };
   const submit = (request = input) => runAsTenant(actor, () => installSkills(deps, actor, request));
   const change = (parts: ("skills" | "connector")[]) =>

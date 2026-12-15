@@ -66,9 +66,9 @@ type CapabilityLifecycleReceipt = z.infer<typeof LifecycleReceiptSchema>;
 
 export type CapabilityLifecycleDeps = PluginInstallDeps & {
   onSpaceChange?: (spaceId: string) => Promise<void>;
-  removeServer: (
+  removeServers: (
     tx: Prisma.TransactionClient,
-    server: { id: string; secretId: string | null; organizationId: string | null },
+    servers: { id: string; secretId: string | null; organizationId: string | null }[],
   ) => Promise<unknown>;
 };
 
@@ -593,11 +593,8 @@ export async function syncPluginServersInPlace(
       }
     }
 
-    for (const server of existingServers) {
-      if (!matchedIds.has(server.id)) {
-        await deps.removeServer(tx, server);
-      }
-    }
+    const removed = existingServers.filter((server) => !matchedIds.has(server.id));
+    if (removed.length) await deps.removeServers(tx, removed);
   });
 }
 

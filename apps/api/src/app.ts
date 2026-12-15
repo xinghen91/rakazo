@@ -773,6 +773,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     app,
     env,
     prisma,
+    analytics,
     email,
     onEmailError,
     localEmailEmulator,

@@ -12,6 +12,7 @@ export function BotProfileHeader({
   color,
   avatarSet,
   canGenerateAvatar,
+  disabled,
   onGenerateAvatar,
   onChangeAvatar,
   onCommitName,
@@ -23,6 +24,8 @@ export function BotProfileHeader({
   color: string;
   avatarSet: BotAvatarSet;
   canGenerateAvatar: boolean | undefined;
+  /** Read-only viewers see a plain name instead of an edit control. */
+  disabled?: boolean;
   onGenerateAvatar: () => void;
   onChangeAvatar: (newColor: string, nextAvatarSet?: BotAvatarSet) => void;
   onCommitName: (value: string) => void;
@@ -40,6 +43,7 @@ export function BotProfileHeader({
           size={76}
           onGenerate={canGenerateAvatar ? onGenerateAvatar : undefined}
           avatarSet={avatarSet}
+          disabled={disabled}
           onChange={onChangeAvatar}
         />
       </div>
@@ -49,6 +53,7 @@ export function BotProfileHeader({
         value={name}
         maxLength={BOT_NAME_MAX_LENGTH}
         className="text-heading2 font-semibold"
+        disabled={disabled}
         onCommit={onCommitName}
       />
       {email && (email.address || claimingEmail) ? (
@@ -70,6 +75,7 @@ function InlineProfileField({
   value,
   maxLength,
   className,
+  disabled,
   onCommit,
 }: {
   label: string;
@@ -77,11 +83,15 @@ function InlineProfileField({
   value: string;
   maxLength: number;
   className: string;
+  disabled?: boolean;
   onCommit: (value: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const cancelled = useRef(false);
+  if (disabled) {
+    return <span className={`min-w-0 max-w-full break-words px-2 ${className}`}>{value}</span>;
+  }
   function commit() {
     if (cancelled.current) return;
     setEditing(false);
