@@ -3,6 +3,7 @@ import type {
   AdapterContext,
   DurableMemoryScope,
   SemanticMemoryConversationRequest,
+  SemanticMemoryConversationTurn,
   SemanticMemoryProvider,
   SemanticMemoryPurgeHistoryRequest,
   SemanticMemoryRecallRequest,
@@ -29,6 +30,7 @@ import {
   deleteHindsightDocument,
   HINDSIGHT_CLOUD_BASE_URL,
   HINDSIGHT_CONNECTION_TIMEOUT_MS,
+  HINDSIGHT_ID_MAX_BYTES,
   HINDSIGHT_PURGE_TIMEOUT_MS,
   HINDSIGHT_RECALL_TIMEOUT_MS,
   HINDSIGHT_STATUS_TIMEOUT_MS,
@@ -40,6 +42,7 @@ import {
   recallHindsight,
   reflectHindsight,
   retainHindsight,
+  setHindsightDisplayAlias,
 } from "./hindsight-client.js";
 import { previewHindsight, recallHindsightEvidence } from "./hindsight-evidence.js";
 import { HindsightKnowledgeBank } from "./hindsight-knowledge.js";
@@ -89,6 +92,8 @@ function validQuery(request: RecallWithEvidenceRequest): boolean {
 const bankCooldowns = new Map<string, number>();
 /** Banks that refused an append but stored the turn as its own document. */
 const banksWithoutAppend = new Set<string>();
+/** Banks this process already presented under a readable name. */
+const banksNamed = new Set<string>();
 
 function bankKey(connection: string, bank: string): string {
   return `${connection}\n${bank}`;
@@ -118,6 +123,7 @@ function noteExtraBank(connection: string, bank: string, answered: boolean): voi
 export function resetHindsightBankState(): void {
   bankCooldowns.clear();
   banksWithoutAppend.clear();
+  banksNamed.clear();
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -138,6 +144,56 @@ function conversationContext(request: SemanticMemoryConversationRequest): string
     return `Conversation in Rakazo with ${joinNames([...new Set([request.userName, request.botName, ...speakers])])}`;
   }
   return `Chat in Rakazo between ${request.userName} and ${request.botName}, an AI assistant`;
+}
+
+/** A conversation's title for the memory bank's document list: what the person opened with. */
+const MAX_TITLE_CHARS = 60;
+
+export function conversationTitle(turns: readonly SemanticMemoryConversationTurn[]): string {
+  const first = turns.find((turn) => turn.role === "user" && turn.content.trim())?.content ?? "";
+  const line = first
+    .split("\n")
+    .map((part) => part.trim())
+    .find((part) => part !== "");
+  return line && line.length > MAX_TITLE_CHARS
+    ? `${line.slice(0, MAX_TITLE_CHARS - 1)}…`
+    : (line ?? "");
+}
+
+/** A bank id or alias may not exceed this many UTF-8 bytes, hold a "/" or a control character. */
+function fitsBankId(value: string): boolean {
+  return (
+    !!value &&
+    byteLength(value) <= HINDSIGHT_ID_MAX_BYTES &&
+    !value.includes("/") &&
+    !/\p{Cc}/u.test(value)
+  );
+}
+
+/**
+ * Names the bank after what it holds, so a bank list reads as content instead of hashes.
+ * `fallback` is tried when another bank already goes by the preferred name. Best-effort: a bank
+ * that keeps its id is still written to, and the next write tries again.
+ */
+async function presentBank(
+  connection: HindsightConnectionConfig,
+  bank: string,
+  preferred: string,
+  fallback: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (banksNamed.has(bank)) return;
+  const name = fitsBankId(preferred) ? preferred : fitsBankId(fallback) ? fallback : undefined;
+  if (!name) return;
+  const first = await setHindsightDisplayAlias(connection, bank, name, signal);
+  if (first.ok) {
+    banksNamed.add(bank);
+    return;
+  }
+  // 409: another bank already goes by that name.
+  if (first.status !== 409 || name === fallback || !fitsBankId(fallback)) return;
+  const second = await setHindsightDisplayAlias(connection, bank, fallback, signal);
+  if (second.ok) banksNamed.add(bank);
 }
 
 /**
@@ -306,6 +362,42 @@ function teamBank(spaceId: string): string {
 function writeBanks(spaceId: string, botId: string, scope: DurableMemoryScope): string[] {
   const own = ownBank(spaceId, botId);
   return scope === "shared" ? [own, teamBank(spaceId)] : [own];
+}
+
+/** What each write bank holds, which is also what it is presented as. */
+function bankLabels(
+  bank: string,
+  spaceId: string,
+  botId: string,
+  botName: string | undefined,
+  spaceName: string | undefined,
+): { preferred: string; fallback: string } {
+  const space = spaceName?.trim() ?? "";
+  if (bank === ownBank(spaceId, botId)) {
+    const bot = botName?.trim();
+    // Without a name the bank would read as a bare hash; a later write that knows it names it.
+    if (!bot) return { preferred: "", fallback: "" };
+    return { preferred: `${bot}的记忆`, fallback: `${bot}的记忆 ${botId.slice(0, 8)}` };
+  }
+  // Without the Space's name a team bank would be shown under a bare hash; leave it for a
+  // conversation write, which knows the Space, to name.
+  if (!space) return { preferred: "", fallback: "" };
+  return { preferred: `${space}团队记忆`, fallback: `团队记忆 ${spaceId.slice(0, 8)}` };
+}
+
+async function presentBanks(
+  connection: HindsightConnectionConfig,
+  banks: readonly string[],
+  spaceId: string,
+  botId: string,
+  botName: string | undefined,
+  spaceName: string | undefined,
+  signal?: AbortSignal,
+): Promise<void> {
+  for (const bank of banks) {
+    const { preferred, fallback } = bankLabels(bank, spaceId, botId, botName, spaceName);
+    await presentBank(connection, bank, preferred, fallback, signal);
+  }
 }
 
 /** One appended document per conversation history. */
@@ -726,6 +818,15 @@ export class HindsightMemoryProvider implements SemanticMemoryProvider, Knowledg
       const written = await write(bank);
       if (!written.ok) return { ok: false, error: written.error };
     }
+    await presentBanks(
+      connection.value,
+      [own!, ...extra],
+      context.spaceId,
+      request.botId,
+      request.botName,
+      undefined,
+      signal,
+    );
     return { ok: true, value: undefined };
   }
 
@@ -755,6 +856,8 @@ export class HindsightMemoryProvider implements SemanticMemoryProvider, Knowledg
         })),
       ),
       context: conversationContext(request),
+      // Shown in place of the document id by the memory bank's document list.
+      metadata: { title: conversationTitle(turns) },
       timestamp: last.timestamp,
       tags: [`session:${session}`],
       observation_scopes: "shared",
@@ -805,6 +908,15 @@ export class HindsightMemoryProvider implements SemanticMemoryProvider, Knowledg
       }
       operations.push({ bank, operationId: written.value, team: true });
     }
+    await presentBanks(
+      connection.value,
+      [own!, ...extra],
+      context.spaceId,
+      request.botId,
+      request.botName,
+      request.spaceName,
+      signal,
+    );
     return { ok: true, value: { pending: JSON.stringify(operations) } };
   }
 

@@ -133,6 +133,34 @@ export async function hindsightBankExists(
   return result.ok ? { ok: true, value: result.value !== null } : result;
 }
 
+/** The most UTF-8 bytes a bank id or alias may take. */
+export const HINDSIGHT_ID_MAX_BYTES = 192;
+
+/**
+ * Presents the bank under `alias` instead of its id, in every list and picker. The id itself is
+ * unchanged and stays what names the bank. Fails when the alias already names another bank, so
+ * the caller can pick a different one.
+ */
+export async function setHindsightDisplayAlias(
+  config: HindsightConnectionConfig,
+  bank: string,
+  alias: string,
+  signal?: AbortSignal,
+): Promise<HindsightWriteResponse> {
+  return done(
+    await hindsightRequest(
+      config,
+      `${bankPath(bank)}/aliases`,
+      { alias, primary: true },
+      {
+        signal,
+        reportStatus: true,
+        timeoutMs: HINDSIGHT_STATUS_TIMEOUT_MS,
+      },
+    ),
+  );
+}
+
 /** Creates the bank on its first write. */
 export async function retainHindsight(
   config: HindsightConnectionConfig,

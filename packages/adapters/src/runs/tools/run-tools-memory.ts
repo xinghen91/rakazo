@@ -457,6 +457,7 @@ export const memoryTools: ToolHandlers = {
           content: String(args.content ?? ""),
           scope: ctx.memory.scope!,
           botId: bot.id,
+          botName: bot.name,
           source: { kind: "durable" },
         },
         context,

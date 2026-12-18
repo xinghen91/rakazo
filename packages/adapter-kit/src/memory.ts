@@ -151,6 +151,8 @@ export interface SemanticMemorySaveRequest {
   content: string;
   scope: DurableMemoryScope;
   botId: string;
+  /** The bot the memory is about, used to label where the provider stores it. */
+  botName?: string;
   source: { kind: "durable" } | { kind: "history"; generation: number };
 }
 
@@ -178,6 +180,8 @@ export interface SemanticMemoryConversationRequest {
   botId: string;
   botName: string;
   userName: string;
+  /** The Space the conversation happened in; names the Space's shared bank where there is one. */
+  spaceName?: string;
   /** The bot's own chat with its person, or a group chat with other bots. */
   conversation: "direct" | "group";
   /** The bot's effective memory scope; shared also pools the turn with the Space's other bots. */

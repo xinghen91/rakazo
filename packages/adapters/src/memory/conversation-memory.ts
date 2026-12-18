@@ -215,7 +215,13 @@ export async function retainRunConversation(
   if (!run?.sourceMessageId) return done;
   const thread = await deps.prisma.thread.findUnique({
     where: { id: run.threadId },
-    select: { botId: true, groupId: true, spaceId: true, historyCompactionGeneration: true },
+    select: {
+      botId: true,
+      groupId: true,
+      spaceId: true,
+      historyCompactionGeneration: true,
+      space: { select: { name: true } },
+    },
   });
   if (!thread || thread.spaceId !== run.spaceId || (thread.botId !== run.botId && !thread.groupId))
     return done;
@@ -360,6 +366,7 @@ export async function retainRunConversation(
       botId: run.botId,
       botName: bot.name || "the assistant",
       userName: author?.name || "the user",
+      spaceName: thread.space?.name ?? "",
       scope: effectiveMemoryScope(bot.memoryScope, configured.defaultScope),
       threadId: run.threadId,
       conversation: thread.groupId ? "group" : "direct",

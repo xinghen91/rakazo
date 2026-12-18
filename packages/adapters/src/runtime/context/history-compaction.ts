@@ -556,6 +556,7 @@ export async function compactHistory(
           content: summary,
           scope: "isolated",
           botId,
+          botName: "",
           source: { kind: "history", generation: previousGeneration },
         },
         memoryContext,

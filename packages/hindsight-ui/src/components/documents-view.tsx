@@ -152,6 +152,17 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * What a document is called: the title its writer set in `document_metadata.title`, else its id.
+ * The list response returns that map flat, the detail response nests it under `retain_params`.
+ */
+function documentTitle(
+  doc: { id: string; document_metadata?: any; retain_params?: any } | null | undefined,
+): string {
+  const title = doc?.document_metadata?.title ?? doc?.retain_params?.metadata?.title;
+  return typeof title === "string" && title.trim() ? title.trim() : (doc?.id ?? "");
+}
+
 // Detail-dialog rendering of document metadata. Unlike the list row this shows
 // every entry with its full value and no truncation — the dialog is where you
 // come to read the whole thing, so a "+N" here would just be a dead end.
@@ -1690,6 +1701,8 @@ export function DocumentsView() {
                       const matchedFields: string[] = doc.matched_fields ?? [];
                       const idMatched = matchedFields.includes("id");
                       const textMatched = matchedFields.includes("original_text");
+                      const title = documentTitle(doc);
+                      const named = title !== doc.id;
                       return (
                         <TableRow
                           key={doc.id}
@@ -1703,8 +1716,15 @@ export function DocumentsView() {
                             className={`text-card-foreground ${idMatched ? "bg-amber-500/10" : ""}`}
                           >
                             <div className="min-w-0">
-                              <div className="font-mono text-sm truncate" title={doc.id}>
-                                {idMatched ? (
+                              {/* A writer's title leads; the id it names the document by stays
+                                  underneath, small, so a named row is still traceable. */}
+                              <div
+                                className={`${named ? "font-medium" : "font-mono"} text-sm truncate`}
+                                title={title}
+                              >
+                                {named ? (
+                                  title
+                                ) : idMatched ? (
                                   <mark className="rounded-sm bg-amber-300/60 px-0.5 text-inherit dark:bg-amber-400/30">
                                     {doc.id}
                                   </mark>
@@ -1712,6 +1732,20 @@ export function DocumentsView() {
                                   doc.id
                                 )}
                               </div>
+                              {named && (
+                                <div
+                                  className="font-mono text-xs text-muted-foreground truncate"
+                                  title={doc.id}
+                                >
+                                  {idMatched ? (
+                                    <mark className="rounded-sm bg-amber-300/60 px-0.5 text-inherit dark:bg-amber-400/30">
+                                      {doc.id}
+                                    </mark>
+                                  ) : (
+                                    doc.id
+                                  )}
+                                </div>
+                              )}
                               {/* The harness logo trails the timestamp rather
                                   than leading the ID: as a leading mark it only
                                   exists on some rows, so every ID shifted
@@ -1856,9 +1890,17 @@ export function DocumentsView() {
           <DialogHeader className="pr-10">
             <DialogTitle className="flex items-center gap-2">
               <HarnessLogo harness={selectedHarness} size={18} titlePrefix={tCommon("harness")} />
-              <span className="truncate font-mono text-sm">
-                {selectedDocument?.id ?? "Document"}
+              <span className="truncate text-sm font-medium">
+                {documentTitle(selectedDocument) || "Document"}
               </span>
+              {selectedDocument && documentTitle(selectedDocument) !== selectedDocument.id && (
+                <span
+                  className="truncate font-mono text-xs text-muted-foreground"
+                  title={selectedDocument.id}
+                >
+                  {selectedDocument.id}
+                </span>
+              )}
             </DialogTitle>
           </DialogHeader>
 

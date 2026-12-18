@@ -8,6 +8,7 @@ import type { ResolveHostname } from "../../../network/network-address.js";
 import { MemoryProviderPrivateEndpointRequiredError } from "../serenity/serenity-memory-provider.js";
 import { HINDSIGHT_CLOUD_BASE_URL } from "./hindsight-client.js";
 import {
+  conversationTitle,
   createHindsightProvider,
   HindsightMemoryProvider,
   prepareHindsightConnection,
@@ -58,10 +59,14 @@ function hindsightFake(
     failSeparate?: string[];
     /** Per-turn documents already in a bank, each tagged with the conversation's session. */
     turnDocuments?: { bank: string; session: string; count: number };
+    /** Aliases another bank already goes by, so naming a bank with one answers 409. */
+    takenAliases?: string[];
     apiKey?: string;
   } = {},
 ) {
   const banks = new Set(options.banks ?? []);
+  const aliases = new Map<string, string>();
+  const takenAliases = new Set(options.takenAliases ?? []);
   const documents = new Map(
     Object.entries(options.documents ?? {}).map(([bank, ids]) => [bank, new Set(ids)]),
   );
@@ -96,6 +101,14 @@ function hindsightFake(
     const bank = decodeURIComponent(match?.[1] ?? "");
     const rest = match?.[2] ?? "";
     requests.push({ method, bank, rest, ...(body ? { body } : {}) });
+    if (method === "POST" && rest === "/aliases") {
+      // An alias names one bank; re-setting a bank's own alias is fine.
+      const owner = aliases.get(body.alias);
+      if (takenAliases.has(body.alias) || (owner !== undefined && owner !== bank))
+        return new Response("{}", { status: 409 });
+      aliases.set(body.alias, bank);
+      return Response.json({ bank_id: bank, aliases: [{ alias: body.alias, primary: true }] });
+    }
     if (method === "GET" && rest === "/config") {
       return banks.has(bank) ? Response.json({}) : new Response("{}", { status: 404 });
     }
@@ -237,6 +250,10 @@ it("uses a supplied connection version rather than deriving identity from the AP
 
 const writes = (requests: RecordedRequest[]) =>
   requests.filter((request) => request.method === "POST" && request.rest === "/memories");
+const aliasWrites = (requests: RecordedRequest[]) =>
+  requests
+    .filter((request) => request.method === "POST" && request.rest === "/aliases")
+    .map((request) => ({ bank: request.bank, alias: request.body?.alias }));
 
 describe("Hindsight saves", () => {
   const save = {
@@ -774,6 +791,7 @@ describe("Hindsight conversations", () => {
             },
           ]),
           context: "Conversation in Rakazo with Sam, Ada and Bob",
+          metadata: { title: "I'm moving to Lisbon." },
           timestamp: "2026-11-11T10:00:03.000Z",
           document_id: SESSION,
           update_mode: "append",
@@ -954,8 +972,54 @@ describe("Hindsight conversations", () => {
     const memory = provider(fake.fetch);
     await expect(retainAndCheck(memory)).resolves.toEqual({ ok: true, value: { settled: true } });
     expect(writes(fake.requests)).toHaveLength(1);
-    expect(fake.requests.filter((request) => request.method === "POST")).toHaveLength(1);
     expect(fake.documents.get(OWN_BANK)?.has(SESSION)).toBeFalsy();
+  });
+
+  it("presents each write bank under what it holds, once, instead of its hashed id", async () => {
+    const fake = hindsightFake();
+    const memory = provider(fake.fetch);
+    const shared = { ...turn, scope: "shared" as const, spaceName: "Acme" };
+    await expect(retainAndCheck(memory, shared)).resolves.toEqual({
+      ok: true,
+      value: { settled: true },
+    });
+    await retainAndCheck(memory, shared);
+    expect(aliasWrites(fake.requests)).toEqual([
+      { bank: OWN_BANK, alias: "Ada的记忆" },
+      { bank: TEAM_BANK, alias: "Acme团队记忆" },
+    ]);
+  });
+
+  it("falls back to a hashed label when another bank already goes by the name", async () => {
+    const fake = hindsightFake({ takenAliases: ["Ada的记忆"] });
+    const memory = provider(fake.fetch);
+    await retainAndCheck(memory);
+    expect(aliasWrites(fake.requests).map((request) => request.alias)).toEqual([
+      "Ada的记忆",
+      "Ada的记忆 bot-1",
+    ]);
+  });
+
+  it("leaves a bank under its id when nothing names it, and does not fail the write", async () => {
+    const fake = hindsightFake();
+    const memory = provider(fake.fetch);
+    await expect(
+      retainAndCheck(memory, { ...turn, botName: "", spaceName: "  " }),
+    ).resolves.toEqual({ ok: true, value: { settled: true } });
+    expect(aliasWrites(fake.requests)).toEqual([]);
+  });
+
+  it("titles a conversation's document by what the person opened with", () => {
+    expect(conversationTitle(turn.turns)).toBe("I'm moving to Lisbon.");
+    expect(conversationTitle([{ role: "assistant", content: "Hi", timestamp: "" }])).toBe("");
+    expect(
+      conversationTitle([
+        { role: "user", content: "\n  Second line leads  \nthird", timestamp: "" },
+      ]),
+    ).toBe("Second line leads");
+    expect(conversationTitle([{ role: "user", content: "x".repeat(100), timestamp: "" }])).toBe(
+      `${"x".repeat(59)}…`,
+    );
   });
 
   it("counts a team-bank operation that failed as done", async () => {
