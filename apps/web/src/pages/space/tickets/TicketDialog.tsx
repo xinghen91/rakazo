@@ -4,6 +4,7 @@ import type {
   Bot,
   Group,
   Ticket,
+  TicketComment,
   TicketPriority,
   TicketStatus,
   UpdateTicketInput,
@@ -22,6 +23,9 @@ import {
   Button,
   buttonVariants,
   Checkbox,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -31,9 +35,10 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
+  toast,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, MessageCircle } from "lucide-react";
+import { ChevronRight, Copy, FileText, MessageCircle } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -42,10 +47,18 @@ import { MentionTextarea } from "../../../components/MentionTextarea";
 import type { ComposerMention } from "@rakazo/core";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { Notice } from "../../../components/Notice";
+import {
+  decodeArtifactBase64,
+  downloadArtifactBytes,
+} from "../../../lib/pages/artifact-open";
 import { formatRelativeTime } from "../../../lib/locale/relative-time";
 import { useQueryUserId, useSave, useSpaceQueries } from "../../../lib/query/query";
 import { selectedSpaceId } from "../../../lib/query/rpc";
-import { SpaceRpcProvider, useBoundSpaceId } from "../../../lib/query/space-rpc";
+import {
+  SpaceRpcProvider,
+  useBoundSpaceId,
+  useSpaceRpc,
+} from "../../../lib/query/space-rpc";
 import { errorCode, errorText } from "../../../lib/query/user-error";
 import { ticketCrewOption } from "../crews/ticket-crew-option";
 import {
@@ -751,22 +764,14 @@ function TicketEditor({
               <TicketTimeline ticketId={ticket.id} />
               <div data-testid="ticket-comments" className="space-y-3 border-t pt-4">
                 {comments.map((row) => (
-                  <div key={row.id} className="rounded-lg border bg-muted/20 p-3 text-body">
-                    <div className="mb-1 flex items-center justify-between gap-3 text-label text-muted-foreground">
-                      {row.authorBotId && bots.some((bot) => bot.id === row.authorBotId) ? (
-                        <Link
-                          to={`/app/${row.authorBotId}`}
-                          className="font-medium hover:text-foreground"
-                        >
-                          {row.authorName}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{row.authorName}</span>
-                      )}
-                      <time dateTime={row.createdAt}>{formatRelativeTime(row.createdAt)}</time>
-                    </div>
-                    <ChatMarkdown>{row.body}</ChatMarkdown>
-                  </div>
+                  <TicketCommentRow
+                    key={row.id}
+                    row={row}
+                    ticketId={ticket.id}
+                    botLinked={Boolean(
+                      row.authorBotId && bots.some((bot) => bot.id === row.authorBotId),
+                    )}
+                  />
                 ))}
                 <form
                   className="space-y-2"
@@ -912,5 +917,116 @@ function TicketEditor({
         {shownError ? <Notice tone="error">{shownError}</Notice> : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The first heading or line of a comment, so a collapsed row still says what it is about. */
+function commentSummary(body: string) {
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw
+      .replace(/^#+\s*/u, "")
+      .replace(/^>\s*/u, "")
+      .replace(/[@*`#]/gu, "")
+      .trim();
+    if (line) return line.length > 80 ? `${line.slice(0, 80)}…` : line;
+  }
+  return "";
+}
+
+/**
+ * Agent replies on a ticket are long, so each one stays collapsed until the reader opens it.
+ * The header keeps who wrote it, the first line of what it says, and when.
+ */
+function TicketCommentRow({
+  row,
+  ticketId,
+  botLinked,
+}: {
+  row: TicketComment;
+  ticketId: string;
+  botLinked: boolean;
+}) {
+  const { t } = useLingui();
+  const [open, setOpen] = useState(false);
+  const summary = commentSummary(row.body);
+  const rpc = useSpaceRpc();
+  const queries = useSpaceQueries();
+  const attachments = useQuery({
+    ...queries.tickets.attachments.queryOptions({ input: { ticketId } }),
+    // Only comments that point at a file need the list, and the body names it.
+    enabled: row.body.includes("《") && row.body.includes(".md》"),
+  });
+  const [downloading, setDownloading] = useState(false);
+  const named = /《([^》]+)》/u.exec(row.body)?.[1];
+  const file = attachments.data?.find((item) => item.name === named);
+  async function download() {
+    if (!file) return;
+    setDownloading(true);
+    try {
+      const content = await rpc.tickets.attachment({ ticketId, attachmentId: file.id });
+      downloadArtifactBytes(file.name, file.mimeType, decodeArtifactBase64(content.contentBase64));
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      setDownloading(false);
+    }
+  }
+  return (
+    <Collapsible
+      data-testid="ticket-comment"
+      open={open}
+      onOpenChange={setOpen}
+      className="rounded-lg border bg-muted/20 text-body"
+    >
+      <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronRight
+          aria-hidden
+          size={14}
+          strokeWidth={1.8}
+          className={`shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none ${
+            open ? "rotate-90" : ""
+          }`}
+        />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-center gap-2 text-label text-muted-foreground">
+            <span className="font-medium">{row.authorName}</span>
+            <time dateTime={row.createdAt} className="ml-auto shrink-0">
+              {formatRelativeTime(row.createdAt)}
+            </time>
+          </span>
+          <span className="truncate text-body-sm font-medium" dir="auto" title={summary}>
+            {summary || t`（无内容）`}
+          </span>
+          {file ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={downloading}
+              onClick={(event) => {
+                event.stopPropagation();
+                void download();
+              }}
+            >
+              <FileText aria-hidden className="size-3.5" />
+              <span className="max-w-[16rem] truncate">{file.name}</span>
+            </Button>
+          ) : null}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t px-3 pb-3 pt-2">
+        <div className="mb-2 text-label">
+          {botLinked ? (
+            <Link to={`/app/${row.authorBotId}`} className="font-medium hover:text-foreground">
+              {row.authorName}
+            </Link>
+          ) : (
+            <span className="font-medium">{row.authorName}</span>
+          )}
+        </div>
+        <ChatMarkdown>{row.body}</ChatMarkdown>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

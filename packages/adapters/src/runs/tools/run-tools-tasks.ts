@@ -18,6 +18,7 @@ import {
 } from "../../tasks/scratchpad-tools.js";
 import { taskCatalogFromTool } from "../../tasks/task-catalog.js";
 import {
+  attachTicket,
   commentTicket,
   createTicket,
   getTicket,
@@ -237,6 +238,19 @@ export const taskTools: ToolHandlers = {
         botId: bot.id,
         userId: run.userId,
         id: String(args.id ?? ""),
+        body: String(args.body ?? ""),
+      }),
+    );
+  },
+  async ticket_attach(ctx, call) {
+    const { deps, run } = ctx;
+    const { args } = call;
+    return call.finish(
+      await attachTicket(deps, {
+        spaceId: run.spaceId,
+        id: String(args.id ?? ""),
+        name: String(args.name ?? ""),
+        mimeType: typeof args.mimeType === "string" ? args.mimeType : undefined,
         body: String(args.body ?? ""),
       }),
     );

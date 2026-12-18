@@ -103,6 +103,9 @@ export async function dispatchMentionedWork(input: {
         continue;
       }
       const ref = created.ticket.ref;
+      if (source.ticketId) {
+        await linkToSourceTicket(prisma, board.id, spaceId, source.ticketId, created.ticket.id);
+      }
       results.push({
         id: created.ticket.id,
         ref,
@@ -121,6 +124,48 @@ export async function dispatchMentionedWork(input: {
     }
   }
   return { created: results };
+}
+
+/**
+ * A ticket born from `@Name` on another ticket's comment is that ticket's child, so the board and
+ * detail view show where it came from. Best effort: a link failure never loses the new ticket.
+ */
+async function linkToSourceTicket(
+  prisma: PrismaClient,
+  boardId: string,
+  spaceId: string,
+  parentId: string,
+  childId: string,
+) {
+  try {
+    const edge = { boardId, kind: "parent", fromTicketId: parentId, toTicketId: childId };
+    const [source] = await prisma.ticket.findMany({
+      where: { id: parentId, boardId, spaceId, archivedAt: null },
+      select: { id: true },
+    });
+    if (!source) return;
+    const existing = await prisma.ticketLink.findFirst({
+      where: { boardId, kind: "parent", fromTicketId: parentId, toTicketId: childId },
+      select: { kind: true },
+    });
+    if (existing) return;
+    const [cycle] = await prisma.$queryRaw<{ cyclic: boolean }[]>`
+      WITH RECURSIVE reachable(id) AS (
+        SELECT ${childId}::text
+        UNION
+        SELECT links."toTicketId" FROM ticket_links AS links JOIN reachable
+          ON links."fromTicketId" = reachable.id
+        WHERE links."boardId" = ${boardId} AND links.kind = 'parent'
+      )
+      SELECT EXISTS (SELECT FROM reachable WHERE id = ${parentId}) AS cyclic
+    `;
+    if (cycle?.cyclic) return;
+    await prisma.ticketLink.create({ data: edge });
+  } catch (error) {
+    getLogger().warn("mention ticket link failed", {
+      "error.message": error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 type TicketSummary = {

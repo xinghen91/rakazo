@@ -556,15 +556,18 @@
 
 .rk-kanban-column {
   display: flex;
-  width: 296px;
-  min-width: 272px;
-  flex-shrink: 0;
+  /* Share the row: a board with many stages (e.g. a 7-step procurement flow) fits without
+   * scrolling on a wide window, while a narrow one still scrolls instead of crushing cards. */
+  width: 100%;
+  min-width: 168px;
+  max-width: 320px;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 8px;
   border-radius: var(--radius);
   background: color-mix(in oklab, var(--muted) 58%, transparent);
   border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
-  padding: 10px;
+  padding: 8px;
 }
 
 .rk-kanban-column[data-drop="true"] {
@@ -582,7 +585,7 @@
   border-radius: calc(var(--radius) * 0.75);
   border: 1px solid var(--border);
   background: var(--card);
-  padding: 11px 12px;
+  padding: 9px 10px;
   text-align: left;
   transition:
     border-color 120ms ease,

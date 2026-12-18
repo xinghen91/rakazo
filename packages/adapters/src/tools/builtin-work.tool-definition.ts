@@ -363,7 +363,8 @@ export const workTools: ConnectorTool[] = [
   },
   {
     name: "ticket_comment",
-    description: "Add a ticket comment.",
+    description:
+      "Add a ticket comment. Keep it short: a summary of a few sentences. Deliverables longer than a few paragraphs go in ticket_attach, not here.",
     inputSchema: {
       type: "object",
       properties: {
@@ -375,6 +376,24 @@ export const workTools: ConnectorTool[] = [
         },
       },
       required: ["id", "body"],
+    },
+  },
+  {
+    name: "ticket_attach",
+    description:
+      "Attach a file to a ticket. Use for deliverables and long documents (design docs, test cases, tables, reports): write the full content here, then post a short summary with ticket_comment. body is the raw file content; name should end with .md, .txt, .csv or .json.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Ticket id." },
+        name: { type: "string", description: "File name with extension, e.g. 需求基线.md" },
+        mimeType: {
+          type: "string",
+          description: "text/markdown, text/plain, text/csv or application/json.",
+        },
+        body: { type: "string", description: "Full file content as text." },
+      },
+      required: ["id", "name", "body"],
     },
   },
   scheduleCreateTool(false),

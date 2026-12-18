@@ -113,7 +113,9 @@ export function BoardPage() {
   const [searchDraft, setSearchDraft] = useState<string | null>(null);
   const workflowSettings = useQuery(queries.boards.workflows.queryOptions());
   const workflows = workflowSettings.data?.workflows ?? [];
-  const chosen = workflows.find((item) => item.id === workflowId);
+  const chosen =
+    workflows.find((item) => item.id === workflowId) ??
+    (workflowId || groupParam ? undefined : workflows.find((wf) => wf.isDefault));
   const groupWorkflow =
     chosen ??
     (groupParam

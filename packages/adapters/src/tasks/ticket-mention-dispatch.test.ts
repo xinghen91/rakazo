@@ -10,12 +10,23 @@ vi.mock("@rakazo/db", () => ({ ensureBoard: ensureBoardMock }));
 
 import { dispatchMentionedWork } from "./ticket-mention-dispatch.js";
 
-function buildPrisma(existing: unknown = null) {
-  return {
+type PrismaMock = ReturnType<typeof buildPrisma>;
+
+function buildPrisma(existing: unknown = null, cyclic = false) {
+  const ticketLinkCreate = vi.fn(async () => ({}));
+  const prisma = {
     ticket: {
       findFirst: vi.fn(async () => existing),
+      findMany: vi.fn(async () => [{ id: "parent-1" }]),
     },
-  } as never;
+    ticketLink: {
+      findFirst: vi.fn(async () => null),
+      create: ticketLinkCreate,
+    },
+    $queryRaw: vi.fn(async () => [{ cyclic }]),
+    ticketLinkCreate,
+  };
+  return prisma;
 }
 
 describe("dispatchMentionedWork", () => {
@@ -24,7 +35,7 @@ describe("dispatchMentionedWork", () => {
       ticket: { id: "ticket-1", ref: "RAK-1" },
     });
     const result = await dispatchMentionedWork({
-      prisma: buildPrisma(),
+      prisma: buildPrisma() as never,
       jobs: { enqueue: vi.fn() } as never,
       spaceId: "space-1",
       userId: "user-1",
@@ -47,7 +58,7 @@ describe("dispatchMentionedWork", () => {
       ticket: { id: "ticket-2", ref: "RAK-2" },
     });
     await dispatchMentionedWork({
-      prisma: buildPrisma(),
+      prisma: buildPrisma() as never,
       jobs: { enqueue: vi.fn() } as never,
       spaceId: "1",
       userId: "u",
@@ -67,7 +78,7 @@ describe("dispatchMentionedWork", () => {
     const existing = { id: "ticket-9", number: 9, board: { ticketPrefix: "RAK" } };
     const prisma = buildPrisma(existing);
     const result = await dispatchMentionedWork({
-      prisma,
+      prisma: prisma as never,
       jobs: {} as never,
       spaceId: "1",
       userId: "u",
@@ -79,5 +90,48 @@ describe("dispatchMentionedWork", () => {
     expect(result.created).toEqual([
       { id: "ticket-9", ref: "RAK-9", kind: "member", assigneeId: "user-2" },
     ]);
+  });
+
+  it("links a ticket born from a comment to its source ticket as the parent", async () => {
+    createTicketMock.mockResolvedValueOnce({
+      ticket: { id: "ticket-27", ref: "RAK-27" },
+    });
+    const prisma = buildPrisma();
+    await dispatchMentionedWork({
+      prisma: prisma as never,
+      jobs: {} as never,
+      spaceId: "space-1",
+      userId: "u",
+      text: "@演示用户 请在周五前完成本任务的立项章程初稿",
+      targets: [{ kind: "member", id: "user-2", name: "演示用户" }],
+      source: { kind: "ticket_comment", ticketId: "ticket-1" },
+    });
+
+    expect(prisma.ticketLinkCreate).toHaveBeenCalledWith({
+      data: {
+        boardId: "board-1",
+        kind: "parent",
+        fromTicketId: "ticket-1",
+        toTicketId: "ticket-27",
+      },
+    });
+  });
+
+  it("does not link when the source ticket is already a descendant of the new ticket", async () => {
+    createTicketMock.mockResolvedValueOnce({
+      ticket: { id: "ticket-27", ref: "RAK-27" },
+    });
+    const prisma = buildPrisma(null, true);
+    await dispatchMentionedWork({
+      prisma: prisma as never,
+      jobs: {} as never,
+      spaceId: "space-1",
+      userId: "u",
+      text: "@演示用户 请在周五前完成本任务的立项章程初稿",
+      targets: [{ kind: "member", id: "user-2", name: "演示用户" }],
+      source: { kind: "ticket_comment", ticketId: "ticket-1" },
+    });
+
+    expect(prisma.ticketLinkCreate).not.toHaveBeenCalled();
   });
 });

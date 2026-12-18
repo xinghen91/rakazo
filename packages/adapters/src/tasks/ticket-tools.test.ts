@@ -11,6 +11,7 @@ import {
   createTicket,
   getTicket,
   listBoardTickets,
+  TICKET_COMMENT_INLINE_MAX_LENGTH,
   updateTicket,
 } from "./ticket-tools.js";
 
@@ -359,6 +360,11 @@ function mutationDeps(initial = ticket()) {
         current = { ...current, ...data };
         return current;
       }),
+    },
+    ticketAttachment: {
+      count: vi.fn(async () => 0),
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "att-1", ...data })),
     },
     ticketComment: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -862,13 +868,22 @@ describe("ticket mutations", () => {
     expect(s.tx.ticket.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ title, description }) }),
     );
-    await expect(commentTicket(s.deps, { ...input, body: ` ${body} ` })).resolves.toHaveProperty(
+    // A comment at the limit is a document, so it lands as an attachment with a short summary.
+    const long = await commentTicket(s.deps, { ...input, body: ` ${body} ` });
+    expect(long).toHaveProperty("comment.body", expect.stringContaining("全文已作为附件"));
+    expect(s.tx.ticketAttachment.create).toHaveBeenCalledTimes(1);
+    const attached = s.tx.ticketAttachment.create.mock.calls[0]![0].data as {
+      mimeType: string;
+      content: Uint8Array;
+    };
+    expect(attached.mimeType).toBe("text/markdown");
+    expect(Buffer.from(attached.content).toString("utf8")).toBe(body);
+    const short = "x".repeat(TICKET_COMMENT_INLINE_MAX_LENGTH);
+    await expect(commentTicket(s.deps, { ...input, body: short })).resolves.toHaveProperty(
       "comment.body",
-      body,
+      short,
     );
-    expect(s.tx.ticketComment.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ body }) }),
-    );
+    expect(s.tx.ticketAttachment.create).toHaveBeenCalledTimes(1);
   });
 
   it.each([

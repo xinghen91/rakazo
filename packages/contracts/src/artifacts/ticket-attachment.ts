@@ -2,7 +2,7 @@ import * as z from "zod";
 import { hasNoNulByte, Id, NO_NUL_MESSAGE } from "../ids.js";
 
 export const MAX_TICKET_ATTACHMENT_BYTES = 256 * 1024;
-export const MAX_TICKET_ATTACHMENTS = 12;
+export const MAX_TICKET_ATTACHMENTS = 40;
 
 const base64Limit = Math.ceil(MAX_TICKET_ATTACHMENT_BYTES / 3) * 4;
 const attachmentFields = {

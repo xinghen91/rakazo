@@ -13,10 +13,24 @@ import {
   Textarea,
 } from "@rakazo/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plug, Plus, RefreshCw, Search, Sparkles, Trash2, Wrench } from "lucide-react";
+import {
+  PenLine,
+  Plug,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Trash2,
+  Wrench,
+} from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
+import {
+  hasSkillAssignment,
+  SkillAssignmentDialog,
+} from "./resources/SkillManagementPageAssignment";
+import { SkillDocumentDialog } from "./resources/SkillManagementPageDocument";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
 import { rpc } from "../../lib/query/rpc";
@@ -45,6 +59,9 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
   const [addingMcp, setAddingMcp] = useState(false);
   const [mcpName, setMcpName] = useState("");
   const [mcpEndpoint, setMcpEndpoint] = useState("");
+  const [panel, setPanel] = useState<
+    { view: "document" | "assignment"; skillId: string } | { view: "new" } | null
+  >(null);
 
   const skillsQuery = useQuery(queries.agentSkills.list.queryOptions());
   const mcpQuery = useQuery(queries.mcp.servers.list.queryOptions());
@@ -72,6 +89,18 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
       await queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.key() });
     },
   });
+
+  function showSkill(skillId: string) {
+    setPanel({ view: "document", skillId });
+  }
+
+  function showAssignment(skillId: string) {
+    setPanel({ view: "assignment", skillId });
+  }
+
+  function closePanel() {
+    setPanel(null);
+  }
 
   const createMcp = useMutation({
     mutationFn: () => {
@@ -111,6 +140,8 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
   });
 
   const skills = skillsQuery.data ?? [];
+  const target =
+    panel && "skillId" in panel ? skills.find((skill) => skill.id === panel.skillId) : undefined;
   const servers = mcpQuery.data ?? [];
   const bots = botsQuery.data ?? [];
   const needle = search.trim().toLowerCase();
@@ -220,7 +251,7 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
                   { value: "source", label: t`Sort by source` },
                 ]}
               />
-              <Button size="sm" onClick={() => setAddingSkill((open) => !open)}>
+              <Button size="sm" onClick={() => setPanel({ view: "new" })}>
                 <Plus className="size-4" />
                 <Trans>Add skill</Trans>
               </Button>
@@ -348,6 +379,21 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
         </form>
       ) : null}
 
+      {panel?.view === "assignment" && target ? (
+        <SkillAssignmentDialog skill={target} spaceName="" onClose={closePanel} />
+      ) : null}
+      {panel?.view === "new" || (panel?.view === "document" && target) ? (
+        <SkillDocumentDialog
+          key={target?.id ?? "create"}
+          entry={target}
+          entries={skills}
+          onClose={closePanel}
+          onSaved={showSkill}
+          onAssignment={showAssignment}
+          onPack={closePanel}
+        />
+      ) : null}
+
       {tab === "skills" ? (
         skillsQuery.isPending ? (
           <div className="flex items-center gap-2 py-8 text-body-sm text-muted-foreground">
@@ -366,6 +412,10 @@ function SkillsAndConnectorsDirectory({ embedded = false }: { embedded?: boolean
                 skill={skill}
                 agentNames={bots.map((bot) => bot.name)}
                 deleting={deleteSkill.isPending}
+                onConfigure={() => showSkill(skill.id)}
+                onAssignment={
+                  hasSkillAssignment(skill) ? () => showAssignment(skill.id) : undefined
+                }
                 onDelete={() => deleteSkill.mutate(skill.id)}
               />
             ))}
@@ -438,11 +488,15 @@ function SkillCard({
   skill,
   agentNames,
   deleting,
+  onConfigure,
+  onAssignment,
   onDelete,
 }: {
   skill: AgentSkillCatalogEntry;
   agentNames: string[];
   deleting: boolean;
+  onConfigure: () => void;
+  onAssignment?: () => void;
   onDelete: () => void;
 }) {
   const { t } = useLingui();
@@ -452,9 +506,13 @@ function SkillCard({
     <article className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4">
       <div className="space-y-1.5">
         <div className="flex items-start justify-between gap-2">
-          <SectionHeading as="h3" variant="label" className="font-medium text-foreground">
+          <button
+            type="button"
+            className="block max-w-full truncate text-start font-medium text-foreground hover:underline"
+            onClick={onConfigure}
+          >
             {skill.name}
-          </SectionHeading>
+          </button>
           <div className="flex shrink-0 items-center gap-1">
             <Badge variant="secondary">{sourceText}</Badge>
             {skill.organization ? (
@@ -465,6 +523,11 @@ function SkillCard({
           </div>
         </div>
         <p className="text-body-sm text-muted-foreground">{skill.description}</p>
+        {skill.source === "builtin" ? (
+          <p className="text-caption text-muted-foreground">
+            <Trans>内置技能只读，可复制后修改。</Trans>
+          </p>
+        ) : null}
       </div>
       <div className="flex items-center justify-between gap-2 border-t pt-2.5 text-caption text-muted-foreground">
         <span className="truncate">
@@ -472,18 +535,29 @@ function SkillCard({
             ? t`Available to ${agentNames.length} agents`
             : t`No agents in Space`}
         </span>
-        {!skill.readOnly ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={deleting}
-            aria-label={t`Delete ${skill.name}`}
-            onClick={onDelete}
-          >
-            <Trash2 className="size-3.5" />
+        <div className="flex shrink-0 items-center gap-1">
+          {onAssignment ? (
+            <Button type="button" variant="ghost" size="sm" onClick={onAssignment}>
+              <Trans>授权</Trans>
+            </Button>
+          ) : null}
+          <Button type="button" variant="secondary" size="sm" onClick={onConfigure}>
+            <PenLine className="size-3.5" />
+            <Trans>配置</Trans>
           </Button>
-        ) : null}
+          {!skill.readOnly ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={deleting}
+              aria-label={t`Delete ${skill.name}`}
+              onClick={onDelete}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          ) : null}
+        </div>
       </div>
     </article>
   );

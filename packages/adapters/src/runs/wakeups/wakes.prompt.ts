@@ -1,5 +1,5 @@
 export function ticketWakePrompt(ticket: string): string {
-  return `Work on ticket ${ticket}. Read it with ticket_get. Keep progress in ticket comments and update its status with ticket_update. Use ask or approval cards when user input is needed.`;
+  return `Work on ticket ${ticket}. Read it with ticket_get. Keep progress in ticket comments and update its status with ticket_update. Use ask or approval cards when user input is needed. Deliverables (documents, tables, test cases, reports) go in ticket_attach as a file; ticket_comment carries only a short summary of a few sentences, never the full document.`;
 }
 
 export function purchaseWakePrompt(purchaseId: string, status: string): string {
@@ -24,5 +24,5 @@ export function phoneCallWakePrompt(callId: string, toLabel: string, reason: str
 }
 
 export function coordinationWakePrompt(ticket: string): string {
-  return `${ticketWakePrompt(ticket)} Put your final deliverable in the last ticket_comment on this ticket for review. If the assignment declares output fields, post one JSON object with those field keys and typed values. Do not claim approval or post working notes as the final result.`;
+  return `${ticketWakePrompt(ticket)} Put the full deliverable in ticket_attach and a short summary in the last ticket_comment on this ticket for review. If the assignment declares output fields, post one JSON object with those field keys and typed values as that last comment. Do not claim approval or post working notes as the final result.`;
 }

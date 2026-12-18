@@ -195,6 +195,7 @@ export const PRIVATE_CHAT_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "ticket_create",
   "ticket_update",
   "ticket_comment",
+  "ticket_attach",
   ...FLEET_WRITE_TOOL_NAMES,
 ]);
 

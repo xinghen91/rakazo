@@ -245,7 +245,7 @@ export function BoardColumns({
         }));
 
   return (
-    <div data-testid="board-columns" className="flex min-h-full items-start gap-3 pb-2">
+    <div data-testid="board-columns" className="flex min-h-full items-start gap-2 pb-2">
       {renderColumns.map(({ key, name, dotClass, columnTickets }) => {
           return (
             <section
@@ -329,7 +329,7 @@ export function BoardColumns({
                             {assignedBot ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5">
                                 <BotIcon className="size-3 text-primary" />
-                                <span className="max-w-32 truncate">{assignedBot.name}</span>
+                                <span className="max-w-28 truncate">{assignedBot.name}</span>
                               </span>
                             ) : assignedGroup ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5">

@@ -31,7 +31,10 @@ import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
 import { lazyComponent } from "../../lib/platform/preload-recovery";
 import { queryClient, useQueryUserId } from "../../lib/query/query";
-import type { Organization } from "../../lib/spaces/organizations";
+import {
+  organizationsQuery,
+  type Organization,
+} from "../../lib/spaces/organizations";
 import { switchOrganization } from "../../lib/spaces/organizations";
 import { useEventListener } from "../../lib/use-event-listener";
 import "../space/workspace-shell.css";
@@ -77,6 +80,9 @@ export function WorkspaceTopBar({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const userId = useQueryUserId();
+  function refreshOrganizations() {
+    void queryClient.invalidateQueries({ queryKey: organizationsQuery(userId).queryKey });
+  }
   const hasWindowChrome = windowChromeKind(desktopBridge()) !== "none";
   const [searchOpen, setSearchOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -121,7 +127,7 @@ export function WorkspaceTopBar({
       >
         <div className="rk-topbar-left">
           {hasWindowChrome ? <WindowChrome className="me-1" /> : null}
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => open && refreshOrganizations()}>
             <DropdownMenuTrigger
               render={
                 <Button

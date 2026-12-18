@@ -5,6 +5,7 @@ import {
   CommentTicketInput,
   CreateTicketInput,
   DEFAULT_SPACE_TASK_SETTINGS,
+  MAX_TICKET_ATTACHMENTS,
   TICKET_TITLE_MAX_LENGTH,
   TicketStatusSchema,
   UpdateTicketInput,
@@ -736,6 +737,8 @@ export async function commentTicket(
   const board = await ensureBoard(deps.prisma, input.spaceId);
   const ticket = await findTicket(deps.prisma, input.spaceId, board, { id: input.id });
   if (!ticket) return { error: "Ticket not found." };
+  // Long deliverables read better as a file than as a wall of text in the comment stream.
+  const body = foldLongComment(parsed.data.body);
   const row = await deps.prisma.$transaction(async (tx) => {
     // The executor provides the lease, never the tool arguments. Only its own assigned
     // ticket may turn a comment into evidence for this attempt.
@@ -775,9 +778,12 @@ export async function commentTicket(
         spaceId: input.spaceId,
         authorBotId: input.botId ?? null,
         authorUserId: input.userId ?? null,
-        body: parsed.data.body,
+        body: body.text,
       },
     });
+    if (body.attachment) {
+      await createTicketAttachment(tx, input.spaceId, ticket.id, body.attachment);
+    }
     await tx.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
     await recordTicketEvent(tx, {
       spaceId: input.spaceId,
@@ -803,7 +809,7 @@ export async function commentTicket(
       spaceId: input.spaceId,
       ticketId: ticket.id,
       title: "New comment",
-      body: parsed.data.body,
+      body: body.text,
       authorUserId: input.userId ?? null,
       commentId: comment.id,
     });
@@ -817,4 +823,131 @@ export async function commentTicket(
     wakeAssignee: false,
   });
   return { comment: toTicketCommentDto(row) };
+}
+
+/** Comments longer than this become a short summary plus a Markdown attachment. */
+export const TICKET_COMMENT_INLINE_MAX_LENGTH = 1500;
+
+type FoldedComment = {
+  text: string;
+  attachment: { name: string; mimeType: string; content: Buffer; sourceKey: string } | null;
+};
+
+export function foldLongComment(body: string): FoldedComment {
+  const trimmed = body.trim();
+  // A JSON object is a structured hand-off (coordination output fields), not prose to fold.
+  if (trimmed.length <= TICKET_COMMENT_INLINE_MAX_LENGTH || trimmed.startsWith("{")) {
+    return { text: body, attachment: null };
+  }
+  const heading = body
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^#+\s*/u, "").replace(/^>\s*/u, "").trim())
+    .find((line) => line.length > 0);
+  const name = `${fileNameSafe(heading ?? "交付内容")}.md`;
+  const content = Buffer.from(body, "utf8");
+  const summary = heading ? `**${heading}**\n\n` : "";
+  return {
+    text: `${summary}> 内容较长（${body.length} 字），全文已作为附件《${name}》保存，点击「附件」查看或下载。`,
+    attachment: {
+      name,
+      mimeType: "text/markdown",
+      content,
+      sourceKey: `comment:${createHash("sha256").update(body).digest("hex")}`,
+    },
+  };
+}
+
+function fileNameSafe(value: string) {
+  const cleaned = value.replace(/[\\/:*?"<>|\r\n]+/gu, " ").replace(/\s+/gu, " ").trim();
+  return (cleaned || "交付内容").slice(0, 60);
+}
+
+async function createTicketAttachment(
+  tx: Prisma.TransactionClient,
+  spaceId: string,
+  ticketId: string,
+  file: NonNullable<FoldedComment["attachment"]>,
+) {
+  const existing = await tx.ticketAttachment.count({ where: { spaceId, ticketId } });
+  if (existing >= MAX_TICKET_ATTACHMENTS) return;
+  const dup = await tx.ticketAttachment.findFirst({
+    where: { spaceId, ticketId, sourceKey: file.sourceKey },
+    select: { id: true },
+  });
+  if (dup) return;
+  await tx.ticketAttachment.create({
+    data: {
+      spaceId,
+      ticketId,
+      name: file.name,
+      mimeType: file.mimeType,
+      size: file.content.byteLength,
+      content: new Uint8Array(file.content),
+      sourceKey: file.sourceKey,
+    },
+    select: { id: true },
+  });
+}
+
+/** A file the agent hands over as a deliverable. Same limits as uploads from the board UI. */
+export async function attachTicket(
+  deps: TicketToolDeps,
+  input: { spaceId: string; id: string; name: string; mimeType?: string; body: string },
+) {
+  const name = fileNameSafe(input.name.replace(/\.[^.]+$/u, "")) + extensionOf(input.name);
+  const mimeType = allowedMimeType(input.mimeType, extensionOf(input.name));
+  const content = Buffer.from(input.body, "utf8");
+  if (!content.byteLength) return { error: "Attachment is empty." };
+  if (content.byteLength > 256 * 1024) return { error: "Attachment exceeds 256 KB." };
+  const board = await ensureBoard(deps.prisma, input.spaceId);
+  const ticket = await findTicket(deps.prisma, input.spaceId, board, { id: input.id });
+  if (!ticket) return { error: "Ticket not found." };
+  const sourceKey = `agent:${createHash("sha256").update(content).digest("hex")}`;
+  const result = await deps.prisma.$transaction(async (tx) => {
+    const existing = await tx.ticketAttachment.count({ where: { spaceId: input.spaceId, ticketId: ticket.id } });
+    if (existing >= MAX_TICKET_ATTACHMENTS) return { error: "This ticket has reached its attachment limit." };
+    const dup = await tx.ticketAttachment.findFirst({
+      where: { spaceId: input.spaceId, ticketId: ticket.id, sourceKey },
+      select: { id: true, name: true, mimeType: true, size: true },
+    });
+    if (dup) return { attachment: dup };
+    const created = await tx.ticketAttachment.create({
+      data: {
+        spaceId: input.spaceId,
+        ticketId: ticket.id,
+        name,
+        mimeType,
+        size: content.byteLength,
+        content: new Uint8Array(content),
+        sourceKey,
+      },
+      select: { id: true, name: true, mimeType: true, size: true },
+    });
+    await tx.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
+    return { attachment: created };
+  });
+  if ("error" in result) return result;
+  await deps.onTicketChange?.({
+    spaceId: input.spaceId,
+    boardId: board.id,
+    ticketId: ticket.id,
+    assigneeBotId: ticket.assigneeBotId,
+    wakeAssignee: false,
+  });
+  return result;
+}
+
+function extensionOf(name: string) {
+  const match = name.match(/(\.[A-Za-z0-9]+)$/u);
+  return match ? match[1]!.toLowerCase() : ".md";
+}
+
+function allowedMimeType(mimeType: string | undefined, extension: string) {
+  const byExtension: Record<string, string> = {
+    ".md": "text/markdown",
+    ".txt": "text/plain",
+    ".csv": "text/csv",
+    ".json": "application/json",
+  };
+  return byExtension[extension] ?? mimeType?.split(";")[0]?.trim() ?? "text/plain";
 }

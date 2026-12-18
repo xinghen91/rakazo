@@ -19,14 +19,17 @@ import {
   Textarea,
   toast,
 } from "@rakazo/ui-web";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   Bot,
+  Check,
   Compass,
   Cpu,
   ExternalLink,
   MessageSquare,
+  Plus,
+  Plug,
   Repeat,
   RotateCcw,
   Settings2,
@@ -38,6 +41,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../../components/Notice";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { rpc } from "../../lib/query/rpc";
 import { MarkdownEditorField } from "../../components/MarkdownContent";
 import { errorText } from "../../lib/query/user-error";
 import { SwitchField } from "./agents/SwitchField";
@@ -66,7 +70,11 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
   const botQuery = useQuery(queries.bots.get.queryOptions({ input: { botId } }));
   const modelsQuery = useQuery(queries.models.list.queryOptions());
   const routinesQuery = useQuery(queries.routines.list.queryOptions({ input: { botId } }));
-  const capabilitiesQuery = useQuery(queries.capabilities.list.queryOptions());
+  const skillsQuery = useQuery(queries.agentSkills.list.queryOptions());
+  const mcpQuery = useQuery(queries.mcp.servers.list.queryOptions());
+  const mcpAssignmentsQuery = useQuery(
+    queries.mcp.assignments.list.queryOptions({ input: { botId } }),
+  );
 
   const [tab, setTab] = useState<AgentSection>("general");
   const [name, setName] = useState("");
@@ -92,6 +100,10 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
   const [planningBusinessKey, setPlanningBusinessKey] = useState("software");
   const [planningBusinessLabel, setPlanningBusinessLabel] = useState("软件研发");
   const [planningRoleLabel, setPlanningRoleLabel] = useState(DEFAULT_PLANNING_ROLE_LABEL);
+  const [routineName, setRoutineName] = useState("");
+  const [routinePrompt, setRoutinePrompt] = useState("");
+  const [routineCron, setRoutineCron] = useState("0 9 * * *");
+  const [addingRoutine, setAddingRoutine] = useState(false);
 
   useEffect(() => {
     const bot = botQuery.data;
@@ -175,9 +187,113 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
 
   const bot = botQuery.data;
   const routines = routinesQuery.data ?? [];
-  const installedCaps = capabilitiesQuery.data ?? [];
-  const skills = installedCaps.filter((item) => item.kind === "skill" || item.kind === "plugin");
-  const connectors = installedCaps.filter((item) => item.kind === "mcp" || item.kind === "plugin");
+  const catalogSkills = skillsQuery.data ?? [];
+  const mcpServers = mcpQuery.data ?? [];
+  const mcpAssignments = mcpAssignmentsQuery.data ?? [];
+  const boundServers = new Set(mcpAssignments.map((item) => item.serverId));
+
+  const skillAssignments = useQueries({
+    queries: catalogSkills
+      .filter((skill) => skill.source !== "builtin" && !skill.readOnly)
+      .map((skill) => ({
+        ...queries.agentSkills.assignment.queryOptions({ input: { skillId: skill.id } }),
+        staleTime: 0,
+      })),
+  });
+  const skillBound = new Map<string, boolean>();
+  skillAssignments.forEach((result, index) => {
+    const skill = catalogSkills.filter((s) => s.source !== "builtin" && !s.readOnly)[index];
+    if (!skill || !result.data) return;
+    skillBound.set(
+      skill.id,
+      result.data.mode === "inherit" ? true : result.data.botIds.includes(botId),
+    );
+  });
+
+  const toggleSkill = useMutation({
+    mutationFn: async (skillId: string) => {
+      const current = await rpc.agentSkills.assignment({ skillId });
+      const bound = current.botIds.includes(botId);
+      const botIds = bound ? current.botIds.filter((id) => id !== botId) : [...current.botIds, botId];
+      await rpc.agentSkills.assign({
+        skillId,
+        expectedRevision: current.revision,
+        mode: "selected",
+        botIds,
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queries.agentSkills.key() });
+    },
+    onError: (error) => toast.error(errorText(error, t`技能授权未能保存`)),
+  });
+
+  const toggleMcp = useMutation({
+    mutationFn: async (serverId: string) => {
+      const bound = boundServers.has(serverId);
+      const assignments = bound
+        ? mcpAssignments
+            .filter((item) => item.serverId !== serverId)
+            .map((item) => ({
+              serverId: item.serverId,
+              allowAllTools: item.allowAllTools,
+              allowedTools: item.allowedTools,
+            }))
+        : [
+            ...mcpAssignments.map((item) => ({
+              serverId: item.serverId,
+              allowAllTools: item.allowAllTools,
+              allowedTools: item.allowedTools,
+            })),
+            { serverId, allowAllTools: true, allowedTools: [] },
+          ];
+      await rpc.mcp.assignments.replace({ botId, expectedAssignments: mcpAssignments, assignments });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queries.mcp.assignments.key() });
+    },
+    onError: (error) => toast.error(errorText(error, t`MCP 连接器授权未能保存`)),
+  });
+
+  const createRoutine = useMutation({
+    mutationFn: () =>
+      rpc.routines.create({
+        botId,
+        name: routineName.trim(),
+        prompt: routinePrompt.trim(),
+        crons: [routineCron.trim() || "0 9 * * *"],
+        timezone: "Asia/Shanghai",
+        active: false,
+        notify: true,
+      }),
+    onSuccess: async () => {
+      setRoutineName("");
+      setRoutinePrompt("");
+      setRoutineCron("0 9 * * *");
+      setAddingRoutine(false);
+      toast.success(t`已创建流程规则`);
+      await queryClient.invalidateQueries({ queryKey: queries.routines.key() });
+    },
+    onError: (error) => toast.error(errorText(error, t`流程规则未能创建`)),
+  });
+
+  const toggleRoutine = useMutation({
+    mutationFn: (input: { routineId: string; active: boolean }) =>
+      rpc.routines.update(input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queries.routines.key() });
+    },
+    onError: (error) => toast.error(errorText(error, t`流程规则未能更新`)),
+  });
+
+  const removeRoutine = useMutation({
+    mutationFn: (routineId: string) => rpc.routines.remove({ routineId }),
+    onSuccess: async () => {
+      toast.success(t`已删除流程规则`);
+      await queryClient.invalidateQueries({ queryKey: queries.routines.key() });
+    },
+    onError: (error) => toast.error(errorText(error, t`流程规则未能删除`)),
+  });
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
@@ -661,74 +777,280 @@ export function AgentSettingsDrawer({ botId, onClose }: { botId: string; onClose
               <div className="space-y-4">
                 <section className="space-y-2.5 rounded-lg border bg-card/50 p-4">
                   <div className="flex items-center justify-between">
-                    <p className="text-body-sm font-semibold">
-                      <Trans>已绑定技能与 MCP 连接器</Trans>
+                    <p className="flex items-center gap-1.5 text-body-sm font-semibold">
+                      <Sparkles className="size-3.5 text-primary" />
+                      <Trans>技能</Trans>
+                      <Badge variant="secondary">
+                        {catalogSkills.filter((skill) => skillBound.get(skill.id)).length}
+                      </Badge>
                     </p>
                     <Link
                       to="/app/board/skills"
                       className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
                       onClick={onClose}
                     >
-                      <Trans>前往技能与连接器管理</Trans>
+                      <Trans>管理技能内容</Trans>
                       <ExternalLink className="size-3" />
                     </Link>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {skills.map((item) => (
-                      <Badge key={`s-${item.id}`} variant="secondary">
-                        {item.name}
-                      </Badge>
-                    ))}
-                    {connectors.map((item) => (
-                      <Badge key={`c-${item.id}`} variant="outline">
-                        MCP: {item.name}
-                      </Badge>
-                    ))}
-                    {skills.length === 0 && connectors.length === 0 ? (
-                      <p className="text-caption text-muted-foreground">
-                        <Trans>
-                          当前空间暂未安装自定义技能或连接器，可在「技能与连接器」页安装。
-                        </Trans>
-                      </p>
-                    ) : null}
+                  {skillsQuery.isPending ? (
+                    <div className="flex items-center gap-2 py-2 text-caption text-muted-foreground">
+                      <Spinner className="size-3" />
+                      <Trans>加载中</Trans>
+                    </div>
+                  ) : catalogSkills.length === 0 ? (
+                    <p className="text-caption text-muted-foreground">
+                      <Trans>当前空间暂无技能，可在「技能与连接器」页添加。</Trans>
+                    </p>
+                  ) : (
+                    <ul className="max-h-72 divide-y overflow-y-auto rounded-md border bg-background">
+                      {catalogSkills.map((skill) => {
+                        const configurable = skill.source !== "builtin" && !skill.readOnly;
+                        const bound = skillBound.get(skill.id) ?? true;
+                        return (
+                          <li
+                            key={skill.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-body-sm [&>*]:min-w-0"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium">
+                                {skill.name}
+                                {configurable ? (
+                                  <span className="ms-2 text-caption font-normal text-muted-foreground">
+                                    {skill.source === "user" ? (
+                                      <Trans>手动</Trans>
+                                    ) : (
+                                      <Trans>插件</Trans>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span className="ms-2 text-caption font-normal text-muted-foreground">
+                                    <Trans>内置 · 全部 Agent 可用</Trans>
+                                  </span>
+                                )}
+                              </p>
+                              <p className="truncate text-caption text-muted-foreground">
+                                {skill.description}
+                              </p>
+                            </div>
+                            {configurable ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={bound ? "secondary" : "outline"}
+                                disabled={toggleSkill.isPending}
+                                onClick={() => toggleSkill.mutate(skill.id)}
+                              >
+                                {bound ? (
+                                  <>
+                                    <Check className="size-3.5" />
+                                    <Trans>已启用</Trans>
+                                  </>
+                                ) : (
+                                  <Trans>启用</Trans>
+                                )}
+                              </Button>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="space-y-2.5 rounded-lg border bg-card/50 p-4">
+                  <div className="flex items-center justify-between">
+                    <p className="flex items-center gap-1.5 text-body-sm font-semibold">
+                      <Plug className="size-3.5 text-primary" />
+                      <Trans>MCP 连接器</Trans>
+                      <Badge variant="secondary">{boundServers.size}</Badge>
+                    </p>
+                    <Link
+                      to="/app/board/skills"
+                      className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
+                      onClick={onClose}
+                    >
+                      <Trans>管理连接器</Trans>
+                      <ExternalLink className="size-3" />
+                    </Link>
                   </div>
+                  {mcpQuery.isPending ? (
+                    <div className="flex items-center gap-2 py-2 text-caption text-muted-foreground">
+                      <Spinner className="size-3" />
+                      <Trans>加载中</Trans>
+                    </div>
+                  ) : mcpServers.length === 0 ? (
+                    <p className="text-caption text-muted-foreground">
+                      <Trans>当前空间暂无 MCP 连接器。</Trans>
+                    </p>
+                  ) : (
+                    <ul className="max-h-72 divide-y overflow-y-auto rounded-md border bg-background">
+                      {mcpServers.map((server) => {
+                        const bound = boundServers.has(server.id);
+                        return (
+                          <li
+                            key={server.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-body-sm [&>*]:min-w-0"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium">{server.name}</p>
+                              <p className="truncate text-caption text-muted-foreground">
+                                {server.endpoint ?? server.slug}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={bound ? "secondary" : "outline"}
+                              disabled={toggleMcp.isPending}
+                              onClick={() => toggleMcp.mutate(server.id)}
+                            >
+                              {bound ? (
+                                <>
+                                  <Check className="size-3.5" />
+                                  <Trans>已连接</Trans>
+                                </>
+                              ) : (
+                                <Trans>连接</Trans>
+                              )}
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </section>
 
                 <section className="space-y-2.5 rounded-lg border bg-card/50 p-4">
                   <div className="flex items-center justify-between">
                     <p className="flex items-center gap-1.5 text-body-sm font-semibold">
                       <Repeat className="size-3.5 text-primary" />
-                      <Trans>关联自动化规则</Trans>
+                      <Trans>流程与自动化</Trans>
                       <Badge variant="secondary">{routines.length}</Badge>
                     </p>
-                    <Link
-                      to="/app/board/automations"
-                      className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
-                      onClick={onClose}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setAddingRoutine((open) => !open)}
                     >
-                      <Trans>管理空间自动化</Trans>
-                      <ExternalLink className="size-3" />
-                    </Link>
+                      <Plus className="size-3.5" />
+                      <Trans>新建流程</Trans>
+                    </Button>
                   </div>
+                  {addingRoutine ? (
+                    <div className="space-y-2 rounded-md border bg-background p-3">
+                      <Field>
+                        <FieldLabel htmlFor={`${formId}-routine-name`}>
+                          <Trans>名称</Trans>
+                        </FieldLabel>
+                        <Input
+                          id={`${formId}-routine-name`}
+                          value={routineName}
+                          onChange={(event) => setRoutineName(event.target.value)}
+                          placeholder={t`每日巡检任务进度`}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`${formId}-routine-cron`}>
+                          <Trans>调度（cron，默认每天 09:00）</Trans>
+                        </FieldLabel>
+                        <Input
+                          id={`${formId}-routine-cron`}
+                          value={routineCron}
+                          onChange={(event) => setRoutineCron(event.target.value)}
+                          placeholder="0 9 * * *"
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`${formId}-routine-prompt`}>
+                          <Trans>执行内容</Trans>
+                        </FieldLabel>
+                        <Textarea
+                          id={`${formId}-routine-prompt`}
+                          value={routinePrompt}
+                          onChange={(event) => setRoutinePrompt(event.target.value)}
+                          rows={3}
+                          placeholder={t`检查我负责的工单进度，汇总风险并评论到对应工单`}
+                        />
+                      </Field>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={
+                            createRoutine.isPending ||
+                            !routineName.trim() ||
+                            !routinePrompt.trim()
+                          }
+                          onClick={() => createRoutine.mutate()}
+                        >
+                          <Trans>创建</Trans>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setAddingRoutine(false)}
+                        >
+                          <Trans>取消</Trans>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                   {routines.length === 0 ? (
                     <p className="text-caption text-muted-foreground">
-                      <Trans>该 Agent 暂未绑定自动化规则。</Trans>
+                      <Trans>该 Agent 暂无流程规则，可新建定时任务、任务状态/评论触发等自动化。</Trans>
                     </p>
                   ) : (
-                    <ul className="divide-y rounded-md border bg-background">
+                    <ul className="max-h-72 divide-y overflow-y-auto rounded-md border bg-background">
                       {routines.map((routine) => (
                         <li
                           key={routine.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2 text-body-sm"
+                          className="flex items-center justify-between gap-2 px-3 py-2 text-body-sm [&>*]:min-w-0"
                         >
-                          <span className="truncate font-medium">{routine.name}</span>
-                          <Badge variant={routine.active ? "secondary" : "outline"}>
-                            {routine.active ? <Trans>运行中</Trans> : <Trans>已暂停</Trans>}
-                          </Badge>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{routine.name}</p>
+                            <p className="truncate text-caption text-muted-foreground">
+                              {routine.crons.length > 0 ? routine.crons.join(" / ") : t`事件触发`}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <Badge variant={routine.active ? "secondary" : "outline"}>
+                              {routine.active ? <Trans>运行中</Trans> : <Trans>已暂停</Trans>}
+                            </Badge>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={toggleRoutine.isPending}
+                              onClick={() => toggleRoutine.mutate({ routineId: routine.id, active: !routine.active })}
+                            >
+                              {routine.active ? <Trans>暂停</Trans> : <Trans>启用</Trans>}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              aria-label={t`删除 ${routine.name}`}
+                              disabled={removeRoutine.isPending}
+                              onClick={() => removeRoutine.mutate(routine.id)}
+                            >
+                              <Trans>删除</Trans>
+                            </Button>
+                          </div>
                         </li>
                       ))}
                     </ul>
                   )}
+                  <Link
+                    to="/app/board/automations"
+                    className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
+                    onClick={onClose}
+                  >
+                    <Trans>高级配置（触发器、Webhook、GitHub 事件）</Trans>
+                    <ExternalLink className="size-3" />
+                  </Link>
                 </section>
 
                 <section className="space-y-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-4">

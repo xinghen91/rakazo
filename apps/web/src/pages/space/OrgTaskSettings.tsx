@@ -96,6 +96,9 @@ const ExternalSyncSettingsPanel = lazyComponent(() =>
     (module) => module.ExternalSyncSettingsPanel,
   ),
 );
+const N8nAutomationPanel = lazyComponent(() =>
+  import("./resources/N8nAutomationPanel").then((module) => module.N8nAutomationPanel),
+);
 const ImportExportSettingsPanel = lazyComponent(() =>
   import("./resources/ImportExportSettingsPanel").then(
     (module) => module.ImportExportSettingsPanel,
@@ -110,6 +113,7 @@ const resourcePaths = [
   "coordination",
   "learning",
   "external-sync",
+  "n8n",
   "import-export",
 ];
 
@@ -138,6 +142,7 @@ function SettingsNavigation({
         { id: "models", label: t`模型与连接`, icon: Cpu },
         { id: "learning", label: t`能力提炼授权`, icon: BookOpenCheck },
         { id: "external-sync", label: t`外部同步与通道`, icon: Link2 },
+        { id: "n8n", label: t`n8n 流程自动化`, icon: Workflow },
         { id: "import-export", label: t`导入与导出`, icon: ArrowLeftRight },
       ],
     },
@@ -339,6 +344,7 @@ export function OrgTaskSettingsPage({ boardEnabled }: { boardEnabled: boolean })
                   <Route path="models" element={<ModelsSettingsSection />} />
                   <Route path="learning" element={<LearningSettingsPanel />} />
                   <Route path="external-sync" element={<ExternalSyncSettingsPanel />} />
+                  <Route path="n8n" element={<N8nAutomationPanel />} />
                   <Route path="import-export" element={<ImportExportSettingsPanel />} />
                   <Route
                     path="agents"
