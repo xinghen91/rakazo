@@ -66,6 +66,7 @@ import { importExportRoutes } from "./import-export/routes.js";
 import { inspectionRemediationRoutes } from "./inspections/remediation-routes.js";
 import { inspectionRoutes } from "./inspections/routes.js";
 import { externalSyncRoutes } from "./integrations/external-sync-routes.js";
+import { n8nRoutes } from "./integrations/n8n-routes.js";
 import { learningEvolutionRoutes } from "./learning/evolution-routes.js";
 import { learningRolloutRoutes } from "./learning/rollout-routes.js";
 import { learningRoutes } from "./learning/routes.js";
@@ -284,6 +285,7 @@ export function createRouter(deps: RouterDeps) {
     ...inspectionRoutes(ctx),
     ...inspectionRemediationRoutes(ctx),
     ...externalSyncRoutes(ctx),
+    ...n8nRoutes(ctx),
     ...importExportRoutes(ctx),
     ...boardsRoutes(ctx),
     ...capabilitiesRoutes(ctx),

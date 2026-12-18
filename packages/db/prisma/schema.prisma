@@ -5123,6 +5123,71 @@ model ExternalSyncChannel {
   @@map("external_sync_channels")
 }
 
+/// An n8n instance a Space automates against. The API key is in `ciphertext`; `record` holds
+/// the public settings (base URL, last health).
+model N8nConnection {
+  id             String   @id @default(cuid())
+  spaceId        String
+  record         Json
+  /// The n8n public API key.
+  ciphertext     String?
+  /// The editor login (email + password), so the embedded editor signs in without a prompt.
+  loginCiphertext String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([spaceId])
+  @@index([spaceId])
+  @@map("n8n_connections")
+}
+
+/// An n8n workflow a Space can trigger, with the agent that owns it.
+model N8nWorkflow {
+  id            String    @id @default(cuid())
+  spaceId       String
+  workflowId    String
+  name          String
+  description   String    @default("")
+  /// webhook | manual | schedule
+  trigger       String    @default("manual")
+  botId         String?
+  enabled       Boolean   @default(true)
+  /// The webhook path n8n exposes for this workflow, when it has a Webhook trigger.
+  webhookPath   String?
+  lastRunAt     DateTime?
+  lastStatus    String?
+  lastMessage   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  runs          N8nRun[]
+
+  @@unique([spaceId, workflowId])
+  @@index([spaceId, enabled])
+  @@index([botId])
+  @@map("n8n_workflows")
+}
+
+/// One trigger of an n8n workflow from Rakazo.
+model N8nRun {
+  id         String   @id @default(cuid())
+  spaceId    String
+  workflowId String
+  /// The owning workflow row, null once it is removed.
+  workflow   N8nWorkflow? @relation(fields: [workflowRowId], references: [id], onDelete: SetNull)
+  workflowRowId String?
+  /// The bot run that triggered it, when an agent did.
+  runId      String?
+  status     String
+  message    String?
+  payload    Json?
+  response   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([spaceId, createdAt])
+  @@index([workflowRowId])
+  @@map("n8n_runs")
+}
+
 model ExternalSyncLink {
   id         String   @id @default(cuid())
   spaceId    String

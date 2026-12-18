@@ -99,6 +99,7 @@ import {
   mountAuxiliaryPublicRoutes,
 } from "./app-shutdown.js";
 import { mountAuthCapabilities } from "./auth/auth-capabilities.js";
+import { mountN8nEditorSession } from "./integrations/n8n-routes.js";
 import { authLibraryLogger } from "./auth/auth-library-failures.js";
 import { scimDirectory } from "./auth/directory-route.js";
 import { preventSessionResponseCaching, requestSessions } from "./auth/request-session.js";
@@ -804,6 +805,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       afterSpaceDeparture({ ...departureDeps, meetingCalendar }, actor, departure),
   });
   mountAuthCapabilities(app, { env, auth, email, billing, prisma });
+  mountN8nEditorSession(app);
   mountAuthAndDeviceRoutes({
     app,
     env,

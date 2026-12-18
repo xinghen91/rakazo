@@ -13,7 +13,14 @@ import { pipeline } from "node:stream/promises";
 import tls from "node:tls";
 import { pathToFileURL } from "node:url";
 import { createServiceLogger } from "@rakazo/logging";
-import { forwardsToApi, hostAllowed } from "./api-proxy.js";
+import {
+  forwardsToApi,
+  hostAllowed,
+  N8N_PROXY_PREFIX,
+  n8nEditorLoginMiddleware,
+  n8nProxyTarget,
+  rewriteN8nResponseHeaders,
+} from "./api-proxy.js";
 import { appendForwardedFor } from "./forwarded-for.js";
 import { CONTENT_TYPES } from "./missing-asset.js";
 import type { Middleware } from "./preview-middleware.js";
@@ -166,11 +173,50 @@ function forwardUpgrade(api: string, req: IncomingMessage, socket: Duplex, head:
   socket.once("close", () => upstream.destroy());
 }
 
+/** Forwards `/n8n/*` to the configured n8n instance so its editor can be framed same-origin. */
+function forwardN8n(target: string): Middleware {
+  const upstream = apiTarget(target);
+  const transport = upstream.secure ? https : http;
+  const agent = new transport.Agent({ keepAlive: true });
+  return (req, res, next) => {
+    if (req.url !== N8N_PROXY_PREFIX && !req.url?.startsWith(`${N8N_PROXY_PREFIX}/`)) return next();
+    const path = (req.url ?? "/").replace(/^\/n8n(?=\/|$)/, "") || "/";
+    const headers = withoutHopHeaders(req.rawHeaders, ["host", "x-forwarded-for"]);
+    headers.push("host", upstream.host, "x-forwarded-for", appendForwardedFor(req));
+    const request = transport.request(
+      {
+        hostname: upstream.hostname,
+        port: upstream.port,
+        method: req.method,
+        path,
+        agent,
+        headers,
+      },
+      (incoming) => {
+        res.writeHead(
+          incoming.statusCode ?? 502,
+          rewriteN8nResponseHeaders(incoming.rawHeaders),
+        );
+        pipeline(incoming, res).catch(() => res.destroy());
+      },
+    );
+    request.on("error", () => {
+      if (res.headersSent) res.destroy();
+      else res.writeHead(502, { "content-type": "text/plain" }).end("n8n is not reachable");
+    });
+    res.once("close", () => {
+      if (!res.writableFinished) request.destroy();
+    });
+    req.pipe(request);
+  };
+}
+
 export function createWebServer(root: string, env: NodeJS.ProcessEnv): http.Server {
   const settings = webServerSettings(
     (name) => env[name],
     createServiceLogger({ service: "rakazo-web" }),
   );
+  const n8nTarget = n8nProxyTarget((name) => env[name]);
   const dist = path.join(root, "dist");
   const chain: Middleware[] = [];
   const server = http.createServer((req, res) => {
@@ -219,7 +265,12 @@ export function createWebServer(root: string, env: NodeJS.ProcessEnv): http.Serv
     assetsDir: path.join(dist, "assets"),
     assetsUrl: "/assets/",
   });
-  chain.push(forwardRequests(settings.api), staticFiles(dist), spaFallback(dist));
+  chain.push(
+    forwardRequests(settings.api),
+    ...(n8nTarget ? [n8nEditorLoginMiddleware(settings.api), forwardN8n(n8nTarget)] : []),
+    staticFiles(dist),
+    spaFallback(dist),
+  );
   afterFallback();
   chain.push(staticFiles(dist));
   return server;

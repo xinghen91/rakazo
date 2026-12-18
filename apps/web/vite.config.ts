@@ -13,7 +13,12 @@ import { defineConfig, loadEnv } from "vite";
 import { wuyingScreenAssets } from "../../packages/adapters/src/providers/computer/wuying/wuying-screen-assets.ts";
 import { wuyingScreenPolicy } from "../../packages/adapters/src/providers/computer/wuying/wuying-screen-policy.ts";
 import { createServiceLogger } from "../../packages/logging/src/env.ts";
-import { apiProxy } from "./server/api-proxy.js";
+import {
+  apiProxy,
+  n8nEditorLoginMiddleware,
+  n8nProxy,
+  n8nProxyTarget,
+} from "./server/api-proxy.js";
 import { withInstanceThemeLink } from "./server/instance-theme.js";
 import {
   attachDesktopStackProbe,
@@ -38,7 +43,10 @@ export default defineConfig(({ command, mode }) => {
   // Set by the server built from this config; reusing one config object for two servers would
   // leave the last one's list.
   let proxyHosts: readonly string[] | true = [];
-  const proxy = apiProxy(api, () => proxyHosts);
+  const proxy = {
+    ...apiProxy(api, () => proxyHosts),
+    ...n8nProxy(n8nProxyTarget((name) => process.env[name] ?? rootEnv[name])),
+  };
   return {
     build: {
       sourcemap: true,
@@ -128,6 +136,14 @@ export default defineConfig(({ command, mode }) => {
         },
       },
       {
+        // Answers `/n8n/rakazo-login` before Vite's proxy, which would otherwise forward it to n8n.
+        name: "rakazo-n8n-login",
+        configureServer(server) {
+          if (n8nProxyTarget((name) => process.env[name] ?? rootEnv[name]))
+            server.middlewares.use(n8nEditorLoginMiddleware(api));
+        },
+    },
+    {
         // Without RAKAZO_THEME the page never links the theme, so the default deploy is unchanged.
         name: "rakazo-instance-theme",
         transformIndexHtml: (html) =>

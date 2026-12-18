@@ -12,6 +12,7 @@ import { serverRpc } from "../clients/server-rpc.js";
 import { computersRpc } from "../computers/computers-rpc.js";
 import { devicesRpc } from "../devices/devices-rpc.js";
 import { externalSyncRpc } from "../integrations/external-sync-rpc.js";
+import { n8nRpc } from "../integrations/n8n-rpc.js";
 import { integrationsRpc } from "../integrations/integrations-rpc.js";
 import { meetingCalendarRpc } from "../meetings/calendar.js";
 import { meetingsRpc } from "../meetings/meetings.js";
@@ -54,6 +55,7 @@ export type AppContract = typeof accountRpc &
   typeof skillsRpc &
   typeof integrationsRpc &
   typeof externalSyncRpc &
+  typeof n8nRpc &
   typeof importExportRpc &
   typeof runsRpc;
 
@@ -82,6 +84,7 @@ export const appContract: AppContract = {
   ...skillsRpc,
   ...integrationsRpc,
   ...externalSyncRpc,
+  ...n8nRpc,
   ...importExportRpc,
   ...runsRpc,
 };

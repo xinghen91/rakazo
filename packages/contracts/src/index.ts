@@ -80,6 +80,18 @@ export * from "./integrations/connection-setup-error.js";
 export * from "./integrations/connections.js";
 export * from "./integrations/connector-errors.js";
 export { externalSyncRpc } from "./integrations/external-sync-rpc.js";
+export {
+  n8nRpc,
+  N8nConnectionSchema,
+  N8nRunSchema,
+  N8nTriggerSchema,
+  N8nWorkflowSchema,
+  type N8nConnection,
+  type N8nRemoteWorkflow,
+  type N8nRun,
+  type N8nTrigger,
+  type N8nWorkflow,
+} from "./integrations/n8n-rpc.js";
 export * from "./integrations/integration-settings.js";
 export * from "./integrations/mcp.js";
 export * from "./integrations/mcp-app.js";
