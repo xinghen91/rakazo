@@ -229,7 +229,8 @@ function AppRail({
   const isHomePath =
     topBar &&
     boardEnabled &&
-    (matchPath({ path: "/app/inbox", end: false }, pathname) !== null ||
+    (matchPath({ path: "/app/home", end: false }, pathname) !== null ||
+      matchPath({ path: "/app/inbox", end: false }, pathname) !== null ||
       matchPath({ path: "/app/board/mine", end: false }, pathname) !== null);
   const isPeoplePath =
     topBar &&
@@ -265,7 +266,7 @@ function AppRail({
         {topBar ? (
           <IconTooltip label={t`首页`} side="inline-end">
             <Link
-              to={boardEnabled ? "/app/inbox" : "/app"}
+              to={boardEnabled ? "/app/home" : "/app"}
               aria-label={t`Rakazo 首页`}
               className="app-no-drag mb-2 flex size-8 items-center justify-center rounded-lg bg-primary text-body-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
             >
@@ -287,7 +288,7 @@ function AppRail({
         {hasApps ? (
           <>
             {topBar && boardEnabled ? (
-              <RailLink to="/app/inbox" label={t`首页`} active={isHomePath}>
+              <RailLink to="/app/home" label={t`首页`} active={isHomePath}>
                 <Home strokeWidth={1.75} />
               </RailLink>
             ) : null}

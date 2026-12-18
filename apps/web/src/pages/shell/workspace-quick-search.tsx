@@ -78,6 +78,7 @@ export function WorkspaceQuickSearch({
   }
 
   const workspaceDestinations = [
+    { to: "/app/home", label: t`首页`, icon: LayoutGrid, keywords: "home overview metrics" },
     { to: "/app/inbox", label: t`收件箱`, icon: Inbox, keywords: "inbox notifications" },
     { to: "/app/board/mine", label: t`我的任务`, icon: CheckSquare, keywords: "my tickets tasks" },
     { to: "/app/board", label: t`任务看板`, icon: LayoutGrid, keywords: "board kanban tasks" },

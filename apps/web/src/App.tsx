@@ -114,6 +114,9 @@ const ArtifactsPage = lazyComponent(() =>
 const BoardPage = lazyComponent(() =>
   import("./pages/space/Board").then((module) => module.BoardPage),
 );
+const HomePage = lazyComponent(() =>
+  import("./pages/space/HomePage").then((module) => module.HomePage),
+);
 const MyTicketsPage = lazyComponent(() =>
   import("./pages/space/MyTickets").then((module) => module.MyTicketsPage),
 );
@@ -351,7 +354,7 @@ function SessionApp() {
                   waitingForDesktopApps ? (
                     <PageLoading data-rakazo-app-state="session-pending" />
                   ) : user ? (
-                    <Navigate to={boardEnabled ? "/app/inbox" : "/app"} replace />
+                    <Navigate to={boardEnabled ? "/app/home" : "/app"} replace />
                   ) : (
                     <DefaultAuthRedirect next={next} />
                   )
@@ -363,7 +366,7 @@ function SessionApp() {
                   path={path}
                   element={
                     user && !isAddingAccount(user.id) ? (
-                      <Navigate to={next ?? (boardEnabled ? "/app/inbox" : "/app")} replace />
+                      <Navigate to={next ?? (boardEnabled ? "/app/home" : "/app")} replace />
                     ) : (
                       <AuthPage key={path} mode="in" addingAccount={Boolean(user)} />
                     )
@@ -634,6 +637,7 @@ function SessionApp() {
                     />
                     {boardEnabled ? (
                       <Route element={<WorkspaceShellLayout />}>
+                        <Route path="/app/home" element={<HomePage />} />
                         <Route path="/app/board" element={<BoardPage />} />
                         <Route path="/app/board/mine" element={<MyTicketsPage />} />
                         <Route path="/app/board/sprints" element={<SprintsPage />} />
@@ -681,6 +685,7 @@ function SessionApp() {
                     ) : (
                       <>
                         <Route path={marketplacePath} element={<MarketplacePage />} />
+                        <Route path="/app/home" element={<HomePage />} />
                         <Route path="/app/inbox" element={<PageLoading />} />
                         {mailEnabled ? <Route path="/app/mail" element={<MailPage />} /> : null}
                         {memoryEnabled ? (

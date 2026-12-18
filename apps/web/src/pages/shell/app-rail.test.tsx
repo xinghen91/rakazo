@@ -86,6 +86,7 @@ async function render(
               >
                 <Route path="/app" element={<p>chats</p>} />
                 <Route path="/app/collapsed" element={collapsedSidebarHeader} />
+                <Route path="/app/home" element={<p>home</p>} />
                 <Route path="/app/inbox" element={<p>inbox</p>} />
                 <Route path="/app/mail" element={<p>mail</p>} />
                 <Route path="/app/calendar" element={<p>calendar</p>} />
@@ -216,7 +217,7 @@ it("starts the collapsed bots sidebar level with the rail's first tile below the
 it("renders the HiFox global top bar with macOS chrome and routes Home, People, and Web apps", async () => {
   window.rakazoDesktop = { platform: "darwin" } as RakazoDesktop;
   organizations.list = [organization("org-1", "Workspace Org", false)];
-  await render("/app/inbox", WORKSPACE_APPS, { topBar: true });
+  await render("/app/home", WORKSPACE_APPS, { topBar: true });
   await vi.waitFor(() =>
     expect(host.querySelector('[data-testid="workspace-topbar"]')).not.toBeNull(),
   );
@@ -233,7 +234,7 @@ it("renders the HiFox global top bar with macOS chrome and routes Home, People, 
   await render("/app/board/settings/computers", WORKSPACE_APPS, { topBar: true });
   expect(current()).toBe("本地机器与服务");
   await render("/app/artifacts", WORKSPACE_APPS, { topBar: true });
-  expect(current()).toBe("Board");
+  expect(current()).toBe("Tasks");
   await render("/app/mail", WORKSPACE_APPS, { topBar: true });
   expect(current()).toBe("Mail");
   await render("/app/collapsed", WORKSPACE_APPS, { topBar: true });

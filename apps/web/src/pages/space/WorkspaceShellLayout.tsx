@@ -21,6 +21,7 @@ import {
   FileArchive,
   FileText,
   FolderKanban,
+  Home,
   Inbox,
   LayoutGrid,
   Link2,
@@ -34,6 +35,7 @@ import {
   Store,
   Table2,
   Users,
+  Workflow,
   Wrench,
   X,
   Zap,
@@ -128,6 +130,7 @@ export function WorkspaceShellLayout() {
   }
 
   const homeItems = [
+    { to: "/app/home", matchPath: "/app/home", label: t`首页`, icon: Home },
     {
       to: "/app/inbox",
       matchPath: "/app/inbox",
@@ -506,6 +509,12 @@ export function WorkspaceShellLayout() {
                     <Link2 className="size-4 shrink-0" />
                     <span className="truncate">
                       <Trans>外部应用集成</Trans>
+                    </span>
+                  </Link>
+                  <Link to="/app/board/settings/n8n" className="rk-workspace-nav-link">
+                    <Workflow className="size-4 shrink-0" />
+                    <span className="truncate">
+                      <Trans>n8n 流程自动化</Trans>
                     </span>
                   </Link>
                   {activeSpaceId ? (
